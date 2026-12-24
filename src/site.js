@@ -16,7 +16,11 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
-const DROP = ["udta", "meta", "uuid"], TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"];
+const KEEP = {
+  top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
+  stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
+};
+const TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"];
 function boxes(bytes, from, to) {
   const list = [];
   for (let at = from; at < to;) {
@@ -34,53 +38,101 @@ function boxes(bytes, from, to) {
   return list;
 }
 const boxIn = (list, type) => list?.find((box) => box.type === type);
+const inside = (bytes, box) => (box ? boxes(bytes, box.body, box.end) : null);
 const blank = (bytes, box) => { bytes.write("free", box.at + 4, "latin1"); bytes.fill(0, box.body, box.end); };
-function tidy(bytes, list, more = []) {
+function tidy(bytes, list, level) {
   for (const box of list) {
-    if (DROP.includes(box.type) || more.includes(box.type)) blank(bytes, box);
+    if (!KEEP[level].includes(box.type)) blank(bytes, box);
     else if (TIMED.includes(box.type) && box.end - box.body >= 20) bytes.fill(0, box.body + 4, box.body + (bytes[box.body] === 1 ? 20 : 12));
+    else if (box.type === "hdlr" && box.end - box.body > 24) bytes.fill(0, box.body + 24, box.end);
   }
 }
-function wipe(bytes, media) {
-  const minf = boxIn(media, "minf"), stbl = boxIn(minf && boxes(bytes, minf.body, minf.end), "stbl"), table = stbl && boxes(bytes, stbl.body, stbl.end);
-  const stsz = boxIn(table, "stsz"), stsc = boxIn(table, "stsc"), offs = boxIn(table, "stco") ?? boxIn(table, "co64");
-  if (!stsz || !stsc || !offs || stsz.end - stsz.body < 12 || stsc.end - stsc.body < 8 || offs.end - offs.body < 8) return false;
+function spans(bytes, table) {
+  const stsz = boxIn(table, "stsz"), stsc = boxIn(table, "stsc"), offs = boxIn(table, "stco") ?? boxIn(table, "co64"), found = [];
+  if (!stsz && !stsc && !offs) return found;
+  if (!stsz || !stsc || !offs || stsz.end - stsz.body < 12 || stsc.end - stsc.body < 8 || offs.end - offs.body < 8) return null;
   const u32 = (at) => bytes.readUInt32BE(at), wide = offs.type === "co64", each = u32(stsz.body + 4), count = u32(stsz.body + 8), runs = u32(stsc.body + 4), chunks = u32(offs.body + 4);
-  if ((!each && stsz.body + 12 + count * 4 > stsz.end) || stsc.body + 8 + runs * 12 > stsc.end || offs.body + 8 + chunks * (wide ? 8 : 4) > offs.end) return false;
+  if ((!each && stsz.body + 12 + count * 4 > stsz.end) || stsc.body + 8 + runs * 12 > stsc.end || offs.body + 8 + chunks * (wide ? 8 : 4) > offs.end) return null;
   for (let chunk = 1, run = 0, sample = 0; chunk <= chunks; chunk++) {
     while (run + 1 < runs && u32(stsc.body + 8 + (run + 1) * 12) <= chunk) run++;
     const held = Math.min(runs ? u32(stsc.body + 12 + run * 12) : 0, count - sample), at = wide ? Number(bytes.readBigUInt64BE(offs.body + 8 + (chunk - 1) * 8)) : u32(offs.body + 8 + (chunk - 1) * 4);
     let size = each * held;
     if (!each) for (let i = 0; i < held; i++) size += u32(stsz.body + 12 + (sample + i) * 4);
     sample += held;
-    if (at + size > bytes.length) return false;
-    bytes.fill(0, at, at + size);
+    found.push([at, at + size]);
   }
-  return true;
+  return found;
+}
+function pieces(bytes, top, sizes) {
+  const u32 = (at) => bytes.readUInt32BE(at), found = [];
+  for (const moof of top.filter((box) => box.type === "moof")) {
+    const kids = inside(bytes, moof);
+    if (!kids) return null;
+    tidy(bytes, kids, "moof");
+    let next = moof.at;
+    for (const traf of kids.filter((box) => box.type === "traf")) {
+      const parts = inside(bytes, traf), tfhd = boxIn(parts, "tfhd");
+      if (!tfhd || tfhd.end - tfhd.body < 8) return null;
+      tidy(bytes, parts, "traf");
+      const flags = u32(tfhd.body) & 0xffffff, needs = 8 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0) + (flags & 8 ? 4 : 0) + (flags & 16 ? 4 : 0);
+      if (tfhd.body + needs > tfhd.end) return null;
+      const base = flags & 1 ? Number(bytes.readBigUInt64BE(tfhd.body + 8)) : flags & 0x20000 ? moof.at : next, each = flags & 16 ? u32(tfhd.body + needs - 4) : sizes.get(u32(tfhd.body + 4)) ?? 0;
+      let spot = base;
+      for (const trun of parts.filter((box) => box.type === "trun")) {
+        if (trun.end - trun.body < 8) return null;
+        const has = u32(trun.body) & 0xffffff, count = u32(trun.body + 4), start = trun.body + 8 + (has & 1 ? 4 : 0) + (has & 4 ? 4 : 0), step = (has & 0x100 ? 4 : 0) + (has & 0x200 ? 4 : 0) + (has & 0x400 ? 4 : 0) + (has & 0x800 ? 4 : 0);
+        if (start + count * step > trun.end) return null;
+        if (has & 1) spot = base + bytes.readInt32BE(trun.body + 8);
+        let size = has & 0x200 ? 0 : each * count;
+        if (has & 0x200) for (let i = 0; i < count; i++) size += u32(start + i * step + (has & 0x100 ? 4 : 0));
+        found.push([spot, spot + size]);
+        spot += size;
+      }
+      next = spot;
+    }
+  }
+  return found;
 }
 function untag(bytes) {
-  const top = boxes(bytes, 0, bytes.length), moov = boxIn(top, "moov"), inside = moov && boxes(bytes, moov.body, moov.end);
-  if (!inside) return false;
-  const tracks = [];
-  for (const trak of inside.filter((box) => box.type === "trak")) {
-    const parts = boxes(bytes, trak.body, trak.end), mdia = boxIn(parts, "mdia"), media = mdia && boxes(bytes, mdia.body, mdia.end), hdlr = boxIn(media, "hdlr");
+  const top = boxes(bytes, 0, bytes.length), moov = boxIn(top, "moov"), parts = inside(bytes, moov);
+  if (!parts || top[0].type !== "ftyp") return false;
+  const split = top.some((box) => box.type === "moof"), used = [], sizes = new Map();
+  for (const trak of parts.filter((box) => box.type === "trak")) {
+    const kids = inside(bytes, trak), media = inside(bytes, boxIn(kids, "mdia")), hdlr = boxIn(media, "hdlr"), deep = inside(bytes, boxIn(media, "minf")), table = inside(bytes, boxIn(deep, "stbl"));
     if (!hdlr || hdlr.end - hdlr.body < 12) return false;
-    tracks.push({ trak, parts, media, shown: SHOWN.includes(bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12)) });
+    if (!SHOWN.includes(bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12))) {
+      if (split) return false;
+      blank(bytes, trak);
+      continue;
+    }
+    const found = table && spans(bytes, table), dref = boxIn(inside(bytes, boxIn(deep, "dinf")), "dref");
+    if (!found) return false;
+    for (const span of found) used.push(span);
+    for (const entry of (dref && dref.end - dref.body >= 8 && boxes(bytes, dref.body + 8, dref.end)) || []) bytes.fill(0, Math.min(entry.body + 4, entry.end), entry.end);
+    tidy(bytes, kids, "trak"); tidy(bytes, media, "mdia"); tidy(bytes, deep, "minf"); tidy(bytes, table, "stbl");
   }
-  const hidden = tracks.filter((track) => !track.shown);
-  if (hidden.length && top.some((box) => box.type === "moof")) return false;
-  for (const track of hidden) { if (!wipe(bytes, track.media)) return false; blank(bytes, track.trak); }
-  tidy(bytes, top);
-  tidy(bytes, inside);
-  for (const { parts, media } of tracks.filter((track) => track.shown)) {
-    const minf = boxIn(media, "minf"), deep = minf && boxes(bytes, minf.body, minf.end);
-    tidy(bytes, parts, hidden.length ? ["tref"] : []);
-    tidy(bytes, media);
-    if (deep) tidy(bytes, deep);
+  for (const trex of inside(bytes, boxIn(parts, "mvex"))?.filter((box) => box.type === "trex" && box.end - box.body >= 24) ?? []) sizes.set(bytes.readUInt32BE(trex.body + 4), bytes.readUInt32BE(trex.body + 16));
+  const more = split ? pieces(bytes, top, sizes) : [];
+  if (!more) return false;
+  for (const span of more) used.push(span);
+  const film = top.filter((box) => box.type === "mdat"), real = used.filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0]);
+  if (!real.length || !real.every(([from, to]) => film.some((box) => from >= box.body && to <= box.end))) return false;
+  tidy(bytes, top, "top");
+  tidy(bytes, parts, "moov");
+  for (const box of film) {
+    let at = box.body;
+    for (const [from, to] of real) {
+      if (to <= at) continue;
+      if (from >= box.end) break;
+      if (from > at) bytes.fill(0, at, from);
+      at = to;
+    }
+    if (at < box.end) bytes.fill(0, at, box.end);
   }
   return true;
 }
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
@@ -124,10 +176,10 @@ export async function startSite({ folder, port, updates, restart }) {
   data.openFollow ??= false;
   data.follows ??= {};
   data.followers ??= {};
-  const mediaDir = join(folder, "media"), keptDir = join(folder, "kept");
-  mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
-  mkdirSync(keptDir, { recursive: true, mode: 0o700 });
-  const keptOf = (key) => join(keptDir, hashOf(key));
+  const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said");
+  for (const dir of [mediaDir, keptDir, saidDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key));
+  const partOf = (item, from) => { const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - from)); try { readSync(file, part, 0, part.length, from); } finally { closeSync(file); } return part; };
   const uploaded = new Map();
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
   save();
@@ -144,7 +196,7 @@ export async function startSite({ folder, port, updates, restart }) {
     looking: data.looking && { words: data.looking.words, text: data.looking.text },
     seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, text: o.text })),
-    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, messages: p.messages.map(({ mine, text, at, waiting: held }) => ({ mine, text, at, waiting: held })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
+    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, messages: p.messages.map(({ mine, text, at, waiting: held, media }) => ({ mine, text, at, waiting: held, media: media && { ...media, have: mine || media.have === true } })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
     phones: data.phones.map(({ id, at, byPassphrase }) => ({ id, at, byPassphrase })), code: pairing && Date.now() < pairing.until ? pairing.code : null,
     blocked: Object.entries(data.blocked).map(([key, p]) => ({ key, text: p.text, name: p.name, at: p.at, messages: p.messages.length })),
@@ -293,6 +345,8 @@ export async function startSite({ folder, port, updates, restart }) {
     const { text, name, messages } = data.people[key];
     delete data.people[key];
     rmSync(keptOf(key), { recursive: true, force: true });
+    for (const m of messages) if (m.mine && m.media && (forget || m.waiting)) rmSync(join(mediaDir, m.media.id), { force: true });
+    if (forget) rmSync(saidOf(key), { recursive: true, force: true });
     data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
@@ -332,6 +386,7 @@ export async function startSite({ folder, port, updates, restart }) {
     show();
     hello(key);
     deliver(key);
+    fetchSaid(key);
   }
   const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, shares: data.people[key].mayPhoto }).catch(() => {}); };
 
@@ -341,7 +396,7 @@ export async function startSite({ folder, port, updates, restart }) {
     delivering.add(key);
     try {
       for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => x.waiting)); ) {
-        if (!(await callSite(key, { ask: "message", text: m.text }, m.id)).ok) break;
+        if (!(await callSite(key, { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text }, m.id)).ok) break;
         delete m.waiting;
         save(); show();
       }
@@ -372,12 +427,17 @@ export async function startSite({ folder, port, updates, restart }) {
     if (typeof call.id !== "string" || call.id.length > 64) return;
     const person = data.people[key];
     let reply = { ok: false }, bytes;
-    if (call.ask === "message" && clip(call.text, 2000)) {
+    if (call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) {
       if (!person.messages.some((m) => !m.mine && m.id === call.id)) {
-        person.messages.push({ mine: false, id: call.id, text: clip(call.text, 2000), at: Date.now() });
+        const media = tidyMedia(call.media);
+        person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }) });
         save(); show();
+        if (media) fetchSaid(key);
       }
       reply = { ok: true };
+    } else if (call.ask === "said" && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
+      const item = person.messages.find((m) => m.mine && m.media?.id === call.media)?.media;
+      if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
     } else if (call.ask === "hello") {
       person.name = clip(call.name, 40); person.shares = call.shares === true;
       if (!person.shares && person.posts?.length) { person.posts = []; rmSync(keptOf(key), { recursive: true, force: true }); }
@@ -391,13 +451,7 @@ export async function startSite({ folder, port, updates, restart }) {
       reply = { ok: true, posts: data.posts.slice(0, POSTS_SENT) };
     } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
       const item = data.posts.flatMap((post) => post.media).find((m) => m.id === call.media);
-      if (item && call.from < item.size) {
-        const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - call.from));
-        readSync(file, part, 0, part.length, call.from);
-        closeSync(file);
-        reply = { ok: true };
-        bytes = part;
-      }
+      if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
     } else if (call.ask === "page" && person.mayPhoto) {
       reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType) };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
@@ -444,6 +498,32 @@ export async function startSite({ folder, port, updates, restart }) {
       }
     } catch {} finally { fetching.delete(key); if (again.delete(key)) fetchPosts(key); }
   }
+  const saying = new Set();
+  async function fetchSaid(key) {
+    if (saying.has(key) || !isHere(key)) return;
+    saying.add(key);
+    try {
+      mkdirSync(saidOf(key), { recursive: true, mode: 0o700 });
+      for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => !x.mine && x.media && !x.media.have && !x.media.gone)?.media); ) {
+        const held = data.people[key].messages.reduce((sum, x) => sum + (!x.mine && x.media?.have ? x.media.size : 0), 0), part = join(saidOf(key), `${m.id}.part`);
+        try {
+          if (held + m.size > KEPT_MAX) throw new Error("full");
+          writeFileSync(part, "", { mode: 0o600 });
+          for (let got = 0; got < m.size; ) {
+            const sent = await callSite(key, { ask: "said", media: m.id, from: got });
+            if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) throw new Error("gone");
+            appendFileSync(part, sent.bytes); got += sent.bytes.length;
+          }
+          renameSync(part, join(saidOf(key), m.id));
+          m.have = true;
+        } catch (e) {
+          if (e instanceof Refusal) throw e;
+          m.gone = true;
+        } finally { rmSync(part, { force: true }); }
+        save(); show();
+      }
+    } catch {} finally { saying.delete(key); }
+  }
   const tellNews = () => { for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
 
   async function theirPhoto(key) {
@@ -458,9 +538,9 @@ export async function startSite({ folder, port, updates, restart }) {
       writeFileSync(photoFile, body, { mode: 0o600 });
       data.photoType = type;
     } else if (action === "media") {
-      if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video, of up to 50 MB");
+      if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
       const id = randomUUID();
-      if (type === "video/mp4" && !untag(body)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
+      if (type === "video/mp4" ? !untag(body) : type === "video/webm" && (body.length < 4 || body.readUInt32BE(0) !== 0x1a45dfa3)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
       writeFileSync(join(mediaDir, id), body, { mode: 0o600 });
       uploaded.set(id, { id, type, size: body.length });
       return { type: "application/json", bytes: JSON.stringify({ id }) };
@@ -472,6 +552,11 @@ export async function startSite({ folder, port, updates, restart }) {
       }
       if (action === "media-get") {
         if (!isId(ask.id)) throw new Refusal(404, "No such file");
+        if (ask.said === true) {
+          const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && (x.mine || x.media.have));
+          if (!m) throw new Refusal(404, "No such file");
+          return { type: m.media.type, bytes: readFileSync(join(m.mine ? mediaDir : saidOf(ask.key), m.media.id)) };
+        }
         const from = ask.key ? data.people[ask.key]?.posts : data.posts, item = (from ?? []).flatMap((post) => post.media).find((m) => m.id === ask.id && (!ask.key || m.have));
         if (!item) throw new Refusal(404, "No such file");
         return { type: item.type, bytes: readFileSync(join(ask.key ? keptOf(ask.key) : mediaDir, item.id)) };
@@ -551,9 +636,10 @@ export async function startSite({ folder, port, updates, restart }) {
         }
         else if (action === "block") block(ask.key, ask.forget === true);
         else if (action === "message") {
-          const text = clip(ask.text, 2000);
-          if (!text) throw new Refusal(400, "Write a message");
-          person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true });
+          const text = clip(ask.text, 2000), media = uploaded.get(ask.media);
+          if (!text && !media) throw new Refusal(400, "Write a message");
+          if (media) uploaded.delete(media.id);
+          person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, ...(media && { media }) });
           deliver(ask.key);
         } else if (action === "their-photo") {
           return theirPhoto(ask.key);

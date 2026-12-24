@@ -31,16 +31,16 @@ A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers of
 
 The computer must stay on, with Moonlight running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
 
-A phone counts as an open page only while its browser is showing it, so tick "Stay visible with the browser closed" on the Privacy screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
+A phone counts as an open page only while its browser is showing it, so tick "Stay visible when the browser is closed" on the Privacy screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
 
 ## How it works
 
 1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on phones they have added.
-2. The site is online only while the page is open, or while "Stay visible with the browser closed" is ticked. While you are Hidden it is offline even with the page open, and choosing Hidden unticks that box. Otherwise it leaves the network, and nothing can reach it.
+2. The site is online only while the page is open, or while "Stay visible when the browser is closed" is ticked. While you are Hidden it is offline even with the page open, and choosing Hidden unticks that box. Otherwise it leaves the network, and nothing can reach it.
 3. While online and looking, the site leaves an encrypted profile on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It is signed with a throwaway key, so nobody else can change it, and it carries no name, photo or address.
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
-6. Messages go over that direct link. So do each person's name, a title, a few lines about them, one photo and their posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it blanks the tags, the recording times and any track that isn't picture or sound, such as a drone's location track. It refuses an MP4 it can't read in full. A WebM video is posted as it is. Only the people a person gives access to can see them.
+6. Messages go over that direct link, each with text, one photo or video of up to 50 MB, or both. The receiving computer keeps the file, and the same clean-up below applies to it. So do each person's name, a title, a few lines about them, one photo and their posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full. It takes a WebM video only from its own camera. Only the people a person gives access to can see them.
 7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers reach each other. A person running changed software could keep theirs.
 8. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
@@ -58,8 +58,8 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - The first contact with the network is through three public computers that Holepunch runs.
 - Anyone who guesses the topics can read the profiles under them.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
-- Video calls, writing posts with Claude, and sending photos in a conversation aren't built.
-- You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow. Comments and likes aren't built.
+- Video calls, group messages and writing posts with Claude aren't built.
+- You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow. Comments and reactions aren't built.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Alerts for new messages come only while the page is open in a browser on the computer.
 
