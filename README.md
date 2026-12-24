@@ -69,8 +69,9 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer at once. A later one is taken once there is room.
-- Up to 500 people can follow one person. After that, someone who asks to follow shows as a request to connect.
-- Moonlight holds up to 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that are refused until some have gone.
+- Up to 500 people can follow one person, counting those who asked to follow and haven't connected yet. After that, someone who asks to follow shows as a request to connect.
+- On a topic anyone can search, one person can fill both of those lists with made-up requests, and real ones then wait. A private code avoids this.
+- Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held.
 - A photo or video that was uploaded but never posted or sent is deleted the next time Moonlight starts.
 - Alerts for new messages come only while the page is open in a browser on the computer.
 

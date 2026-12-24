@@ -158,7 +158,7 @@ function untag(bytes) {
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
-const UNREAD_MAX = 500, ASKING_MAX = 100, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
+const UNREAD_MAX = 500, ASKING_MAX = 100, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
 const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
 const tally = (likes = {}, viewer) => ({ likes: Object.values(likes).reduce((sum, emoji) => ({ ...sum, [emoji]: (sum[emoji] ?? 0) + 1 }), {}), liked: likes[viewer] ?? null });
@@ -553,7 +553,7 @@ export async function startSite({ folder, port, updates, restart }) {
     } catch {} finally { facing.delete(key); }
   }
 
-  const drawing = new Map(), unsent = new WeakMap();
+  const drawing = new Map(), parked = new WeakMap();
   async function fetchGroupFace(key, id, first) {
     const at = `${key}:${id}`, busy = drawing.has(at);
     drawing.set(at, first);
@@ -604,20 +604,35 @@ export async function startSite({ folder, port, updates, restart }) {
     return reply;
   }
 
-  function sendTo(socket, frame) {
-    const queue = unsent.get(socket) ?? { bytes: 0, waits: false };
-    unsent.set(socket, queue);
-    if (socket.write(frame)) return void (queue.bytes = 0);
-    queue.bytes += frame.length;
-    if (queue.waits) return;
-    queue.waits = true;
-    socket.once("drain", () => Object.assign(queue, { bytes: 0, waits: false }));
+  const heldFor = (socket) => socket._writableState?.buffered ?? 0;
+  function park(key, socket, call) {
+    const waits = parked.has(socket);
+    parked.set(socket, call);
+    if (waits) return;
+    const timer = setInterval(() => {
+      if (socket.destroying) return clearInterval(timer), void parked.delete(socket);
+      if (heldFor(socket) > REPLIES_HELD) return;
+      clearInterval(timer);
+      const last = parked.get(socket);
+      parked.delete(socket);
+      try { answer(key, socket, last); } catch { socket.destroy(); }
+    }, 250);
+  }
+  async function askSite(key, value) {
+    for (let tries = 0; ; tries++) {
+      const reply = await callSite(key, value);
+      if (reply.busy !== true) return reply;
+      if (tries >= 60) throw new Refusal(502, "Their site didn't answer. Try again.");
+      await new Promise((wait) => setTimeout(wait, 500));
+    }
   }
   function answer(key, socket, call) {
     if (typeof call.id !== "string" || call.id.length > 64) return;
     const person = data.people[key];
     let reply = { ok: false }, bytes;
-    if (LARGE_REPLIES.includes(call.ask) && (unsent.get(socket)?.bytes ?? 0) > REPLIES_HELD) reply = { ok: false, busy: true };
+    const held = heldFor(socket);
+    if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
+    if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
     else if (call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) {
       const media = tidyMedia(call.media), had = person.messages.some((m) => !m.mine && m.id === call.id);
       if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
@@ -709,7 +724,7 @@ export async function startSite({ folder, port, updates, restart }) {
       reply = { ok: true, photoType: data.coverType };
       bytes = readFileSync(coverFile);
     }
-    sendTo(socket, pack({ ...reply, type: "answer", id: call.id }, bytes));
+    socket.write(pack({ ...reply, type: "answer", id: call.id }, bytes));
   }
 
   const fetching = new Set(), again = new Set();
@@ -718,7 +733,7 @@ export async function startSite({ folder, port, updates, restart }) {
     if (fetching.has(key)) return void again.add(key);
     fetching.add(key);
     try {
-      const { ok, posts } = await callSite(key, { ask: "posts" });
+      const { ok, posts } = await askSite(key, { ask: "posts" });
       const person = data.people[key];
       if (!ok || !Array.isArray(posts) || !person) return;
       const had = new Map((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
@@ -738,7 +753,7 @@ export async function startSite({ folder, port, updates, restart }) {
         try {
           writeFileSync(part, "", { mode: 0o600 });
           for (let got = 0; got < m.size; ) {
-            const sent = await callSite(key, { ask: "media", media: m.id, from: got });
+            const sent = await askSite(key, { ask: "media", media: m.id, from: got });
             if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got) || data.people[key]?.posts !== now) throw new Error("stopped");
             appendFileSync(part, sent.bytes); got += sent.bytes.length;
           }
@@ -761,7 +776,7 @@ export async function startSite({ folder, port, updates, restart }) {
           if (held + m.size > KEPT_MAX || existsSync(join(saidOf(key), m.id))) throw new Error("full");
           writeFileSync(part, "", { mode: 0o600 });
           for (let got = 0; got < m.size; ) {
-            const sent = await callSite(key, { ask: "said", media: m.id, from: got });
+            const sent = await askSite(key, { ask: "said", media: m.id, from: got });
             if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) throw new Error("gone");
             appendFileSync(part, sent.bytes); got += sent.bytes.length;
           }
@@ -852,7 +867,7 @@ export async function startSite({ folder, port, updates, restart }) {
   const tellNews = () => { for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
 
   async function theirPhoto(key, ask = "photo") {
-    const { ok, photoType, bytes } = await callSite(key, { ask });
+    const { ok, photoType, bytes } = await askSite(key, { ask });
     if (!ok || !PHOTO_TYPES.includes(photoType) || !bytes.length || bytes.length > PHOTO_MAX) throw new Refusal(403, "They aren't sharing a photo with you");
     return { type: photoType, bytes };
   }
