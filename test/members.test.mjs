@@ -88,8 +88,12 @@ test("people host themselves, meet, and are reachable only while online", { time
   assert.equal(b.view().state, "online", "with the broadcast switch on, B stays online with the page closed");
   await ok(a, "message", { key: inA, text: "still there?" });
   await until(() => got().at(-1) === "still there?", "a message reaches B with the page closed and the switch on");
-  await ok(b, "broadcast", { on: false });
-  await until(() => b.view().state === "offline", "B turns the switch off and goes offline");
+  await ok(b, "hide", { on: true });
+  assert.equal(b.view().broadcast, false, "hiding turns the switch off");
+  await until(() => b.view().state === "offline", "B hides and goes offline");
+  assert.equal((await call(b, "broadcast", { on: true })).status, 400, "the switch can't be turned on while hidden");
+  await ok(b, "hide", { on: false });
+  assert.equal(b.view().broadcast, false, "and it stays off once B is no longer hidden");
 
   assert.deepEqual([c.view().seen, c.view().asking, c.view().people], [[], [], []], "C, under other words, saw nobody");
   reopenedA();

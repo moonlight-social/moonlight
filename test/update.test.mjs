@@ -44,7 +44,7 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   writeFileSync(join(next, "outside.txt"), "not shipped");
   const out = await publish({ store: join(tmp, "store"), root: next, files: [...walk(next), "../escape.txt"], notes: "Made-up notes." });
   let site = run(old, folder, port, out.key);
-  t.after(async () => { site.child.kill(); await out.close(); rmSync(tmp, { recursive: true, force: true }); });
+  t.after(async () => { const gone = site.child.exitCode === null && site.child.signalCode === null && new Promise((done) => site.child.once("exit", done)); site.child.kill(); await gone; await out.close(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
   step(`published ${out.version} under ${out.key.slice(0, 8)}`);
   await until(() => site.key, "the old copy started");
   await watch(site);

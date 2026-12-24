@@ -81,7 +81,7 @@ const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn 
 const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, onclick: run }, ico(name));
 const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
 const COLOURS = ["#7a2740", "#4a4e57", "#35506e", "#5f5a52", "#5a3a6b"];
-const nameOf = (p) => p.name || "Someone you met";
+const nameOf = (p) => p.name || "Someone";
 function avatar(p, small) {
   const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0);
   return h("span", { class: `av ${small ? "s" : ""}`, style: `background:${COLOURS[n % COLOURS.length]}` }, p.name ? p.name[0].toUpperCase() : "?", h("i", { class: p.online ? "on" : "" }));
@@ -92,7 +92,7 @@ const dayOf = (at) => (sameDay(at, Date.now()) ? "Today" : sameDay(at, Date.now(
 const when = (at) => (sameDay(at, Date.now()) ? clock(at) : dayOf(at));
 
 const mode = () => (s.hidden ? "hidden" : s.looking ? "open" : "met");
-const MODES = { open: "Open to new people", met: "People you've met", hidden: "Hidden" };
+const MODES = { open: "Open to new people", met: "Connections only", hidden: "Hidden" };
 const stateLine = () => (s.hidden || s.state === "online" ? "" : `Going online…${s.trouble ? ` ${s.trouble}. Trying again.` : ""}`);
 const person = () => s.people.find((p) => p.key === route.key);
 const unread = () => s.people.reduce((n, p) => n + p.unread, 0);
@@ -118,13 +118,13 @@ function listPane() {
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
       h("input", { type: "search", "data-keep": "search", placeholder: "Search people and messages", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
-    s.asking.length ? h("button", { type: "button", class: "banner", onclick: () => go("find") }, h("span", { class: "grow" }, h("strong", { text: s.asking.length === 1 ? "1 person asked to meet you" : `${s.asking.length} people asked to meet you` }), h("br"), h("span", { class: "small", text: "They can't message you until you accept." })), h("span", { class: "go", text: "Review" })) : null,
+    s.asking.length ? h("button", { type: "button", class: "banner", onclick: () => go("find") }, h("span", { class: "grow" }, h("strong", { text: s.asking.length === 1 ? "1 person asked to connect" : `${s.asking.length} people asked to connect` }), h("br"), h("span", { class: "small", text: "They can't message you until you accept." })), h("span", { class: "go", text: "Review" })) : null,
     people.length ? h("div", { class: "rows" }, people.map((p) => {
       const m = p.messages.at(-1);
       return h("button", { type: "button", class: "row", "aria-current": route.key === p.key ? "true" : undefined, onclick: () => go("chat", p.key) }, avatar(p),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
           h("span", { class: "line" }, h("span", { class: "last", text: m ? `${m.mine ? "You: " : ""}${m.text}` : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
-    })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No one yet. When you meet someone, your conversation appears here." }), q ? null : btn("Search for people", () => go("find"), "red")));
+    })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No one yet. When you connect with someone, your conversation appears here." }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
 function chat() {
@@ -136,7 +136,7 @@ function chat() {
     kids.push(h("div", { class: `bub ${m.mine ? "mine" : ""}`, title: clock(m.at), text: m.text }));
     if (m.waiting) kids.push(h("span", { class: "held", text: p.online ? "Sending" : `Waiting on ${COMPUTER} until ${them} is back online` }));
   });
-  if (!kids.length) kids.push(h("span", { class: "day", text: `You met through this profile: ${p.text}` }));
+  if (!kids.length) kids.push(h("span", { class: "day", text: `You connected through this profile: ${p.text}` }));
   const input = h("input", { type: "text", "data-keep": `say ${p.key}`, maxLength: 2000, placeholder: `Message ${them}`, "aria-label": "Message", autocomplete: "off" });
   const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("message", { key: p.key, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
@@ -172,7 +172,7 @@ function myPage() {
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
   };
   const who = () => h("div", { class: "in" }, h("p", { class: "small soft", text: "Tick the people who can see your posts. Their computers keep a copy." }),
-    s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : h("p", { class: "small", text: "You haven't met anyone yet." }),
+    s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : h("p", { class: "small", text: "You have no connections yet." }),
     h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); })));
   return h("section", { class: "card" }, cover, ui.editPage ? form() : ui.who ? who() : h("div", { class: "in" },
     h("div", {}, h("h2", { text: s.page.title || "About you" }), h("p", { class: "small soft", style: "margin-top:4px", text: `${open === 1 ? "1 person has" : `${open} people have`} access to your posts.` })),
@@ -411,17 +411,17 @@ function theirs() {
 function find() {
   const form = () => h("form", { class: "sec", style: "gap:12px", onsubmit: async (e) => { e.preventDefault(); const d = new FormData(e.target); if (s.hidden) await call("hide", { on: false }); if (await act("look", { words: d.get("words"), text: d.get("text") })) { ui.editWords = false; render(); } } },
     field("Topics", h("input", { type: "text", name: "words", "data-keep": "words", maxLength: 200, placeholder: "film photography, leeds", required: true, value: s.looking?.words ?? "" }), "Separate topics with commas. You see people who enter the same ones."),
-    field("Your profile", h("textarea", { name: "text", "data-keep": "outline", rows: 3, placeholder: "I shoot expired slide film around the canals.", maxLength: 280, required: true, value: s.looking?.text ?? "" }), "A line or two about you. Everyone who searches these topics can read it before you meet, so leave out your name and contact details."),
+    field("Your profile", h("textarea", { name: "text", "data-keep": "outline", rows: 3, placeholder: "I shoot expired slide film around the canals.", maxLength: 280, required: true, value: s.looking?.text ?? "" }), "A line or two about you. Everyone who searches these topics can read it before you connect, so leave out your name and contact details."),
     h("div", { class: "acts" }, s.looking ? h("button", { class: "btn red", text: "Save" }) : h("button", { class: "btn red" }, ico("find", 18), "Search"), s.looking ? btn("Cancel", () => { ui.editWords = false; render(); }) : null));
   const looking = () => [h("div", { class: "words" }, s.looking.words.split(",").map((w) => h("span", { class: "word", text: w.trim() })), btn("Change", () => { ui.editWords = true; render(); }), btn("Stop searching", () => act("stop", {}))),
     h("p", { class: "small soft any", text: `Your profile: ${s.looking.text}` })];
   return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
-    h("p", { class: "small soft", text: "Enter one or more topics. People who enter the same topics see your profile, and nothing else, until you both agree to meet." }), note(),
+    h("p", { class: "small soft", text: "Enter one or more topics. People who enter the same topics see your profile, and nothing else, until you both agree to connect." }), note(),
     s.hidden ? h("p", { class: "small", text: "You're hidden, so nobody can find you. Searching makes you visible again." }) : null,
     h("div", { class: "cols" }, h("div", { class: "sec", style: "gap:12px" }, !s.looking || ui.editWords ? form() : looking()), h("div", { class: "sec", style: "gap:16px" },
-    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to meet you" }), s.asking.map((o) => h("div", { class: "ask" }, h("p", { class: "grow any", text: o.text }), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
+    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, h("p", { class: "grow any", text: o.text }), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
     s.looking ? h("section", {}, h("div", { class: "searching" }, h("span", { class: "radar", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("h2", { text: "Searching these topics" })),
-      s.seen.length ? s.seen.map((o) => h("div", { class: "plain" }, h("p", { class: "grow any", text: o.text }), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to meet", () => act("ask", { pub: o.pub }), "red")))) : h("p", { class: "small soft", text: stateLine() || "No one else is searching these topics now. People appear here as they start." })) : null))));
+      s.seen.length ? s.seen.map((o) => h("div", { class: "plain" }, h("p", { class: "grow any", text: o.text }), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")))) : h("p", { class: "small soft", text: stateLine() || "No one else is searching these topics now. People appear here as they start." })) : null))));
 }
 
 function visibility() {
@@ -432,10 +432,10 @@ function visibility() {
     h("div", { class: "pad", style: "padding-top:14px;gap:8px" },
       h("div", {}, h("h1", { text: "Privacy" }), h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() || "Choose who can find and reach you." })),
       note(),
-      opt("open", "Open to new people", s.looking ? `People who enter "${s.looking.words.split(",").join(", ")}" can find your profile.` : "People who enter your topics can find your profile.", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Enter your topics, so new people can find you."; render(); } }),
-      opt("met", "People you've met", s.looking ? "Only people you've met can reach you. Choosing this stops your search." : "Only people you've met can reach you.", async () => { await show(); if (s.looking) act("stop", {}); }),
+      opt("open", "Open to new people", s.looking ? `People who enter the same topics as you can find your profile. Your topics: ${s.looking.words.split(",").map((w) => w.trim()).join(", ")}.` : "People who enter the same topics as you can find your profile.", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Enter your topics, so new people can find you."; render(); } }),
+      opt("met", "Connections only", s.looking ? "Only people you've already connected with can reach you. Choosing this stops your search." : "Only people you've already connected with can reach you.", async () => { await show(); if (s.looking) act("stop", {}); }),
       opt("hidden", "Hidden", "Nobody can find or reach you. Messages sent to you arrive when you return.", () => act("hide", { on: true })),
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: s.broadcast, onchange: (e) => act("broadcast", { on: e.target.checked }) }), `Stay visible with the browser closed, while Moonlight is running on ${COMPUTER}`)));
+      h("label", { class: s.hidden ? "check off" : "check" }, h("input", { type: "checkbox", checked: s.broadcast && !s.hidden, disabled: s.hidden, onchange: (e) => act("broadcast", { on: e.target.checked }) }), `Stay visible with the browser closed, while Moonlight is running on ${COMPUTER}`)));
 }
 
 function settings() {
@@ -443,7 +443,7 @@ function settings() {
   const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
   const you = ui.editName
     ? h("form", { onsubmit: async (e) => { e.preventDefault(); if (await act("name", { name: e.target.name.value })) { ui.editName = false; render(); } } }, h("input", { type: "text", name: "name", "data-keep": "name", maxLength: 40, value: s.name, "aria-label": "Your name", required: true }), h("button", { class: "btn red", text: "Save" }))
-    : h("div", {}, two(s.name || "No name yet", "Shown to people you've met"), btn("Change", () => { ui.editName = true; render(); }));
+    : h("div", {}, two(s.name || "No name yet", "Shown to your connections"), btn("Change", () => { ui.editName = true; render(); }));
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address can take a minute or two to work." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
@@ -480,7 +480,7 @@ function settings() {
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to visibility", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("You", you),
     sec("Your phone", phone),
-    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone you met", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
+    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics get access to your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
     sec("Updates", updates()),
     sec(HERE ? "This computer" : "This phone", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,

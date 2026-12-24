@@ -16,17 +16,69 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
-const TAGS = { top: ["udta", "meta", "uuid"], moov: ["udta", "meta"], trak: ["udta", "meta"] };
-function untag(bytes, from = 0, to = bytes.length, inside = "top") {
-  for (let at = from; at + 8 <= to;) {
+const DROP = ["udta", "meta", "uuid"], TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"];
+function boxes(bytes, from, to) {
+  const list = [];
+  for (let at = from; at < to;) {
+    if (at + 8 > to) return null;
     let size = bytes.readUInt32BE(at), head = 8;
-    const type = bytes.toString("latin1", at + 4, at + 8);
-    if (size === 1 && at + 16 <= to) { size = Number(bytes.readBigUInt64BE(at + 8)); head = 16; } else if (size === 0) size = to - at;
-    if (size < head || at + size > to) return;
-    if (TAGS[inside].includes(type)) { bytes.write("free", at + 4, "latin1"); bytes.fill(0, at + head, at + size); }
-    else if (type === "moov" || (inside === "moov" && type === "trak")) untag(bytes, at + head, at + size, type);
+    if (size === 1) {
+      if (at + 16 > to || bytes.readBigUInt64BE(at + 8) > BigInt(to - at)) return null;
+      size = Number(bytes.readBigUInt64BE(at + 8));
+      head = 16;
+    } else if (size === 0) size = to - at;
+    if (size < head || at + size > to) return null;
+    list.push({ type: bytes.toString("latin1", at + 4, at + 8), at, body: at + head, end: at + size });
     at += size;
   }
+  return list;
+}
+const boxIn = (list, type) => list?.find((box) => box.type === type);
+const blank = (bytes, box) => { bytes.write("free", box.at + 4, "latin1"); bytes.fill(0, box.body, box.end); };
+function tidy(bytes, list, more = []) {
+  for (const box of list) {
+    if (DROP.includes(box.type) || more.includes(box.type)) blank(bytes, box);
+    else if (TIMED.includes(box.type) && box.end - box.body >= 20) bytes.fill(0, box.body + 4, box.body + (bytes[box.body] === 1 ? 20 : 12));
+  }
+}
+function wipe(bytes, media) {
+  const minf = boxIn(media, "minf"), stbl = boxIn(minf && boxes(bytes, minf.body, minf.end), "stbl"), table = stbl && boxes(bytes, stbl.body, stbl.end);
+  const stsz = boxIn(table, "stsz"), stsc = boxIn(table, "stsc"), offs = boxIn(table, "stco") ?? boxIn(table, "co64");
+  if (!stsz || !stsc || !offs || stsz.end - stsz.body < 12 || stsc.end - stsc.body < 8 || offs.end - offs.body < 8) return false;
+  const u32 = (at) => bytes.readUInt32BE(at), wide = offs.type === "co64", each = u32(stsz.body + 4), count = u32(stsz.body + 8), runs = u32(stsc.body + 4), chunks = u32(offs.body + 4);
+  if ((!each && stsz.body + 12 + count * 4 > stsz.end) || stsc.body + 8 + runs * 12 > stsc.end || offs.body + 8 + chunks * (wide ? 8 : 4) > offs.end) return false;
+  for (let chunk = 1, run = 0, sample = 0; chunk <= chunks; chunk++) {
+    while (run + 1 < runs && u32(stsc.body + 8 + (run + 1) * 12) <= chunk) run++;
+    const held = Math.min(runs ? u32(stsc.body + 12 + run * 12) : 0, count - sample), at = wide ? Number(bytes.readBigUInt64BE(offs.body + 8 + (chunk - 1) * 8)) : u32(offs.body + 8 + (chunk - 1) * 4);
+    let size = each * held;
+    if (!each) for (let i = 0; i < held; i++) size += u32(stsz.body + 12 + (sample + i) * 4);
+    sample += held;
+    if (at + size > bytes.length) return false;
+    bytes.fill(0, at, at + size);
+  }
+  return true;
+}
+function untag(bytes) {
+  const top = boxes(bytes, 0, bytes.length), moov = boxIn(top, "moov"), inside = moov && boxes(bytes, moov.body, moov.end);
+  if (!inside) return false;
+  const tracks = [];
+  for (const trak of inside.filter((box) => box.type === "trak")) {
+    const parts = boxes(bytes, trak.body, trak.end), mdia = boxIn(parts, "mdia"), media = mdia && boxes(bytes, mdia.body, mdia.end), hdlr = boxIn(media, "hdlr");
+    if (!hdlr || hdlr.end - hdlr.body < 12) return false;
+    tracks.push({ trak, parts, media, shown: SHOWN.includes(bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12)) });
+  }
+  const hidden = tracks.filter((track) => !track.shown);
+  if (hidden.length && top.some((box) => box.type === "moof")) return false;
+  for (const track of hidden) { if (!wipe(bytes, track.media)) return false; blank(bytes, track.trak); }
+  tidy(bytes, top);
+  tidy(bytes, inside);
+  for (const { parts, media } of tracks.filter((track) => track.shown)) {
+    const minf = boxIn(media, "minf"), deep = minf && boxes(bytes, minf.body, minf.end);
+    tidy(bytes, parts, hidden.length ? ["tref"] : []);
+    tidy(bytes, media);
+    if (deep) tidy(bytes, deep);
+  }
+  return true;
 }
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyPost = (post) => {
@@ -408,7 +460,7 @@ export async function startSite({ folder, port, updates, restart }) {
     } else if (action === "media") {
       if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video, of up to 50 MB");
       const id = randomUUID();
-      if (type === "video/mp4") untag(body);
+      if (type === "video/mp4" && !untag(body)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
       writeFileSync(join(mediaDir, id), body, { mode: 0o600 });
       uploaded.set(id, { id, type, size: body.length });
       return { type: "application/json", bytes: JSON.stringify({ id }) };
@@ -446,8 +498,8 @@ export async function startSite({ folder, port, updates, restart }) {
         data.looking = { words, text, keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)), seed: b64(seed) };
         hurry();
       } else if (action === "stop") { forget(); hurry(); }
-      else if (action === "broadcast") { data.broadcast = ask.on === true; settle(); }
-      else if (action === "hide") { data.hidden = ask.on === true; updater?.serve(!data.hidden); settle(); }
+      else if (action === "broadcast") { if (ask.on === true && data.hidden) throw new Refusal(400, "You can't stay visible while you're hidden"); data.broadcast = ask.on === true; settle(); }
+      else if (action === "hide") { data.hidden = ask.on === true; if (data.hidden) data.broadcast = false; updater?.serve(!data.hidden); settle(); }
       else if (action === "name") {
         if (!clip(ask.name, 40)) throw new Refusal(400, "Give a name");
         data.name = clip(ask.name, 40);
