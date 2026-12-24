@@ -17,14 +17,18 @@ export function newer(version, than) {
 }
 
 async function open(storePath, key, serve) {
+  mkdirSync(storePath, { recursive: true, mode: 0o700 });
+  chmodSync(storePath, 0o700);
   const store = new Corestore(storePath), drive = new Hyperdrive(store, key ? Buffer.from(key, "hex") : undefined);
   await drive.ready();
   const swarm = new Hyperswarm();
   swarm.on("connection", (socket) => { socket.on("error", () => {}); store.replicate(socket); });
   const found = drive.findingPeers();
+  let serving = serve;
   swarm.join(drive.discoveryKey, { server: serve, client: true });
   swarm.flush().then(found, found);
-  return { drive, swarm, async close() { await swarm.destroy(); await drive.close(); await store.close(); } };
+  const serveNow = (on) => { if (on === serving) return; serving = on; swarm.join(drive.discoveryKey, { server: on, client: true }); swarm.flush().catch(() => {}); };
+  return { drive, swarm, serve: serveNow, async close() { await swarm.destroy(); await drive.close(); await store.close(); } };
 }
 
 export async function publish({ store, root, files, notes }) {
@@ -43,6 +47,8 @@ export async function publish({ store, root, files, notes }) {
   return { key: drive.key.toString("hex"), version, peers: () => held.swarm.connections.size, close: held.close };
 }
 export async function releaseKey(store) {
+  mkdirSync(store, { recursive: true, mode: 0o700 });
+  chmodSync(store, 0o700);
   const held = new Corestore(store), drive = new Hyperdrive(held);
   await drive.ready();
   const key = drive.key.toString("hex");
@@ -50,7 +56,7 @@ export async function releaseKey(store) {
   return key;
 }
 
-export async function startUpdates({ folder, root, key, version, serve = true, changed = () => {} }) {
+export async function startUpdates({ folder, root, key, version, serve = false, changed = () => {} }) {
   const held = await open(join(folder, "updates"), key, serve), { drive } = held;
   let state = { version, state: "checking" }, busy = false, stopped = false;
   const set = (next) => { state = { version, ...next }; changed(); };
@@ -91,16 +97,16 @@ export async function startUpdates({ folder, root, key, version, serve = true, c
         writeFileSync(join(staged, path), bytes);
       }
       if (JSON.parse(readFileSync(join(staged, "package.json"))).version !== info.version || !paths.includes("start.mjs") || !paths.includes("package-lock.json")) throw new Error("The release isn't complete");
+      const sweep = (dir) => { for (const item of existsSync(join(root, dir)) ? readdirSync(join(root, dir), { withFileTypes: true }) : []) { const path = `${dir}/${item.name}`; if (item.isDirectory()) sweep(path); else if (!paths.includes(path)) rmSync(join(root, path), { force: true }); } };
       const lock = existsSync(join(root, "package-lock.json")) ? readFileSync(join(root, "package-lock.json")) : null;
       if (!lock || !lock.equals(readFileSync(join(staged, "package-lock.json")))) writeFileSync(join(root, ".setup-again"), "");
-      for (const path of paths) {
+      for (const path of [...paths.filter((path) => path !== "package.json"), "package.json"]) {
+        if (path === "package.json") { sweep("src"); sweep("public"); }
         if (existsSync(join(root, path)) && readFileSync(join(root, path)).equals(readFileSync(join(staged, path)))) continue;
         mkdirSync(dirname(join(root, path)), { recursive: true });
         renameSync(join(staged, path), join(root, path));
         if (path.endsWith(".command")) chmodSync(join(root, path), 0o755);
       }
-      const sweep = (dir) => { for (const item of existsSync(join(root, dir)) ? readdirSync(join(root, dir), { withFileTypes: true }) : []) { const path = `${dir}/${item.name}`; if (item.isDirectory()) sweep(path); else if (!paths.includes(path)) rmSync(join(root, path), { force: true }); } };
-      sweep("src"); sweep("public");
       rmSync(staged, { recursive: true, force: true });
       set({ state: "restart", next: info.version });
     } catch (e) {
@@ -109,5 +115,5 @@ export async function startUpdates({ folder, root, key, version, serve = true, c
       throw e;
     } finally { busy = false; }
   }
-  return { view: () => state, install, async stop() { stopped = true; clearInterval(timer); await held.close(); } };
+  return { view: () => state, install, serve: held.serve, async stop() { stopped = true; clearInterval(timer); await held.close(); } };
 }

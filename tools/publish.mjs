@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { publish, releaseKey, RELEASE_KEY } from "../src/release.js";
 
+process.umask(0o077);
 const root = join(import.meta.dirname, ".."), store = process.env.MOONLIGHT_RELEASE_STORE ?? join(homedir(), ".moonlight-release");
 if (process.argv[2] === "key") { console.log(await releaseKey(store)); process.exit(0); }
 const key = await releaseKey(store);

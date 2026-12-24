@@ -67,6 +67,6 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 
 Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for a newer version when it starts and every ten minutes after. Settings shows the version you have, and an Install button when a newer one is ready. Nothing is installed until you press it. After the install, press Restart.
 
-Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that has an update also passes it on to other copies, so updates stay available while the publisher's computer is off.
+Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that isn't hidden also passes updates on to other copies, so they stay available while the publisher's computer is off. A hidden copy still checks for updates, and passes nothing on.
 
 To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.

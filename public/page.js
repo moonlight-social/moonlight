@@ -321,7 +321,7 @@ function settings() {
     if (!u) return null;
     const line = { checking: "Checking for a newer version.", current: "No newer version found.", available: `Version ${u.next} is ready to install.`, installing: `Installing version ${u.next}.`, restart: `Version ${u.next} is installed. Restart Moonlight to use it.` }[u.state];
     return h("div", {}, two(`Version ${u.version}`, [line, u.state === "available" && u.notes, u.trouble && `The last try failed: ${u.trouble}`].filter(Boolean).join(" ")),
-      u.state === "available" ? btn("Install", () => act("update-install")) : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
+      s.phone ? null : u.state === "available" ? btn("Install", () => act("update-install")) : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to visibility", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),

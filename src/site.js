@@ -432,7 +432,7 @@ export async function startSite({ folder, port, updates, restart }) {
         hurry();
       } else if (action === "stop") { forget(); hurry(); }
       else if (action === "broadcast") { data.broadcast = ask.on === true; settle(); }
-      else if (action === "hide") { data.hidden = ask.on === true; settle(); }
+      else if (action === "hide") { data.hidden = ask.on === true; updater?.serve(!data.hidden); settle(); }
       else if (action === "name") {
         if (!clip(ask.name, 40)) throw new Refusal(400, "Give a name");
         data.name = clip(ask.name, 40);
@@ -592,6 +592,7 @@ export async function startSite({ folder, port, updates, restart }) {
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open the page with your own link" : "Add this phone first" });
+      if (phone && request.method === "POST" && /^\/api\/update-(install|restart)$/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && /^\/api\/phone-(switch|code|passphrase|remove)$/.test(request.url)) {
         if (phone) return json(403, { error: "Do this on your computer" });
         return json(200, await phones(request.url.slice(5), await read(request, 1000)));
@@ -614,7 +615,7 @@ export async function startSite({ folder, port, updates, restart }) {
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   if (data.broadcast) settle();
   if (data.phonesOn) settleDoor();
-  if (updates) updates(() => show()).then((made) => { updater = made; show(); }, () => {});
+  if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
 
   return {
     url: `http://localhost:${port}`, key: data.ownerKey, view, phonePort: () => door?.address().port,
