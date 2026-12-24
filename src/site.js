@@ -19,8 +19,13 @@ const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, PO
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
   stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
+  mvex: ["mehd", "trex"], mfra: ["tfra", "mfro"], edts: ["elst"], dinf: ["dref"],
 };
-const TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"];
+const ONCE = {
+  top: ["ftyp", "moov", "mfra"], moov: ["mvhd", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
+  stbl: ["stsd", "stts", "ctts", "stsc", "stsz", "stco", "co64", "stss"], moof: ["mfhd"], traf: ["tfhd", "tfdt"], mvex: ["mehd"], mfra: ["mfro"], edts: ["elst"], dinf: ["dref"],
+};
+const TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"], CODEC = ["avcC", "hvcC", "av1C", "vpcC", "esds", "dOps", "dfLa", "dac3", "dec3", "wave", "chan", "colr", "pasp", "clap", "btrt", "fiel"];
 function boxes(bytes, from, to) {
   const list = [];
   for (let at = from; at < to;) {
@@ -41,11 +46,27 @@ const boxIn = (list, type) => list?.find((box) => box.type === type);
 const inside = (bytes, box) => (box ? boxes(bytes, box.body, box.end) : null);
 const blank = (bytes, box) => { bytes.write("free", box.at + 4, "latin1"); bytes.fill(0, box.body, box.end); };
 function tidy(bytes, list, level) {
+  if (!list) return false;
   for (const box of list) {
     if (!KEEP[level].includes(box.type)) blank(bytes, box);
     else if (TIMED.includes(box.type) && box.end - box.body >= 20) bytes.fill(0, box.body + 4, box.body + (bytes[box.body] === 1 ? 20 : 12));
     else if (box.type === "hdlr" && box.end - box.body > 24) bytes.fill(0, box.body + 24, box.end);
   }
+  return ONCE[level].every((type) => list.filter((box) => box.type === type).length < 2);
+}
+function codecs(bytes, stsd, kind) {
+  if (!stsd || stsd.end - stsd.body < 8) return false;
+  const list = boxes(bytes, stsd.body + 8, stsd.end);
+  if (!list?.length || list.length !== bytes.readUInt32BE(stsd.body + 4)) return false;
+  for (const entry of list) {
+    if (entry.end - entry.body < 28) return false;
+    const head = kind === "vide" ? 78 : [28, bytes[stsd.body] ? 28 : 44][bytes.readUInt16BE(entry.body + 8)], kids = head && entry.body + head <= entry.end && boxes(bytes, entry.body + head, entry.end);
+    if (!kids) return false;
+    bytes.fill(0, entry.body + 12, entry.body + 16);
+    if (kind === "vide") bytes.fill(0, entry.body + 42, entry.body + 74);
+    for (const kid of kids) if (!CODEC.includes(kid.type)) blank(bytes, kid);
+  }
+  return true;
 }
 function spans(bytes, table) {
   const stsz = boxIn(table, "stsz"), stsc = boxIn(table, "stsc"), offs = boxIn(table, "stco") ?? boxIn(table, "co64"), found = [];
@@ -67,13 +88,11 @@ function pieces(bytes, top, sizes) {
   const u32 = (at) => bytes.readUInt32BE(at), found = [];
   for (const moof of top.filter((box) => box.type === "moof")) {
     const kids = inside(bytes, moof);
-    if (!kids) return null;
-    tidy(bytes, kids, "moof");
+    if (!tidy(bytes, kids, "moof")) return null;
     let next = moof.at;
     for (const traf of kids.filter((box) => box.type === "traf")) {
       const parts = inside(bytes, traf), tfhd = boxIn(parts, "tfhd");
-      if (!tfhd || tfhd.end - tfhd.body < 8) return null;
-      tidy(bytes, parts, "traf");
+      if (!tfhd || tfhd.end - tfhd.body < 8 || !tidy(bytes, parts, "traf")) return null;
       const flags = u32(tfhd.body) & 0xffffff, needs = 8 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0) + (flags & 8 ? 4 : 0) + (flags & 16 ? 4 : 0);
       if (tfhd.body + needs > tfhd.end) return null;
       const base = flags & 1 ? Number(bytes.readBigUInt64BE(tfhd.body + 8)) : flags & 0x20000 ? moof.at : next, each = flags & 16 ? u32(tfhd.body + needs - 4) : sizes.get(u32(tfhd.body + 4)) ?? 0;
@@ -100,25 +119,27 @@ function untag(bytes) {
   for (const trak of parts.filter((box) => box.type === "trak")) {
     const kids = inside(bytes, trak), media = inside(bytes, boxIn(kids, "mdia")), hdlr = boxIn(media, "hdlr"), deep = inside(bytes, boxIn(media, "minf")), table = inside(bytes, boxIn(deep, "stbl"));
     if (!hdlr || hdlr.end - hdlr.body < 12) return false;
-    if (!SHOWN.includes(bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12))) {
+    const kind = bytes.toString("latin1", hdlr.body + 8, hdlr.body + 12);
+    if (!SHOWN.includes(kind)) {
       if (split) return false;
       blank(bytes, trak);
       continue;
     }
-    const found = table && spans(bytes, table), dref = boxIn(inside(bytes, boxIn(deep, "dinf")), "dref");
-    if (!found) return false;
+    const found = table && spans(bytes, table), dinf = boxIn(deep, "dinf"), data = inside(bytes, dinf), dref = boxIn(data, "dref"), edts = boxIn(kids, "edts");
+    if (!found || (dinf && !tidy(bytes, data, "dinf")) || (edts && !tidy(bytes, inside(bytes, edts), "edts")) || !codecs(bytes, boxIn(table, "stsd"), kind)) return false;
     for (const span of found) used.push(span);
     for (const entry of (dref && dref.end - dref.body >= 8 && boxes(bytes, dref.body + 8, dref.end)) || []) bytes.fill(0, Math.min(entry.body + 4, entry.end), entry.end);
-    tidy(bytes, kids, "trak"); tidy(bytes, media, "mdia"); tidy(bytes, deep, "minf"); tidy(bytes, table, "stbl");
+    if (!tidy(bytes, kids, "trak") || !tidy(bytes, media, "mdia") || !tidy(bytes, deep, "minf") || !tidy(bytes, table, "stbl")) return false;
   }
-  for (const trex of inside(bytes, boxIn(parts, "mvex"))?.filter((box) => box.type === "trex" && box.end - box.body >= 24) ?? []) sizes.set(bytes.readUInt32BE(trex.body + 4), bytes.readUInt32BE(trex.body + 16));
+  const mvex = boxIn(parts, "mvex"), extra = inside(bytes, mvex), mfra = boxIn(top, "mfra");
+  if ((mvex && !tidy(bytes, extra, "mvex")) || (mfra && !tidy(bytes, inside(bytes, mfra), "mfra"))) return false;
+  for (const trex of extra?.filter((box) => box.type === "trex" && box.end - box.body >= 24) ?? []) sizes.set(bytes.readUInt32BE(trex.body + 4), bytes.readUInt32BE(trex.body + 16));
   const more = split ? pieces(bytes, top, sizes) : [];
   if (!more) return false;
   for (const span of more) used.push(span);
   const film = top.filter((box) => box.type === "mdat"), real = used.filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0]);
   if (!real.length || !real.every(([from, to]) => film.some((box) => from >= box.body && to <= box.end))) return false;
-  tidy(bytes, top, "top");
-  tidy(bytes, parts, "moov");
+  if (!tidy(bytes, top, "top") || !tidy(bytes, parts, "moov")) return false;
   for (const box of film) {
     let at = box.body;
     for (const [from, to] of real) {
@@ -428,13 +449,13 @@ export async function startSite({ folder, port, updates, restart }) {
     const person = data.people[key];
     let reply = { ok: false }, bytes;
     if (call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) {
-      if (!person.messages.some((m) => !m.mine && m.id === call.id)) {
-        const media = tidyMedia(call.media);
+      const media = tidyMedia(call.media), had = person.messages.some((m) => !m.mine && m.id === call.id);
+      if (!had && !(media && person.messages.some((m) => !m.mine && m.media?.id === media.id))) {
         person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }) });
         save(); show();
         if (media) fetchSaid(key);
-      }
-      reply = { ok: true };
+        reply = { ok: true };
+      } else if (had) reply = { ok: true };
     } else if (call.ask === "said" && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
       const item = person.messages.find((m) => m.mine && m.media?.id === call.media)?.media;
       if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
@@ -507,7 +528,7 @@ export async function startSite({ folder, port, updates, restart }) {
       for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => !x.mine && x.media && !x.media.have && !x.media.gone)?.media); ) {
         const held = data.people[key].messages.reduce((sum, x) => sum + (!x.mine && x.media?.have ? x.media.size : 0), 0), part = join(saidOf(key), `${m.id}.part`);
         try {
-          if (held + m.size > KEPT_MAX) throw new Error("full");
+          if (held + m.size > KEPT_MAX || existsSync(join(saidOf(key), m.id))) throw new Error("full");
           writeFileSync(part, "", { mode: 0o600 });
           for (let got = 0; got < m.size; ) {
             const sent = await callSite(key, { ask: "said", media: m.id, from: got });

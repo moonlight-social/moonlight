@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startSite } from "../src/site.js";
@@ -10,7 +10,8 @@ import { call, ok, openPage, step, until } from "./help.mjs";
 const box = (type, ...parts) => { const head = Buffer.alloc(8), data = Buffer.concat(parts); head.writeUInt32BE(8 + data.length); head.write(type, 4, "latin1"); return Buffer.concat([head, data]); };
 const u32 = (...values) => { const bytes = Buffer.alloc(values.length * 4); values.forEach((value, i) => bytes.writeUInt32BE(value, i * 4)); return bytes; };
 const handler = (kind) => box("hdlr", u32(0, 0), Buffer.from(kind, "latin1"), Buffer.alloc(12));
-const track = (kind, size, ...more) => box("trak", box("tkhd", Buffer.alloc(84)), box("mdia", box("mdhd", Buffer.alloc(24)), handler(kind), box("minf", box("stbl", box("stsz", u32(0, size, 1)), box("stsc", u32(0, 1, 1, 1, 1)), box("stco", u32(0, 1, 0))))), ...more);
+const entry = (kind, more) => (kind === "vide" ? box("avc1", Buffer.alloc(78), box("avcC", Buffer.from([1, 2, 3, 4])), ...more) : box("mp4a", Buffer.alloc(28), box("esds", Buffer.alloc(4)), ...more));
+const track = (kind, size, { inside = [], beside = [] } = {}) => box("trak", box("tkhd", Buffer.alloc(84)), box("mdia", box("mdhd", Buffer.alloc(24)), handler(kind), box("minf", box("stbl", box("stsd", u32(0, 1), entry(kind, inside)), box("stsz", u32(0, size, 1)), box("stsc", u32(0, 1, 1, 1, 1)), box("stco", u32(0, 1, 0))))), ...beside);
 const nth = (bytes, word, n) => { let at = -1; for (let i = 0; i <= n; i++) at = bytes.indexOf(word, at + 1); return at; };
 const point = (bytes, n, part) => { bytes.writeUInt32BE(bytes.indexOf(part), nth(bytes, "stco", n) + 12); return bytes; };
 const mp4 = (film) => point(Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100)), track("vide", film.length)), box("mdat", film)]), 0, film);
@@ -96,9 +97,11 @@ test("an MP4 keeps its picture and sound, and loses everything else, before it i
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), site = await startSite({ folder, port: Number(process.env.PORT ?? 8876) + 4 });
   t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
   const film = randomBytes(2000), place = Buffer.from("+51.4700-000.4500/ made-up drone log"), stray = Buffer.from("made-up dashcam record +51.4700");
-  const head = [box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", u32(0, 3_800_000_000, 3_800_000_001), Buffer.alloc(88, 7)), track("vide", film.length, box("udta", Buffer.from("made-up camera"))), track("meta", place.length), box("udta", box("\xa9xyz", place)), box("gps ", Buffer.from("made-up index"))), box("free", Buffer.from("made-up note")), box("uuid", Buffer.from("made-up owner"))];
+  const head = [box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", u32(0, 3_800_000_000, 3_800_000_001), Buffer.alloc(88, 7)), track("vide", film.length, { inside: [box("uuid", Buffer.from("made-up serial"))], beside: [box("udta", Buffer.from("made-up camera")), box("edts", box("elst", u32(0, 0)), box("uuid", Buffer.from("made-up editor")))] }), track("meta", place.length), box("mvex", box("trex", Buffer.alloc(24)), box("uuid", Buffer.from("made-up vendor"))), box("udta", box("\xa9xyz", place)), box("gps ", Buffer.from("made-up index"))), box("free", Buffer.from("made-up note")), box("uuid", Buffer.from("made-up owner"))];
   const sent = point(point(Buffer.concat([...head, box("mdat", stray, film, place)]), 0, film), 1, Buffer.concat([film, place]).subarray(film.length - 8));
   sent.writeUInt32BE(sent.readUInt32BE(nth(sent, "stco", 1) + 12) + 8, nth(sent, "stco", 1) + 12);
+  sent.write("FFMP", sent.indexOf("avc1") + 16, "latin1");
+  sent.write("made-up lens", sent.indexOf("avc1") + 46, "latin1");
   const id = (await (await ok(site, "media", Buffer.from(sent), "video/mp4")).json()).id;
   await ok(site, "post-create", { text: "", media: [id] });
   const got = Buffer.from(await (await ok(site, "media-get", { id })).arrayBuffer());
@@ -106,13 +109,15 @@ test("an MP4 keeps its picture and sound, and loses everything else, before it i
   assert.ok(!got.includes("+51.4700") && !got.includes("made-up"), "the place, the logs, the notes and the names are gone");
   assert.ok(got.subarray(sent.indexOf(film), sent.indexOf(film) + film.length).equals(film), "the film itself is untouched");
   assert.deepEqual([got.readUInt32BE(got.indexOf("mvhd") + 8), got.readUInt32BE(got.indexOf("mvhd") + 12)], [0, 0], "the recording times are blanked");
-  assert.ok(got.includes(Buffer.alloc(88, 7)) && got.includes("vide") && !got.includes("meta") && !got.includes("gps "), "the picture track stays, and the log's track and the unknown part go");
+  assert.ok(got.includes(Buffer.alloc(88, 7)) && got.includes("vide") && got.includes("avcC") && !got.includes("meta") && !got.includes("gps "), "the picture track stays, and the log's track and the unknown part go");
+  assert.ok(!got.includes("FFMP"), "the maker's name inside the picture track is blanked");
   const refused = async (bytes, type = "video/mp4") => (await call(site, "media", bytes, type)).status;
   assert.equal(await refused(Buffer.from("not a video at all")), 400, "a file that isn't an MP4 inside is refused");
   assert.equal(await refused(Buffer.concat([sent, Buffer.from("xyz")])), 400, "and one with stray bytes after its last part");
   assert.equal(await refused(Buffer.concat([sent, box("moof", box("mfhd", u32(0, 1)))])), 400, "and one in pieces that has a log track");
   assert.equal(await refused(Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100)), box("trak", box("mdia", handler("vide")))), box("mdat", film)])), 400, "and one whose picture can't be found in the file");
   assert.equal(await refused(sent.subarray(sent.indexOf("moov") - 4)), 400, "and one that doesn't start as an MP4 does");
+  assert.equal(await refused(Buffer.concat([sent, box("moov", box("mvhd", Buffer.alloc(100)), box("udta", place))])), 400, "and one with a second index, which could hide a place");
   assert.equal(await refused(Buffer.from("not a video at all"), "video/webm"), 400, "and a WebM that isn't one inside");
   step("done");
 });
@@ -121,7 +126,8 @@ test("a photo or video sent in a message reaches the other person whole", { time
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 5 + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
-  const [a, b] = sites, word = `test-${randomUUID()}`;
+  let [a, b] = sites;
+  const word = `test-${randomUUID()}`;
   await ok(a, "name", { name: "Rowan" }); await ok(b, "name", { name: "Mirren" });
   await Promise.all(sites.map(openPage));
   await ok(a, "look", { words: word, text: "profile A" });
@@ -156,6 +162,18 @@ test("a photo or video sent in a message reaches the other person whole", { time
   assert.equal(B().messages[1].text, "", "a message that is only a video has no text");
   assert.ok((await got(b, B().key, filmId)).equals(film), "the 1.3 MB video arrived whole");
   assert.ok(!A().messages[1].waiting, "and A sees it as sent");
+
+  await a.stop();
+  const file = join(folders[0], "data.json"), stored = JSON.parse(readFileSync(file, "utf8")), other = randomBytes(shot.length);
+  Object.values(stored.people)[0].messages.push({ mine: true, id: randomUUID(), text: "Again", at: Date.now(), waiting: true, media: { id: shotId, type: "image/jpeg", size: other.length } });
+  writeFileSync(file, JSON.stringify(stored));
+  writeFileSync(join(folders[0], "media", shotId), other);
+  a = sites[0] = await startSite({ folder: folders[0], port: Number(process.env.PORT ?? 8876) + 5 });
+  await openPage(a);
+  await until(() => A()?.online && B().online, "A returns with a changed copy that sends a second file under the first one's name", 90);
+  await new Promise((r) => setTimeout(r, 5000));
+  assert.equal(B().messages.length, 2, "B refuses that message");
+  assert.ok((await got(b, B().key, shotId)).equals(shot), "and the photo B already had is unchanged");
 
   const kept = join(folders[1], "said");
   assert.equal(readdirSync(join(kept, readdirSync(kept)[0])).length, 2, "B keeps both files on its own computer");
