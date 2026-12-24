@@ -479,7 +479,7 @@ export async function startSite({ folder, port, updates, restart }) {
         else if (action === "read") person.readAt = Date.now();
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto } = await callSite(ask.key, { ask: "page" });
-          if (!ok) throw new Refusal(403, "They aren't sharing their page with you");
+          if (!ok) throw new Refusal(403, "They haven't given you access to their posts");
           return { type: "application/json", bytes: JSON.stringify({ title: clip(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true }) };
         }
         else if (action === "block") block(ask.key, ask.forget === true);
@@ -583,7 +583,7 @@ export async function startSite({ folder, port, updates, restart }) {
     const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     try {
       const names = here ? [`localhost:${port}`, `127.0.0.1:${port}`] : [link?.address];
-      if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open the page with your own link" });
+      if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open Moonlight with your own link" });
       if (request.method === "GET" && files[request.url]) {
         const [name, type] = files[request.url];
         return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
@@ -591,7 +591,7 @@ export async function startSite({ folder, port, updates, restart }) {
       if (request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
-      if (!(owned && here) && !phone) return json(401, { error: here ? "Open the page with your own link" : "Add this phone first" });
+      if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this phone first" });
       if (phone && request.method === "POST" && /^\/api\/update-(install|restart)$/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && /^\/api\/phone-(switch|code|passphrase|remove)$/.test(request.url)) {
         if (phone) return json(403, { error: "Do this on your computer" });

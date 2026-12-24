@@ -102,7 +102,7 @@ function nav() {
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const settings = item("settings", "Settings", ico("gear"));
   settings.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Feed", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Page", ico("pages")), item("find", "Find", ico("find"), s.asking.length), item("visibility", "Visibility", moon(mode())), settings);
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Feed", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("pages")), item("find", "Find", ico("find"), s.asking.length), item("visibility", "Visibility", moon(mode())), settings);
 }
 const note = () => (ui.note ? h("p", { class: "note", role: "status", text: ui.note }) : null);
 const warn = () => h("button", { type: "button", class: "warn", role: "status", "aria-label": lost, "data-tip": lost, text: "!" });
@@ -144,8 +144,8 @@ function chat() {
       h("span", { class: "grow" }, h("strong", { text: them }), h("br"), h("span", { class: "tiny soft", text: p.online ? "Online now" : p.lastSeen ? `Offline since ${when(p.lastSeen)}. Messages wait for them.` : "Offline. Messages wait for them." })),
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can open my page`),
-      h("div", { class: "acts" }, p.shares ? btn(`Open ${them}'s page`, () => go("theirs", p.key)) : null, ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
+      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.blocking ? h("p", { class: "small", text: "Block them? You'll look offline to them, and they won't be told. They keep anything they've already seen. If you are open to new people again, they can still find your new profile under the same topics." }) : null,
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
@@ -170,18 +170,18 @@ function myPage() {
       field("Photo", h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0]; if (f && (await act("photo", f, f.type))) loadMine(); } }), `A JPEG, PNG or WebP of up to 1 MB. It stays on ${COMPUTER}.`),
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
   };
-  const who = () => h("div", { class: "in" }, h("p", { class: "small soft", text: "Tick the people who can open your page. Their computers keep a copy of your posts." }),
+  const who = () => h("div", { class: "in" }, h("p", { class: "small soft", text: "Tick the people who can see your posts. Their computers keep a copy." }),
     s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : h("p", { class: "small", text: "You haven't met anyone yet." }),
     h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); })));
   return h("section", { class: "card" }, cover, ui.editPage ? form() : ui.who ? who() : h("div", { class: "in" },
-    h("div", {}, h("h2", { text: s.page.title || "Your page" }), h("p", { class: "small soft", style: "margin-top:4px", text: `${open === 1 ? "1 person" : `${open} people`} can open it and get your posts.` })),
+    h("div", {}, h("h2", { text: s.page.title || "About you" }), h("p", { class: "small soft", style: "margin-top:4px", text: `${open === 1 ? "1 person has" : `${open} people have`} access to your posts.` })),
     s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a line about you." }),
-    h("div", { class: "acts" }, btn("Edit", () => { ui.editPage = true; render(); }, "red"), btn("Who can open it", () => { ui.who = true; render(); }))));
+    h("div", { class: "acts" }, btn("Edit", () => { ui.editPage = true; render(); }, "red"), btn("Who has access", () => { ui.who = true; render(); }))));
 }
 function shared() {
   const list = s.people.filter((p) => p.shares);
   return h("section", {}, h("h2", { text: "Shared with you", style: "margin-bottom:8px" }),
-    list.length ? list.map((p) => h("button", { type: "button", class: "plain", onclick: () => go("theirs", p.key) }, avatar(p), h("span", { class: "grow" }, h("strong", { text: `${nameOf(p)}'s page` }), h("br"), h("span", { class: "small soft", text: p.online ? "Online now" : "Offline. You can open it when they're online." })))) : h("p", { class: "small soft", text: "Pages people share with you appear here." }));
+    list.length ? list.map((p) => h("button", { type: "button", class: "plain", onclick: () => go("theirs", p.key) }, avatar(p), h("span", { class: "grow" }, h("strong", { text: `${nameOf(p)}'s posts` }), h("br"), h("span", { class: "small soft", text: p.online ? "Online now" : "Offline. You have a copy of their posts." })))) : h("p", { class: "small soft", text: "People who give you access to their posts appear here." }));
 }
 const blobs = new Map();
 function mediaOf(key, m) {
@@ -248,10 +248,10 @@ function composer() {
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
   return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Feed" }), note(), composer(),
-    all.length ? all.map(([p, who]) => post(p, who)) : h("p", { class: "small soft", text: "Your posts appear here, with posts from people who let you open their page." })));
+    all.length ? all.map(([p, who]) => post(p, who)) : h("p", { class: "small soft", text: "Your posts appear here, with posts from people who gave you access to theirs." })));
 }
-const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Your page" }), note(), myPage(),
-  h("h2", { text: "Your posts" }), s.posts.length ? s.posts.map((p) => post(p, null)) : h("p", { class: "small soft", text: "You haven't posted yet. Write a post in your feed." }), shared()));
+const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Your posts" }), note(), myPage(),
+  s.posts.length ? s.posts.map((p) => post(p, null)) : h("p", { class: "small soft", text: "You haven't posted yet. Write a post in your feed." }), shared()));
 
 async function loadTheirs(key) {
   ui.theirs[key] = { loading: true }; render();
@@ -267,7 +267,7 @@ function theirs() {
   const p = person(), page = p && ui.theirs[p.key];
   if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to your feed", () => go("feed"))));
   return h("div", { class: "main" }, h("div", { class: "pad" },
-    h("div", { class: "head left" }, round("back", "Back to your feed", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s page`, style: "font-size:26px" })),
+    h("div", { class: "head left" }, round("back", "Back to your feed", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s posts`, style: "font-size:26px" })),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: `Opening it from ${nameOf(p)}'s computer…` })
       : page.error ? h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline. These are the posts kept on ${COMPUTER}.` })
         : h("section", { class: "card" }, page.src ? h("img", { class: "cover tall", src: page.src, alt: `${nameOf(p)}'s photo` }) : scene(""), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
@@ -347,7 +347,7 @@ function settings() {
     h("div", { class: "cols" }, sec("You", you),
     sec("Your phone", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone you met", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
-    sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics can open your page and get your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
+    sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics get access to your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
     sec("Updates", updates()),
     sec(HERE ? "This computer" : "This phone", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
@@ -357,7 +357,7 @@ function welcome() {
   const point = (text) => h("li", {}, moon("open", 16), h("span", { text }));
   return h("div", { class: "main side" }, scene("tall"), h("form", { class: "pad", onsubmit: async (e) => { e.preventDefault(); if (await act("name", { name: e.target.name.value })) go("visibility"); } },
     h("h1", { text: "Moonlight" }),
-    h("ul", { class: "points" }, point(`Your messages, photos and page are stored on ${COMPUTER} only.`), point("People can find you only while you choose to be visible."), point(`People can reach you only while Moonlight is running on ${COMPUTER}.`)),
+    h("ul", { class: "points" }, point(`Your messages, photos and posts are stored on ${COMPUTER} only.`), point("People can find you only while you choose to be visible."), point(`People can reach you only while Moonlight is running on ${COMPUTER}.`)),
     note(),
     field("Your name", h("input", { type: "text", name: "name", "data-keep": "welcome-name", maxLength: 40, required: true, autocomplete: "off" })),
     h("button", { class: "btn red big", text: "Continue" })));

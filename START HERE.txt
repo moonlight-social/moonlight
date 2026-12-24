@@ -1,6 +1,6 @@
 Moonlight
 
-Moonlight lets you message people and share a page from your own computer. It runs on a Mac, on Windows and on Linux.
+Moonlight lets you message people and share posts from your own computer. It runs on a Mac, on Windows and on Linux.
 
 1. Install Node 26 or later from https://nodejs.org. You do this once.
 
@@ -13,6 +13,6 @@ Moonlight lets you message people and share a page from your own computer. It ru
 
 Keep the window that opened while you use Moonlight. Closing it stops Moonlight, and nobody can reach you until you start it again.
 
-Your name, messages, page and keys are kept in a folder named ".moonlight" in your home folder. Nothing backs it up.
+Your name, messages, posts and keys are kept in a folder named ".moonlight" in your home folder. Nothing backs it up.
 
 README.md has the rest: using Moonlight from your phone, how it works, and its limits.

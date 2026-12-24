@@ -1,6 +1,6 @@
 # Moonlight
 
-Moonlight is a messaging app and a page of your own, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who uses the same topic words can read your profile, so leave your name out of it.
+Moonlight is a messaging app and a place for your own posts, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who uses the same topic words can read your profile, so leave your name out of it.
 
 ## Run it
 
@@ -14,7 +14,7 @@ The first start downloads the three libraries Moonlight uses. Then Moonlight ope
 
 Keep the window that opened while you use Moonlight. Closing it, or pressing Ctrl+C there, stops Moonlight.
 
-Your name, messages, page and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. For a second person on the same computer, run `node start.mjs <folder> <port>`.
+Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
 `npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
 
@@ -35,12 +35,12 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 
 ## How it works
 
-1. Each person's site runs on their own computer. Their page opens only on that computer, with their private link, and on phones they have added.
+1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on phones they have added.
 2. The site is online only while the page is open, or while "Stay visible when I close Moonlight" is ticked. While you are Hidden it is offline even with the page open. Otherwise it leaves the network, and nothing can reach it.
 3. While online and looking, the site leaves an encrypted profile on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It is signed with a throwaway key, so nobody else can change it, and it carries no name, photo or address.
 4. A request to meet is another sealed note, under a key only the two people can work out. Strangers never connect to each other. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. People who have met connect their computers directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
-6. Messages go over that connection. So do each person's name, and their page: a title, some text, one photo and their posts. A post holds text and up to 4 photos or videos of up to 50 MB each. Only the people a page's owner ticks can open it.
+6. Messages go over that connection. So do each person's name, a title, a few lines about them, one photo and their posts. A post holds text and up to 4 photos or videos of up to 50 MB each. Only the people a person gives access to can see them.
 7. Each of those people's computers keeps a copy of the owner's posts, so their feed shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers connect. A person running changed software could keep theirs.
 8. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
@@ -58,7 +58,7 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - The first contact with the network is through three public computers that Holepunch runs.
 - Anyone who guesses the topics can read the profiles under them.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
-- Video calls, editing a page with Claude, and sending photos in a conversation aren't built.
+- Video calls, writing posts with Claude, and sending photos in a conversation aren't built.
 - You get posts from people you've met who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow. Comments and likes aren't built.
 - A feed keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Alerts for new messages come only while the page is open in a browser on the computer.
