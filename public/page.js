@@ -52,63 +52,27 @@ const MOONS = {
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
 const MARK = `<svg viewBox="0 0 24 24" width="28" height="28"><circle cx="11" cy="12" r="8" fill="#eaf7f6"/><circle cx="8.5" cy="10" r="1.8" fill="#b9dcdf"/><circle cx="13" cy="14.5" r="1.2" fill="#b9dcdf"/><path d="M0 -10L1.5 -7.1L3.3 -8L2.5 -2.2L5 -4.7L5.6 -3L8.8 -3.9L8 -1.4L9.7 -0.5L5.3 3.2L5.9 5.1L0.55 4.3L0.55 9.4L-0.55 9.4L-0.55 4.3L-5.9 5.1L-5.3 3.2L-9.7 -0.5L-8 -1.4L-8.8 -3.9L-5.6 -3L-5 -4.7L-2.5 -2.2L-3.3 -8L-1.5 -7.1z" transform="translate(18.5 6.5) scale(.5)" fill="#d81f4a"/></svg>`;
-const LEAF = "M0 -10L1.5 -7.1L3.3 -8L2.5 -2.2L5 -4.7L5.6 -3L8.8 -3.9L8 -1.4L9.7 -0.5L5.3 3.2L5.9 5.1L0.55 4.3L0.55 9.4L-0.55 9.4L-0.55 4.3L-5.9 5.1L-5.3 3.2L-9.7 -0.5L-8 -1.4L-8.8 -3.9L-5.6 -3L-5 -4.7L-2.5 -2.2L-3.3 -8L-1.5 -7.1z";
 const TONES = {
-  night: { sky: ["#17616f", "#3d95a0", "#8ccdd0"], glow: "#e2fbfb", disc: "#f6fefe", mare: ".56 0 0 0 0 .84 0 0 0 0 .9", far: "#63aab1", light: "#7dbcc1", mid: "#327c87", back: "#1b5a66", front: "#0a2f39", fade: "#b7e4e4", mist: "#f0fdfd", bush: "#c2356a", lake: ["#a5dcdd", "#5fabb3", "#1f6470"], ink: "${p.ink}", edge: "#04161d", branch: "${p.branch}", leaf: ["#d81f4a", "#b3173c", "#e8345c", "#ff5c7a", "#c2255a"] },
-  day: { sky: ["#4f86c6", "#7fb0e0", "#b4d4f0"], glow: "#bff4ff", disc: "#7fe9ff", mare: ".8 0 0 0 0 .98 0 0 0 0 1", far: "#7ea6d4", light: "#9bbde2", mid: "#5a86bd", back: "#3f6aa3", front: "#234a80", fade: "#cfe3f6", mist: "#f2f8ff", bush: "#8fb4e6", lake: ["#c4dcf4", "#7ea8dc", "#3d68a8"], ink: "#152c57", edge: "#0b1c3d", branch: "#1c2a52", leaf: ["#ffffff", "#d8f4ff", "#a9e4ff", "#7fd0ff", "#eaf7ff"] },
-  dusk: { sky: ["#4a5a78", "#d98672", "#f6b089"], glow: "#ffe2c4", disc: "#ffdcb8", mare: ".98 0 0 0 0 .66 0 0 0 0 .5", far: "#b57a78", light: "#cf9484", mid: "#7d5562", back: "#4a3546", front: "#231a26", fade: "#f3b79a", mist: "#ffe3d0", bush: "#6f8fd0", lake: ["#f2b392", "#a8707a", "#3d3350"], ink: "#1a1320", edge: "#120b16", branch: "#1a1218", leaf: ["#bfe0ff", "#ffffff", "#8fb8f0", "#e6d4ff", "#6f9be0"] },
+  night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], mist: "#eafafa", shade: "#04161d", feet: [672, 552] },
+  day: { leaf: ["#ffffff", "#d8f4ff", "#d81f4a", "#b3173c"], mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566] },
+  dusk: { leaf: ["#bfe0ff", "#d8f4ff", "#c8102e", "#a01228"], mist: "#ffe9da", shade: "#120b16", feet: [672, 640] },
 };
 const tone = () => { const hour = new Date().getHours(); return hour >= 20 || hour < 5 ? "night" : hour >= 17 || hour < 7 ? "dusk" : "day"; };
 const STARTED = Date.now();
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const late = (seconds) => `animation-delay:calc(var(--t) - ${seconds.toFixed(2)}s)`;
 const PETAL = "M0-4C2.6-2 2.6 2 0 4C-2.6 2-2.6-2 0-4z";
-const skyOf = (p) => ({
-  open: `<circle class="pulse" cx="195" cy="98" r="170" fill="url(#glow)"/><circle cx="195" cy="98" r="72" fill="${p.disc}"/><circle cx="195" cy="98" r="72" fill="#fff" filter="url(#mare)"/><circle cx="195" cy="98" r="72" fill="none" stroke="#fff" stroke-width="3" opacity=".5" filter="url(#soft2)"/>`,
-  met: `<circle class="pulse" cx="195" cy="98" r="170" fill="url(#glow)" opacity=".55"/><circle cx="195" cy="98" r="72" fill="${p.mid}"/><path d="M195 26a72 72 0 0 1 0 144z" fill="${p.disc}"/><path d="M195 26a72 72 0 0 1 0 144z" fill="#fff" filter="url(#mare)"/>`,
-  hidden: `<circle class="pulse" cx="195" cy="98" r="170" fill="url(#glow)" opacity=".2"/><circle class="spin" cx="195" cy="98" r="72" fill="${p.mid}" fill-opacity=".5" stroke="#eaf7f6" stroke-width="1.4" stroke-dasharray="4 7"/>`,
-});
-const pine = (x, y, t) => `<path d="M${x} ${(y - t).toFixed(1)}l${(t * 0.2).toFixed(1)} ${(t * 0.34).toFixed(1)}h${(-t * 0.09).toFixed(1)}l${(t * 0.2).toFixed(1)} ${(t * 0.32).toFixed(1)}h${(-t * 0.1).toFixed(1)}l${(t * 0.2).toFixed(1)} ${(t * 0.34).toFixed(1)}H${(x - t * 0.41).toFixed(1)}l${(t * 0.2).toFixed(1)} ${(-t * 0.34).toFixed(1)}h${(-t * 0.1).toFixed(1)}l${(t * 0.2).toFixed(1)} ${(-t * 0.32).toFixed(1)}h${(-t * 0.09).toFixed(1)}z"/>`;
 function scene(cls, sky = "open", at = tone()) {
-  const p = TONES[at], REDS = p.leaf, r = dice(11), full = /tall|hero/.test(cls);
-  const row = (x0, y0, x1, y1, n, size) => Array.from({ length: n }, (_, i) => { const k = (i + r() * 0.8) / n; return pine((x0 + (x1 - x0) * k).toFixed(1), y0 + (y1 - y0) * k + r() * 5 + 3, size * (0.6 + r() * 0.7)); }).join("");
-  const puffs = (y, n, seed) => { const q = dice(seed); return Array.from({ length: n }, () => `<ellipse cx="${(q() * 430 - 20).toFixed(0)}" cy="${(y + q() * 16).toFixed(0)}" rx="${(26 + q() * 46).toFixed(0)}" ry="${(7 + q() * 9).toFixed(0)}"/>`).join(""); };
-  const twigs = [[384, 8], [356, 18], [326, 30], [298, 38], [270, 40], [246, 34], [226, 30], [372, 46], [350, 62], [334, 84], [318, 104], [378, 82], [364, 110], [386, 128], [300, 62], [282, 74], [352, 136], [338, 40], [312, 20]];
-  const leaves = Array.from({ length: 300 }, () => { const [tx, ty] = twigs[Math.floor(r() * twigs.length)], a = r() * 6.28, d = r() * r() * 30; return `<path d="${LEAF}" transform="translate(${(tx + Math.cos(a) * d * 1.3).toFixed(1)} ${(ty + Math.sin(a) * d * 0.8 + 5).toFixed(1)}) rotate(${(r() * 360).toFixed(0)}) scale(${(0.32 + r() * 0.5).toFixed(2)})" fill="${REDS[Math.floor(r() * REDS.length)]}"/>`; }).join("");
-  const blooms = twigs.map(([tx, ty]) => `<ellipse cx="${tx}" cy="${ty + 5}" rx="${(15 + r() * 12).toFixed(0)}" ry="${(8 + r() * 6).toFixed(0)}"/>`).join("");
-  const falling = Array.from({ length: 26 }, (_, n) => `<g class="fall" style="--x:${(30 + r() * 380).toFixed(0)}px;--dx:${(-130 + r() * 70).toFixed(0)}px;--r:${(300 + r() * 600).toFixed(0)}deg;${late(n * 1.7)};animation-duration:${(12 + r() * 14).toFixed(1)}s"><path d="${PETAL}" transform="scale(${(0.5 + r() * 0.8).toFixed(2)})" fill="${REDS[n % 4]}"/></g>`).join("");
-  const afloat = Array.from({ length: 34 }, () => { const y = 262 + r() * 76, w = 2 + (y - 250) / 22 + r() * 5; return `<ellipse cx="${(r() * 390).toFixed(0)}" cy="${y.toFixed(0)}" rx="${w.toFixed(1)}" ry="${(w * 0.22).toFixed(1)}"/>`; }).join("");
-  const shimmer = Array.from({ length: 13 }, (_, n) => { const y = 244 + n * 6.6, w = 70 - n * 2.5 + Math.sin(n * 1.7) * 16; return `<rect class="shim" x="${(195 - w / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="1.6" rx=".8" style="${late(n * 0.45)}"/>`; }).join("");
-  const rings = [0, 1, 2, 3].map((n) => `<ellipse class="ring" cx="195" cy="304" rx="58" ry="9" style="${late(n * 1.5)}"/>`).join("");
-  const bush = Array.from({ length: 26 }, () => `<circle cx="${(r() * r() * 70).toFixed(0)}" cy="${(160 + r() * 56).toFixed(0)}" r="${(2.5 + r() * 5).toFixed(1)}"/>`).join("");
-  const person = `<path d="M-10-40L0-47 10-40z"/><circle cx="0" cy="-38" r="3.4"/><path d="M-5.5-37C-10-27-11.5-13-9.5-1h19C11.5-13 10-27 5.5-37z"/><path d="M-5-2h3.6v5H-5zM1.4-2H5v5H1.4z"/><path d="M11.5-45l1.6 48" stroke="${p.ink}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`;
-  return own(`art ${cls}`, `<svg viewBox="${full ? "0 0 390 340" : "0 70 390 150"}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.sky[0]}"/><stop offset=".4" stop-color="${p.sky[1]}"/><stop offset=".7" stop-color="${p.sky[2]}"/></linearGradient>
-<radialGradient id="glow"><stop offset=".4" stop-color="#fff" stop-opacity=".75"/><stop offset=".62" stop-color="${p.glow}" stop-opacity=".28"/><stop offset="1" stop-color="${p.glow}" stop-opacity="0"/></radialGradient>
-<radialGradient id="edge" cx=".5" cy=".42" r=".75"><stop offset=".55" stop-color="${p.edge}" stop-opacity="0"/><stop offset="1" stop-color="${p.edge}" stop-opacity=".62"/></radialGradient>
-<linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.lake[0]}"/><stop offset=".35" stop-color="${p.lake[1]}"/><stop offset="1" stop-color="${p.lake[2]}"/></linearGradient>
-<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.fade}" stop-opacity="0"/><stop offset="1" stop-color="${p.fade}" stop-opacity=".85"/></linearGradient>
-<filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter><filter id="soft6" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="6"/></filter>
-<filter id="mare" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".028" numOctaves="4" seed="8"/><feColorMatrix values="0 0 0 0 ${p.mare} -3.2 0 0 0 1.62"/><feGaussianBlur stdDeviation=".7"/><feComposite operator="in" in2="SourceGraphic"/></filter></defs>
-<rect width="390" height="340" fill="url(#sky)"/>${skyOf(p)[sky]}
-<path d="M0 240V96l26-36 22 16 30-44 28 38 22 52 34 60 44 58z" fill="${p.far}"/><path d="M48 76l30-44 28 38-20 30-12-34z" fill="${p.light}" opacity=".6"/>
-<path d="M390 240V84l-30-40-26 34-22-14-30 62-36 62-40 52z" fill="${p.far}"/><path d="M360 44l-26 34 8 40 20-44 28 30V84z" fill="${p.light}" opacity=".55"/>
-<rect y="150" width="390" height="90" fill="url(#fade)" opacity=".7"/>
-<path d="M0 240V140l34-20 30 26 36-10 40 50 38 54z" fill="${p.mid}"/><path d="M390 240V132l-36-24-30 34-28-6-40 52-34 52z" fill="${p.mid}"/>
-<g fill="${p.mist}" opacity=".5" filter="url(#soft6)">${puffs(196, 9, 3)}</g>
-<g fill="${p.back}">${row(0, 150, 150, 222, 26, 22)}${row(390, 146, 248, 222, 24, 22)}<path d="M0 240V162l150 68v10zM390 240V158l-142 72v10z"/></g>
-<g class="mist" fill="${p.mist}" opacity=".55" filter="url(#soft6)">${puffs(210, 8, 5)}</g>
-<g fill="${p.bush}" opacity=".8" filter="url(#soft2)">${bush}</g>
-<g fill="${p.front}">${row(-6, 176, 118, 234, 22, 30)}${row(396, 170, 282, 234, 20, 30)}<path d="M0 240V190l118 46v4zM390 240V184l-108 52v4z"/></g>
-<rect y="236" width="390" height="104" fill="url(#lake)"/>
-<g opacity=".4" filter="url(#soft2)"><path d="M0 236h124L0 292z" fill="${p.front}"/><path d="M390 236H278l112 60z" fill="${p.front}"/></g>
-<ellipse cx="195" cy="262" rx="74" ry="22" fill="#fff" opacity=".45" filter="url(#soft6)"/><g fill="#fff" opacity=".32">${shimmer}</g>
-<g class="mist" fill="${p.mist}" opacity=".8" filter="url(#soft6)" style="${late(11)}">${puffs(226, 11, 9)}</g>
-<g fill="${REDS[0]}" opacity=".85">${afloat}</g>
-<g fill="none" stroke="${p.mist}" stroke-width=".9">${rings}</g>
-<g transform="translate(195 304) scale(1 -.9)" fill="${p.ink}" opacity=".3" filter="url(#soft2)">${person}</g><g transform="translate(195 304)" fill="${p.ink}">${person}</g>
-<g class="sway"><g fill="${REDS[1]}" opacity=".5" filter="url(#soft2)">${blooms}</g><path d="M392 2C352 20 304 44 224 30M372 12c-14 26-34 56-58 96M356 36c10 30 20 60 32 96M326 30l-16-14M300 40c-6 12-12 22-22 36M362 64l-14 74M270 39l-8-12" stroke="${p.branch}" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M392-2c-16 10-30 18-46 24" stroke="${p.branch}" stroke-width="5" fill="none" stroke-linecap="round"/>${leaves}</g>
-${falling}<rect width="390" height="340" fill="url(#edge)"/></svg>`);
+  const p = TONES[at], r = dice(11), full = /tall|hero|round/.test(cls), dim = sky === "hidden" ? 0.55 : sky === "met" ? 0.25 : 0;
+  const puffs = Array.from({ length: 9 }, () => `<ellipse cx="${(r() * 1500 - 80).toFixed(0)}" cy="${(p.feet[1] - 110 + r() * 60).toFixed(0)}" rx="${(110 + r() * 160).toFixed(0)}" ry="${(18 + r() * 22).toFixed(0)}"/>`).join("");
+  const falling = Array.from({ length: 24 }, (_, n) => `<g class="fall" style="--x:${(120 + r() * 1280).toFixed(0)}px;--dx:${(-420 + r() * 220).toFixed(0)}px;--r:${(300 + r() * 600).toFixed(0)}deg;${late(n * 1.9)};animation-duration:${(13 + r() * 14).toFixed(1)}s"><path d="${PETAL}" transform="scale(${(1.6 + r() * 2.2).toFixed(2)})" fill="${p.leaf[n % 4]}"/></g>`).join("");
+  const rings = [0, 1, 2].map((n) => `<ellipse class="ring" cx="${p.feet[0]}" cy="${p.feet[1]}" rx="210" ry="30" style="${late(n * 2)}"/>`).join("");
+  return own(`art ${cls}`, `<svg viewBox="${full ? "0 0 1344 768" : "0 170 1344 300"}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
+<defs><filter id="soft" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="22"/></filter></defs>
+<image href="/${at}.webp" width="1344" height="768"/>
+<g class="mist" fill="${p.mist}" opacity=".32" filter="url(#soft)">${puffs}</g>
+<g fill="none" stroke="${p.mist}" stroke-width="2.4" opacity=".8">${rings}</g>${falling}
+${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` : ""}</svg>`);
 }
 
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });

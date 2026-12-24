@@ -351,16 +351,17 @@ export async function startSite({ folder, port }) {
       const { ok, posts } = await callSite(key, { ask: "posts" });
       const person = data.people[key];
       if (!ok || !Array.isArray(posts) || !person) return;
-      const had = new Set((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
+      const had = new Map((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
       const now = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean).sort((a, b) => b.at - a.at);
       const once = new Set();
       let room = KEPT_MAX;
       for (const post of now) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (room -= m.size) >= 0);
-      for (const m of now.flatMap((post) => post.media)) m.have = had.has(m.id);
+      for (const m of now.flatMap((post) => post.media)) m.have = had.get(m.id) === m.size;
       person.posts = now;
       save(); show();
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
-      for (const name of readdirSync(keptOf(key))) if (!once.has(name) || !had.has(name)) rmSync(join(keptOf(key), name), { force: true });
+      const keep = new Set(now.flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
+      for (const name of readdirSync(keptOf(key))) if (!keep.has(name)) rmSync(join(keptOf(key), name), { force: true });
       for (const m of now.flatMap((post) => post.media)) {
         if (m.have) continue;
         const part = join(keptOf(key), `${m.id}.part`);
@@ -569,7 +570,7 @@ export async function startSite({ folder, port }) {
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.ico": ["icon.png", "image/png"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.png": ["icon.png", "image/png"], "/favicon.ico": ["icon.png", "image/png"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     try {
