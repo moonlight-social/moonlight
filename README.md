@@ -27,7 +27,7 @@ A phone, a tablet or a second computer opens the same page through [Tor](https:/
 3. In Settings on your computer, turn on "Other devices" and press "Get a code".
 4. Open the address Settings shows in the Tor browser on the device, and enter the code. A phone can scan the QR code to copy the address.
 
-A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget a device when they close, so you can also set a passphrase. A device stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a device on the computer's page.
+A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget a device when they close, so you can also set a passphrase. A device stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. A code or passphrase is taken only at the `.onion` address, never at the computer's own address. You can remove a device on the computer's page.
 
 The computer must stay on, with Moonlight running. If it restarts while a device's page is open, the device can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
 
@@ -67,6 +67,11 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - Writing posts with Claude isn't built.
 - You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
+- Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
+- Up to 100 requests to connect wait for an answer at once. A later one is taken once there is room.
+- Up to 500 people can follow one person. After that, someone who asks to follow shows as a request to connect.
+- Moonlight holds up to 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that are refused until some have gone.
+- A photo or video that was uploaded but never posted or sent is deleted the next time Moonlight starts.
 - Alerts for new messages come only while the page is open in a browser on the computer.
 
 ## Updates
