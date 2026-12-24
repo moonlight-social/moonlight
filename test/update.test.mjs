@@ -16,6 +16,9 @@ function copy(to, version) {
   symlinkSync(join(project, "node_modules"), join(to, "node_modules"));
   const pack = JSON.parse(readFileSync(join(to, "package.json")));
   writeFileSync(join(to, "package.json"), JSON.stringify({ ...pack, version }));
+  const lock = JSON.parse(readFileSync(join(to, "package-lock.json")));
+  lock.version = lock.packages[""].version = version;
+  writeFileSync(join(to, "package-lock.json"), JSON.stringify(lock));
 }
 const walk = (root, dir = "") => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((item) => (item.name === "node_modules" ? [] : item.isDirectory() ? walk(root, join(dir, item.name)) : [join(dir, item.name)]));
 function run(root, folder, port, key) {

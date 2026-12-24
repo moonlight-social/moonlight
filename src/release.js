@@ -9,6 +9,7 @@ const TOP = ["README.md", "START HERE.txt", "Start Moonlight.command", "Start Mo
 const FILES_MAX = 500, BYTES_MAX = 30_000_000, CHECK_EVERY = 10 * 60_000;
 export const shipped = (path) => typeof path === "string" && !path.includes("\\") && path.split("/").every((part) => part && part !== "." && part !== "..") && (TOP.includes(path) || /^(src|public)\/./.test(path));
 const parts = (version) => (/^\d+\.\d+\.\d+$/.test(version) ? version.split(".").map(Number) : null);
+const packages = (bytes) => { const lock = JSON.parse(bytes); delete lock.version; if (lock.packages?.[""]) delete lock.packages[""].version; return JSON.stringify(lock); };
 export function newer(version, than) {
   const a = parts(version), b = parts(than);
   if (!a || !b) return false;
@@ -107,7 +108,7 @@ export async function startUpdates({ folder, root, key, version, serve = false, 
       if (JSON.parse(readFileSync(join(staged, "package.json"))).version !== info.version || !paths.includes("start.mjs") || !paths.includes("package-lock.json")) throw new Error("The release isn't complete");
       const sweep = (dir) => { for (const item of existsSync(join(root, dir)) ? readdirSync(join(root, dir), { withFileTypes: true }) : []) { const path = `${dir}/${item.name}`; if (item.isDirectory()) sweep(path); else if (!paths.includes(path)) rmSync(join(root, path), { force: true }); } };
       const lock = existsSync(join(root, "package-lock.json")) ? readFileSync(join(root, "package-lock.json")) : null;
-      if (!lock || !lock.equals(readFileSync(join(staged, "package-lock.json")))) writeFileSync(join(root, ".setup-again"), "");
+      if (!lock || packages(lock) !== packages(readFileSync(join(staged, "package-lock.json")))) writeFileSync(join(root, ".setup-again"), "");
       for (const path of [...paths.filter((path) => path !== "package.json"), "package.json"]) {
         if (path === "package.json") { sweep("src"); sweep("public"); }
         if (existsSync(join(root, path)) && readFileSync(join(root, path)).equals(readFileSync(join(staged, path)))) continue;
