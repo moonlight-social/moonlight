@@ -82,7 +82,7 @@ test("downloads side by side are answered in full, and a site told to wait asks 
   });
   await openPage(a);
   await ok(a, "photo", randomBytes(1_000_000), "image/jpeg");
-  await until(() => a.view().people[0].online, "Mallory's line to Rowan is open", 90);
+  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 90);
 
   const got = [];
   let next = 0;
