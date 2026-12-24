@@ -1,0 +1,15 @@
+{
+  "name": "p2p_host",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Throwaway prototype: people host themselves, and meet and connect over Holepunch",
+  "dependencies": {
+    "hyperdht": "^6.37.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "scripts": {
+    "test": "node --test-force-exit test/*.test.mjs",
+    "start": "node start.mjs"
+  }
+}
