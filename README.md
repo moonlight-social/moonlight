@@ -63,7 +63,7 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - Anyone who guesses a topic can read the names and descriptions under it.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
-- Calls have been tried between two copies on one computer, with a test tone and a test picture. They haven't been tried with a real microphone or camera, or between two networks.
+- One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
 - You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
