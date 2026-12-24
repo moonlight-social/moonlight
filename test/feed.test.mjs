@@ -58,3 +58,25 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   await until(() => !A().shares && !A().posts.length, "when B stops sharing, A's copies of B's posts go");
   step("done");
 });
+
+test("a person who lets anyone follow them is followed without being asked", { timeout: 150_000 }, async (t) => {
+  const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
+  const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 2 + i })));
+  t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
+  const [a, b] = sites, word = `test-${randomUUID()}`;
+  await ok(a, "name", { name: "Rowan" }); await ok(b, "name", { name: "Mirren" });
+  await Promise.all(sites.map(openPage));
+  await ok(b, "post-create", { text: "Open to everyone" });
+  await ok(a, "look", { words: word, text: "profile A" });
+  await ok(b, "look", { words: word, text: "profile B" });
+  await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other");
+  assert.equal(a.view().seen[0].open, false, "B doesn't let anyone follow yet");
+  assert.equal((await call(a, "follow", { pub: a.view().seen[0].pub })).status, 404, "so A can't follow B");
+  await ok(b, "open-follow", { on: true });
+  await until(() => a.view().seen[0]?.open, "B's profile says anyone may follow", 60);
+  await ok(a, "follow", { pub: a.view().seen[0].pub });
+  await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 90);
+  assert.equal(b.view().asking.length, 0, "B was never asked");
+  assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto], [true, true, true]);
+  step("done");
+});

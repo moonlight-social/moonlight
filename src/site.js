@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
@@ -15,7 +15,7 @@ const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
-const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000;
+const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
@@ -56,6 +56,9 @@ export async function startSite({ folder, port }) {
   data.hidden ??= false;
   data.declined ??= {};
   data.posts ??= [];
+  data.openFollow ??= false;
+  data.follows ??= {};
+  data.followers ??= {};
   const mediaDir = join(folder, "media"), keptDir = join(folder, "kept");
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   mkdirSync(keptDir, { recursive: true, mode: 0o700 });
@@ -72,9 +75,9 @@ export async function startSite({ folder, port }) {
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing;
 
   const view = () => ({
-    state, trouble, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts,
+    state, trouble, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts, openFollow: data.openFollow,
     looking: data.looking && { words: data.looking.words, text: data.looking.text },
-    seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, asked: Boolean(data.asked[pub]) })),
+    seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, text: o.text })),
     people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, messages: p.messages.map(({ mine, text, at, waiting: held }) => ({ mine, text, at, waiting: held })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
@@ -147,7 +150,7 @@ export async function startSite({ folder, port }) {
     const { net } = session;
     looking.found ??= { topic: await wordsKey(looking.words, "topic"), note: pairOfKeys(unb64(looking.seed)), key: await wordsKey(looking.words, "outline") };
     const { topic, note, key } = session.left = looking.found;
-    const mine = seal(key, { text: looking.text, at: Date.now() }).then((bytes) => net.leave(note, bytes));
+    const mine = seal(key, { text: looking.text, at: Date.now(), open: data.openFollow }).then((bytes) => net.leave(note, bytes));
     const [others] = await Promise.all([net.lookup(topic), net.announce(topic, note), mine]);
     const queue = others.filter((k) => !k.equals(note.publicKey)).slice(0, 100);
     await Promise.all(Array.from({ length: 10 }, async () => {
@@ -158,13 +161,13 @@ export async function startSite({ folder, port }) {
   async function other(session, looking, noteKey) {
     const { net } = session, current = () => online === session && looking === data.looking;
     const pub = b64(sealingPub(noteKey));
-    const { text, at } = await unseal(looking.found.key, (await net.read(noteKey)) ?? Buffer.alloc(0));
+    const { text, at, open } = await unseal(looking.found.key, (await net.read(noteKey)) ?? Buffer.alloc(0));
     if (!current() || pub === looking.keys.pub || !(Math.abs(Date.now() - at) < GONE)) return;
-    seen[pub] = { text: clip(text, 280), at };
+    seen[pub] = { text: clip(text, 280), at, open: open === true };
     show();
     const { inbox } = await notes(looking, pub), bytes = await net.read(inbox.keys.publicKey);
     if (bytes?.length) {
-      const said = await unseal(inbox.key, bytes), proven = said.type === "ask" || (await holds(looking, pub, said));
+      const said = await unseal(inbox.key, bytes), proven = said.type === "ask" || said.type === "follow" || (await holds(looking, pub, said));
       if (proven && current()) onNote(pub, clip(text, 280), said);
     }
     if (current()) await leaveNote(session, pub);
@@ -180,7 +183,7 @@ export async function startSite({ folder, port }) {
     return isKey(key) && key !== data.me.pub && given === (await proof(looking.keys, key, key, pub, looking.keys.pub));
   }
   async function leaveNote(session, pub) {
-    const type = data.met[pub] ? "met" : data.accepted[pub] ? "accept" : data.asked[pub] ? "ask" : null;
+    const type = data.met[pub] ? "met" : data.accepted[pub] ? "accept" : data.asked[pub] ? (data.follows[pub] ? "follow" : "ask") : null;
     if (!type || data.blocked[data.met[pub]]) return;
     const { looking } = data, { outbox } = await notes(looking, pub);
     await session.net.leave(outbox.keys, await seal(outbox.key, { type, ...(type !== "ask" && { key: data.me.pub, proof: await proof(data.me, pub, data.me.pub, looking.keys.pub, pub) }) }));
@@ -188,6 +191,13 @@ export async function startSite({ folder, port }) {
 
   function onNote(pub, text, { type, key }) {
     if (data.met[pub]) return;
+    if (type === "follow") {
+      type = "ask";
+      if (data.openFollow && !data.asked[pub] && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
+        data.accepted[pub] = data.followers[pub] = true;
+        return save(), show();
+      }
+    }
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
       else data.asking[pub] = { text };
@@ -195,7 +205,8 @@ export async function startSite({ folder, port }) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
-      data.people[key] ??= { text, mayPhoto: false, messages: [] };
+      data.people[key] ??= { text, mayPhoto: Boolean(data.followers[pub]), messages: [], ...(data.followers[pub] && { follower: true }), ...(data.follows[pub] && { following: true }) };
+      delete data.followers[pub]; delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
     } else return;
@@ -236,7 +247,9 @@ export async function startSite({ folder, port }) {
     session.lines.set(key, line);
     socket.on("data", (frame) => {
       try {
-        const end = 4 + frame.readUInt32BE(0), value = JSON.parse(frame.subarray(4, end)), bytes = frame.subarray(end);
+        const end = 4 + frame.readUInt32BE(0);
+        if (end - 4 > HEAD_MAX) throw new Error("too large");
+        const value = JSON.parse(frame.subarray(4, end)), bytes = frame.subarray(end);
         if (value.type === "answer") line.waiting.get(value.id)?.({ ...value, bytes });
         else if (value.type === "call") answer(key, socket, value);
       } catch { socket.destroy(); }
@@ -340,20 +353,23 @@ export async function startSite({ folder, port }) {
       const now = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean).sort((a, b) => b.at - a.at);
       const wanted = new Set(now.flatMap((post) => post.media).map((m) => m.id));
       for (const id of had) if (!wanted.has(id)) rmSync(join(keptOf(key), id), { force: true });
+      const once = new Set();
+      let room = KEPT_MAX;
+      for (const post of now) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (room -= m.size) >= 0);
       for (const m of now.flatMap((post) => post.media)) m.have = had.has(m.id);
       person.posts = now;
       save(); show();
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
       for (const m of now.flatMap((post) => post.media)) {
         if (m.have) continue;
-        const parts = [];
+        const part = join(keptOf(key), `${m.id}.part`);
+        writeFileSync(part, "", { mode: 0o600 });
         for (let got = 0; got < m.size; ) {
-          const part = await callSite(key, { ask: "media", media: m.id, from: got });
-          if (!part.ok || !part.bytes.length || got + part.bytes.length > m.size) throw new Error("stopped");
-          parts.push(part.bytes); got += part.bytes.length;
+          const sent = await callSite(key, { ask: "media", media: m.id, from: got });
+          if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got) || data.people[key]?.posts !== now) { rmSync(part, { force: true }); throw new Error("stopped"); }
+          appendFileSync(part, sent.bytes); got += sent.bytes.length;
         }
-        if (data.people[key]?.posts !== now) return;
-        writeFileSync(join(keptOf(key), m.id), Buffer.concat(parts), { mode: 0o600 });
+        renameSync(part, join(keptOf(key), m.id));
         m.have = true;
         save(); show();
       }
@@ -426,7 +442,12 @@ export async function startSite({ folder, port }) {
         if (!seen[ask.pub] || !online?.net) throw new Refusal(404, "They've gone offline");
         data.asked[ask.pub] = true;
         leaveNote(online, ask.pub).catch(() => {});
-      } else if (action === "accept") {
+      } else if (action === "follow") {
+        if (!seen[ask.pub]?.open || !online?.net) throw new Refusal(404, "They've gone offline, or no longer let anyone follow them");
+        data.asked[ask.pub] = data.follows[ask.pub] = true;
+        leaveNote(online, ask.pub).catch(() => {});
+      } else if (action === "open-follow") { data.openFollow = ask.on === true; hurry(); }
+      else if (action === "accept") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
         delete data.asking[ask.pub];
         data.accepted[ask.pub] = true;

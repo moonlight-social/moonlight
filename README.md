@@ -59,6 +59,6 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - Anyone who guesses the topics can read the profiles under them.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - Video calls, editing a page with Claude, and sending photos in a conversation aren't built.
-- You get posts only from people you've met who ticked you. Following a person you haven't met, comments and likes aren't built.
-- A feed keeps each person's 50 newest posts.
+- You get posts from people you've met who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow. Comments and likes aren't built.
+- A feed keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Alerts for new messages come only while the page is open in a browser on the computer.
