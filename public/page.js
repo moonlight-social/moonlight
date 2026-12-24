@@ -53,8 +53,8 @@ const MOONS = {
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
 const MARK = `<svg viewBox="0 0 24 24" width="28" height="28"><circle cx="11" cy="12" r="8" fill="#eaf7f6"/><circle cx="8.5" cy="10" r="1.8" fill="#b9dcdf"/><circle cx="13" cy="14.5" r="1.2" fill="#b9dcdf"/><path d="M0 -10L1.5 -7.1L3.3 -8L2.5 -2.2L5 -4.7L5.6 -3L8.8 -3.9L8 -1.4L9.7 -0.5L5.3 3.2L5.9 5.1L0.55 4.3L0.55 9.4L-0.55 9.4L-0.55 4.3L-5.9 5.1L-5.3 3.2L-9.7 -0.5L-8 -1.4L-8.8 -3.9L-5.6 -3L-5 -4.7L-2.5 -2.2L-3.3 -8L-1.5 -7.1z" transform="translate(18.5 6.5) scale(.5)" fill="#d81f4a"/></svg>`;
 const TONES = {
-  night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], petals: 24, slow: 1, mist: "#eafafa", shade: "#04161d", feet: [672, 552], top: 40 },
-  day: { leaf: ["#ffffff", "#e6f7ff", "#cdeeff", "#f4fbff"], petals: 18, slow: 1.35, mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566], top: 70 },
+  night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], petals: 7, slow: 1.2, glows: 34, mist: "#eafafa", shade: "#04161d", feet: [672, 552], top: 40 },
+  day: { leaf: ["#ffffff", "#d81f4a", "#e6f7ff", "#b3173c"], petals: 22, slow: 1.25, mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566], top: 70 },
   dusk: { leaf: ["#bfe0ff", "#d8f4ff", "#9fd0ff", "#ffd9b0"], petals: 30, slow: 1.1, mist: "#ffe9da", shade: "#120b16", feet: [672, 640], top: 130 },
 };
 const tone = () => { const hour = new Date().getHours(); return hour >= 20 || hour < 5 ? "night" : hour >= 17 || hour < 7 ? "dusk" : "day"; };
@@ -66,12 +66,13 @@ function scene(cls, sky = "open", at = tone()) {
   const p = TONES[at], r = dice(11), full = /tall|hero|round/.test(cls), dim = sky === "hidden" ? 0.55 : sky === "met" ? 0.25 : 0;
   const puffs = Array.from({ length: 9 }, () => `<ellipse cx="${(r() * 1500 - 80).toFixed(0)}" cy="${(p.feet[1] - 110 + r() * 60).toFixed(0)}" rx="${(110 + r() * 160).toFixed(0)}" ry="${(18 + r() * 22).toFixed(0)}"/>`).join("");
   const falling = Array.from({ length: p.petals }, (_, n) => `<g class="fall" style="--x:${(120 + r() * 1280).toFixed(0)}px;--dx:${(-420 + r() * 220).toFixed(0)}px;--r:${(300 + r() * 600).toFixed(0)}deg;${late(n * 1.9)};animation-duration:${((13 + r() * 14) * p.slow).toFixed(1)}s"><path d="${PETAL}" transform="scale(${(1.6 + r() * 2.2).toFixed(2)})" fill="${p.leaf[n % 4]}"/></g>`).join("");
+  const glows = Array.from({ length: p.glows ?? 0 }, (_, n) => { const x = (r() * 1344).toFixed(0), y = (p.top + 150 + r() * 430).toFixed(0), size = 2 + r() * 2.4; return `<g class="glow" style="${late(n * 0.9)};animation-duration:${(7 + r() * 8).toFixed(1)}s"><circle cx="${x}" cy="${y}" r="${(size * 4).toFixed(1)}" fill="#d9ff9a" opacity=".22"/><circle cx="${x}" cy="${y}" r="${size.toFixed(1)}" fill="#f6ffd6"/></g>`; }).join("");
   const rings = [0, 1, 2].map((n) => `<ellipse class="ring" cx="${p.feet[0]}" cy="${p.feet[1]}" rx="210" ry="30" style="${late(n * 2)}"/>`).join("");
   return own(`art ${cls}`, `<svg viewBox="${full ? `0 ${p.top} 1344 600` : `0 ${p.top + 130} 1344 300`}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
 <defs><filter id="soft" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="22"/></filter></defs>
 <image href="/${at}.webp" width="1344" height="768"/>
 <g class="mist" fill="${p.mist}" opacity=".32" filter="url(#soft)">${puffs}</g>
-<g fill="none" stroke="${p.mist}" stroke-width="2.4" opacity=".8">${rings}</g>${falling}
+<g fill="none" stroke="${p.mist}" stroke-width="2.4" opacity=".8">${rings}</g>${falling}${glows}
 ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` : ""}</svg>`);
 }
 
