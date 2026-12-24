@@ -68,6 +68,21 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   await ok(a, "react", { key: A().key, post: third().id, emoji: "" });
   await ok(a, "comment-delete", { key: A().key, post: third().id, comment: third().comments[0].id });
   await until(() => !own().likes["🔥"] && own().comments.length === 1 && own().comments[0].text === "Thank you", "A takes the reaction and the comment back");
+  for (let n = 0; n < 10; n++) await ok(a, "comment", { key: A().key, post: third().id, text: `Line\u202e ${n}` });
+  assert.equal((await call(a, "comment", { key: A().key, post: third().id, text: "One more" })).status, 400, "A's eleventh comment on one post is refused");
+  await until(() => own().comments.length === 11, "the ten reach B");
+  assert.equal(own().comments[1].text, "Line  0", "with the character that reverses text taken out");
+  const long = "€".repeat(500), extra = [];
+  for (let n = 0; n < 6; n++) {
+    await ok(b, "post-create", { text: `Filler ${n}` });
+    extra.push(b.view().posts[0].id);
+    for (let i = 0; i < 100; i++) await ok(b, "comment", { post: extra[n], text: long });
+  }
+  assert.ok(Buffer.byteLength(JSON.stringify(b.view().posts)) > 900_000, "B's posts and comments are now larger than one reply may be");
+  await until(() => A().posts.length === 9 && A().posts.find((p) => p.id === extra[5]).comments.length === 100, "A still gets every post, with the newest post's comments", 60);
+  assert.ok(A().online && Buffer.byteLength(JSON.stringify(A().posts)) < 800_000 && A().posts.reduce((n, p) => n + p.comments.length, 0) < 611, "in a reply cut to size, and the two stay connected");
+  for (const id of extra) await ok(b, "post-delete", { id });
+  await until(() => A().posts.length === 3, "B deletes the filler posts");
 
   await ok(b, "hide", { on: true });
   await until(() => !A().online, "B goes offline");
@@ -215,37 +230,39 @@ test("a group's messages reach every member through the person who made it", { t
 
   assert.equal((await call(a, "group-create", { name: "Darkroom", members: [] })).status, 400, "a group with no one in it is refused");
   const id = (await (await ok(a, "group-create", { name: "Darkroom", members: a.view().people.map((p) => p.key) })).json()).id;
-  const G = (site) => site.view().groups.find((g) => g.id === id);
+  const G = (site) => site.view().groups.find((g) => g.name === "Darkroom");
   await until(() => G(b) && G(c), "the group appears for B and C");
   assert.deepEqual([G(b).name, [...G(b).names].sort(), G(b).mine], ["Darkroom", ["Isla", "Rowan"], false]);
   await ok(a, "group-message", { group: id, text: "Saturday at ten?" });
   await until(() => G(b).messages.length === 1 && G(c).messages.length === 1, "A's message reaches B and C");
-  await ok(b, "group-message", { group: id, text: "I can do ten" });
+  await ok(b, "group-message", { group: G(b).id, text: "I can do ten" });
   await until(() => G(c).messages.length === 2 && G(a).messages.length === 2 && !G(b).messages[1].waiting, "B's message reaches C through A");
   assert.deepEqual(G(c).messages.map((m) => [m.name, m.text, m.mine]), [["Rowan", "Saturday at ten?", false], ["Mirren", "I can do ten", false]]);
   assert.deepEqual(G(b).messages.map((m) => [m.text, m.mine]), [["Saturday at ten?", false], ["I can do ten", true]]);
   assert.equal(G(c).unread, 2, "C has two unread");
-  await ok(c, "group-read", { group: id });
+  const cId = G(c).id;
+  assert.ok(cId !== id && G(b).id !== id, "a member's copy of the group is filed under the person who made it");
+  await ok(c, "group-read", { group: cId });
   assert.equal(G(c).unread, 0, "and none once C has read them");
-  assert.ok(!JSON.stringify(G(c)).includes(b.view().people[0].key) && !JSON.stringify(c.view().groups).includes(a.view().people.find((p) => p.name === "Mirren").key), "C is never given B's key");
+  assert.ok(!JSON.stringify(c.view().groups).includes(a.view().people.find((p) => p.name === "Mirren").key), "C is never given B's key");
 
   await ok(c, "hide", { on: true });
   await until(() => !a.view().people.find((p) => p.name === "Isla").online, "C goes offline");
-  await ok(b, "group-message", { group: id, text: "Bring the tank" });
+  await ok(b, "group-message", { group: G(b).id, text: "Bring the tank" });
   await until(() => G(a).messages.length === 3, "B's next message reaches A");
   await ok(c, "hide", { on: false });
   await until(() => G(c).messages.length === 3, "and reaches C when C returns", 90);
 
   await ok(a, "hide", { on: true });
   await until(() => !G(b).online, "A goes offline");
-  await ok(b, "group-message", { group: id, text: "Running late" });
+  await ok(b, "group-message", { group: G(b).id, text: "Running late" });
   assert.equal(G(b).messages.at(-1).waiting, true, "while A is offline, B's message waits on B's computer");
   await ok(a, "hide", { on: false });
   await until(() => G(c).messages.length === 4 && !G(b).messages.at(-1).waiting, "and goes out to C when A returns", 90);
 
-  await ok(c, "group-leave", { group: id });
+  await ok(c, "group-leave", { group: cId });
   await until(() => !G(c) && G(a).names.length === 1 && G(b).names.length === 1, "C leaves, and A and B see one member fewer");
-  assert.equal((await call(c, "group-message", { group: id, text: "Still here?" })).status, 404, "C can no longer write to the group");
+  assert.equal((await call(c, "group-message", { group: cId, text: "Still here?" })).status, 404, "C can no longer write to the group");
   await ok(a, "group-delete", { group: id });
   await until(() => !G(b) && !G(a), "A deletes the group, and it goes from B");
   step("done");

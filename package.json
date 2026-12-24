@@ -2,7 +2,7 @@
   "name": "moonlight",
   "private": true,
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Moonlight: message people and share a page from your own computer, over Holepunch",
   "dependencies": {
     "corestore": "^7.16.1",

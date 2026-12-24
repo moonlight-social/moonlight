@@ -155,14 +155,15 @@ function untag(bytes) {
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
-const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 200;
+const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
+const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
 const tally = (likes = {}, viewer) => ({ likes: Object.values(likes).reduce((sum, emoji) => ({ ...sum, [emoji]: (sum[emoji] ?? 0) + 1 }), {}), liked: likes[viewer] ?? null });
 const tidyLikes = (from) => ({ likes: Object.fromEntries(REACTIONS.filter((emoji) => Number.isInteger(from?.likes?.[emoji]) && from.likes[emoji] > 0).map((emoji) => [emoji, Math.min(from.likes[emoji], 9999)])), liked: REACTIONS.includes(from?.liked) ? from.liked : null });
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
-  const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && clip(c.text, COMMENT_TEXT))
-    .map((c) => ({ id: c.id, name: clip(c.name, 40), text: clip(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
+  const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
+    .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
   return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...tidyLikes(post), comments } : null;
 };
 const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
@@ -204,6 +205,8 @@ export async function startSite({ folder, port, updates, restart }) {
   data.groups ??= {};
   data.joined ??= {};
   data.left ??= {};
+  for (const [at, g] of Object.entries(data.joined)) if (!g.id) delete data.joined[at];
+  for (const [at, gone] of Object.entries(data.left)) if (typeof gone !== "object") delete data.left[at];
   data.followers ??= {};
   const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said");
   for (const dir of [mediaDir, keptDir, saidDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -224,7 +227,7 @@ export async function startSite({ folder, port, updates, restart }) {
   const fresh = (messages, readAt = 0) => messages.filter((m) => !m.mine && m.by !== "me" && m.at > readAt).length;
   const groupsOf = () => [
     ...Object.entries(data.groups).map(([id, g]) => ({ id, name: g.name, mine: true, members: g.members, names: g.members.map(nameIn), online: true, unread: fresh(g.messages, g.readAt), messages: g.messages.map((m) => ({ name: nameIn(m.by), mine: m.by === "me", text: m.text, at: m.at })) })),
-    ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, names: g.names, online: isHere(g.host), unread: fresh(g.messages, g.readAt), messages: g.messages.map(({ name, mine, text, at, waiting: held }) => ({ name, mine: mine === true, text, at, waiting: held })) })),
+    ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages, g.readAt), messages: g.messages.map(({ name, host, mine, text, at, waiting: held }) => ({ name: host ? nameIn(g.host) : name, mine: mine === true, text, at, waiting: held })) })),
   ];
   const shown = (post, viewer) => ({ id: post.id, at: post.at, text: post.text, media: post.media, ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
@@ -386,7 +389,7 @@ export async function startSite({ folder, port, updates, restart }) {
     for (const m of messages) if (m.mine && m.media && (forget || m.waiting)) rmSync(join(mediaDir, m.media.id), { force: true });
     if (forget) rmSync(saidOf(key), { recursive: true, force: true });
     for (const [id, g] of Object.entries(data.joined)) if (g.host === key) delete data.joined[id];
-    for (const [id, host] of Object.entries(data.left)) if (host === key) delete data.left[id];
+    for (const [id, gone] of Object.entries(data.left)) if (gone.host === key) delete data.left[id];
     for (const g of Object.values(data.groups)) if (g.members.includes(key)) {
       g.members = g.members.filter((k) => k !== key);
       for (const m of g.messages) m.left = m.left.filter((k) => k !== key);
@@ -491,15 +494,15 @@ export async function startSite({ folder, port, updates, restart }) {
       const item = person.messages.find((m) => m.mine && m.media?.id === call.media)?.media;
       if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
     } else if (call.ask === "groups" && Array.isArray(call.groups)) {
-      const theirs = call.groups.slice(0, GROUPS_EACH).filter((g) => g && isId(g.id) && clip(g.name, 40) && Array.isArray(g.names) && !data.groups[g.id] && !data.left[g.id] && (data.joined[g.id]?.host ?? key) === key);
-      for (const [id, g] of Object.entries(data.joined)) if (g.host === key && !theirs.some((x) => x.id === id)) delete data.joined[id];
-      for (const g of theirs) data.joined[g.id] = { messages: [], ...data.joined[g.id], host: key, name: clip(g.name, 40), names: g.names.slice(0, GROUP_SIZE).map((name) => clip(name, 40)) };
+      const theirs = call.groups.slice(0, GROUPS_EACH).filter((g) => g && isId(g.id) && flat(g.name, 40) && Array.isArray(g.names) && !data.left[`${key}:${g.id}`]);
+      for (const [at, g] of Object.entries(data.joined)) if (g.host === key && !theirs.some((x) => x.id === g.id)) delete data.joined[at];
+      for (const g of theirs) data.joined[`${key}:${g.id}`] = { messages: [], ...data.joined[`${key}:${g.id}`], host: key, id: g.id, name: flat(g.name, 40), names: g.names.slice(0, GROUP_SIZE).map((name) => flat(name, 40)) };
       save(); show();
       reply = { ok: true };
-    } else if (call.ask === "group-say" && isId(call.group) && data.joined[call.group]?.host === key && typeof call.message?.id === "string" && call.message.id.length <= 64 && clip(call.message.text, 2000)) {
-      const g = data.joined[call.group];
+    } else if (call.ask === "group-say" && isId(call.group) && Object.hasOwn(data.joined, `${key}:${call.group}`) && typeof call.message?.id === "string" && call.message.id.length <= 64 && clip(call.message.text, 2000)) {
+      const g = data.joined[`${key}:${call.group}`];
       if (!g.messages.some((m) => m.id === call.message.id)) {
-        g.messages.push({ id: call.message.id, name: clip(call.message.name, 40), text: clip(call.message.text, 2000), at: Date.now() });
+        g.messages.push({ id: call.message.id, name: flat(call.message.name, 40), ...(call.message.host === true && { host: true }), text: clip(call.message.text, 2000), at: Date.now() });
         g.messages = g.messages.slice(-GROUP_KEPT);
         save(); show();
       }
@@ -526,11 +529,12 @@ export async function startSite({ folder, port, updates, restart }) {
       fetchPosts(key);
       reply = { ok: true };
     } else if (call.ask === "posts" && person.mayPhoto) {
-      reply = { ok: true, posts: data.posts.slice(0, POSTS_SENT).map((post) => shown(post, key)) };
+      reply = { ok: true, posts: postsFor(key) };
     } else if (call.ask === "react" && person.mayPhoto && (call.emoji === "" || REACTIONS.includes(call.emoji))) {
       reply = { ok: react(key, call.post, call.comment, call.emoji) };
-    } else if (call.ask === "comment" && person.mayPhoto && isId(call.id) && clip(call.text, COMMENT_TEXT)) {
-      reply = { ok: comment(key, call.post, call.id, clip(call.text, COMMENT_TEXT)) };
+    } else if (call.ask === "comment" && person.mayPhoto && isId(call.id) && flat(call.text, COMMENT_TEXT)) {
+      const done = comment(key, call.post, call.id, flat(call.text, COMMENT_TEXT));
+      reply = { ok: done === true, full: done === "full" };
     } else if (call.ask === "uncomment" && person.mayPhoto) {
       reply = { ok: uncomment(key, call.post, call.comment) };
     } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
@@ -613,7 +617,7 @@ export async function startSite({ folder, port, updates, restart }) {
   }
   const tellGroups = (key) => {
     if (!isHere(key)) return;
-    const groups = Object.entries(data.groups).filter(([, g]) => g.members.includes(key)).map(([id, g]) => ({ id, name: g.name, names: [data.name, ...g.members.filter((k) => k !== key).map(nameIn)] }));
+    const groups = Object.entries(data.groups).filter(([, g]) => g.members.includes(key)).map(([id, g]) => ({ id, name: g.name, names: g.members.filter((k) => k !== key).map(nameIn) }));
     callSite(key, { ask: "groups", groups }).then(() => pushGroups(key)).catch(() => {});
   };
   const waitingIn = (groups, key, test) => Object.entries(groups).flatMap(([id, g]) => (test(g) ? g.messages.filter((m) => (m.left ? m.left.includes(key) : m.waiting)).slice(0, 1).map((m) => [id, m]) : []))[0];
@@ -624,20 +628,20 @@ export async function startSite({ folder, port, updates, restart }) {
     try {
       for (let next; isHere(key) && (next = waitingIn(data.groups, key, (g) => g.members.includes(key))); ) {
         const [id, m] = next;
-        if (!(await callSite(key, { ask: "group-say", group: id, message: { id: m.id, name: nameIn(m.by), text: m.text } })).ok) break;
+        if (!(await callSite(key, { ask: "group-say", group: id, message: { id: m.id, name: nameIn(m.by), host: m.by === "me", text: m.text } })).ok) break;
         m.left = m.left.filter((k) => k !== key);
         save();
       }
     } catch {} finally { pushing.delete(key); }
   }
   async function sendGroups(key) {
-    for (const [id, host] of Object.entries(data.left)) if (host === key && isHere(key)) callSite(key, { ask: "group-leave", group: id }).then((r) => { if (r.ok) { delete data.left[id]; save(); } }).catch(() => {});
+    for (const [at, gone] of Object.entries(data.left)) if (gone.host === key && isHere(key)) callSite(key, { ask: "group-leave", group: gone.id }).then((r) => { if (r.ok) { delete data.left[at]; save(); } }).catch(() => {});
     if (posting.has(key)) return;
     posting.add(key);
     try {
       for (let next; isHere(key) && (next = waitingIn(data.joined, key, (g) => g.host === key)); ) {
-        const [id, m] = next;
-        if (!(await callSite(key, { ask: "group-post", group: id, text: m.text }, m.id)).ok) break;
+        const [at, m] = next;
+        if (!(await callSite(key, { ask: "group-post", group: data.joined[at].id, text: m.text }, m.id)).ok) break;
         delete m.waiting;
         save(); show();
       }
@@ -649,6 +653,18 @@ export async function startSite({ folder, port, updates, restart }) {
     g.messages = g.messages.slice(-GROUP_KEPT);
     save(); show();
     g.members.forEach(pushGroups);
+  }
+  function postsFor(key) {
+    const list = [];
+    let room = POSTS_BYTES;
+    for (const post of data.posts.slice(0, POSTS_SENT)) {
+      const one = shown(post, key), all = one.comments;
+      one.comments = [];
+      if ((room -= Buffer.byteLength(JSON.stringify(one))) < 0) break;
+      list.push([one, all]);
+    }
+    for (const [one, all] of list) for (let i = all.length - 1; i >= 0 && (room -= Buffer.byteLength(JSON.stringify(all[i])) + 1) >= 0; i--) one.comments.unshift(all[i]);
+    return list.map(([one]) => one);
   }
   const changed = () => { save(); show(); tellNews(); return true; };
   function react(who, postId, commentId, emoji) {
@@ -663,7 +679,7 @@ export async function startSite({ folder, port, updates, restart }) {
     if (!post) return false;
     post.comments ??= [];
     if (post.comments.some((c) => c.id === id)) return true;
-    if (post.comments.length >= COMMENTS_MAX) return false;
+    if (post.comments.length >= COMMENTS_MAX || (who !== "me" && post.comments.filter((c) => c.by === who).length >= COMMENTS_EACH)) return "full";
     post.comments.push({ id, by: who, text, at: Date.now() });
     return changed();
   }
@@ -726,7 +742,7 @@ export async function startSite({ folder, port, updates, restart }) {
         for (const m of post.media) rmSync(join(mediaDir, m.id), { force: true });
         tellNews();
       } else if (action === "group-create" || action === "group-members") {
-        const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key)), name = clip(ask.name, 40);
+        const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key)), name = flat(ask.name, 40);
         if (!members.length || members.length > GROUP_SIZE || (action === "group-create" && !name)) throw new Refusal(400, "Give a name and choose up to 20 people");
         const id = action === "group-create" ? randomUUID() : ask.group, g = action === "group-create" ? (data.groups[id] = { name, members: [], messages: [] }) : Object.hasOwn(data.groups, id) && data.groups[id];
         if (!g) throw new Refusal(404, "That group has gone");
@@ -742,16 +758,17 @@ export async function startSite({ folder, port, updates, restart }) {
         if (!g || (action === "group-delete" && !mine) || (action === "group-leave" && mine)) throw new Refusal(404, "That group has gone");
         if (action === "group-read") g.readAt = Date.now();
         else if (action === "group-delete") { delete data.groups[ask.group]; save(); g.members.forEach(tellGroups); }
-        else if (action === "group-leave") { delete data.joined[ask.group]; data.left[ask.group] = g.host; save(); sendGroups(g.host); }
+        else if (action === "group-leave") { delete data.joined[ask.group]; data.left[ask.group] = { host: g.host, id: g.id }; save(); sendGroups(g.host); }
         else if (!text) throw new Refusal(400, "Write a message");
         else if (mine) groupSay(ask.group, "me", randomUUID(), text);
         else { g.messages.push({ id: randomUUID(), mine: true, name: data.name, text, at: Date.now(), waiting: true }); g.messages = g.messages.slice(-GROUP_KEPT); save(); sendGroups(g.host); }
       } else if (action === "react" || action === "comment" || action === "comment-delete") {
-        const emoji = ask.emoji === "" || REACTIONS.includes(ask.emoji) ? ask.emoji : null, text = clip(ask.text, COMMENT_TEXT);
+        const emoji = ask.emoji === "" || REACTIONS.includes(ask.emoji) ? ask.emoji : null, text = flat(ask.text, COMMENT_TEXT);
         if (action === "react" ? emoji === null : action === "comment" && !text) throw new Refusal(400, "Write a comment");
         if (ask.key && !data.people[ask.key]) throw new Refusal(404, "No such person");
         const sent = action === "react" ? { ask: "react", post: ask.post, comment: ask.comment, emoji } : action === "comment" ? { ask: "comment", post: ask.post, text } : { ask: "uncomment", post: ask.post, comment: ask.comment };
-        const done = ask.key ? (await callSite(ask.key, sent)).ok : action === "react" ? react("me", ask.post, ask.comment, emoji) : action === "comment" ? comment("me", ask.post, randomUUID(), text) : uncomment("me", ask.post, ask.comment);
+        const told = ask.key ? await callSite(ask.key, sent) : null, done = told ? told.ok || (told.full === true && "full") : action === "react" ? react("me", ask.post, ask.comment, emoji) : action === "comment" ? comment("me", ask.post, randomUUID(), text) : uncomment("me", ask.post, ask.comment);
+        if (done === "full") throw new Refusal(400, "Comment limit reached");
         if (!done) throw new Refusal(404, "That post has gone");
       } else if (action === "look") {
         const words = sameWords(clip(ask.words, 200)), text = clip(ask.text, 280);
