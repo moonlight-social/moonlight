@@ -65,7 +65,7 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 
 ## Updates
 
-Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for a newer version when it starts and every ten minutes after. Settings shows the version you have, and an Install button when a newer one is ready. Nothing is installed until you press it. After the install, press Restart.
+Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for a newer version when it starts and every ten minutes after. Settings shows the version you have, and an Install button when a newer one is ready. Nothing is installed until you press it. After the install, press Restart. A copy run from a git checkout never updates itself.
 
 Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that isn't hidden also passes updates on to other copies, so they stay available while the publisher's computer is off. A hidden copy still checks for updates, and passes nothing on.
 
