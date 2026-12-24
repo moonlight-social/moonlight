@@ -1,10 +1,20 @@
-// Holepunch's public network (HyperDHT): notes left for others to find, and direct connections between two computers.
 import HyperDHT from "hyperdht";
+import sodium from "sodium-universal";
 
 export const pairOfKeys = (seed) => HyperDHT.keyPair(Buffer.from(seed));
 
+export function sealingPub(notePub) {
+  const pub = Buffer.alloc(32);
+  sodium.crypto_sign_ed25519_pk_to_curve25519(pub, notePub);
+  return pub;
+}
+export function sealingSecret(noteSecret) {
+  const secret = Buffer.alloc(32);
+  sodium.crypto_sign_ed25519_sk_to_curve25519(secret, noteSecret);
+  return secret;
+}
+
 export async function joinHolepunch() {
-  // Ephemeral: this computer uses the network and carries nothing for it.
   const dht = new HyperDHT({ ephemeral: true });
   await dht.fullyBootstrapped();
   if (!dht.bootstrapped) { await dht.destroy(); throw new Error("Can't reach Holepunch's network"); }
@@ -12,11 +22,9 @@ export async function joinHolepunch() {
     ready: () => dht.online !== false,
     stop: () => dht.destroy(),
 
-    // A signed note under a key. A newer note replaces it, and it fades if it isn't left again.
     leave: (keys, bytes) => dht.mutablePut(keys, Buffer.from(bytes), { seq: Date.now() }),
     read: async (key) => (await dht.mutableGet(key))?.value ?? null,
 
-    // Says "someone with this key is under this topic", with no address in it.
     announce: (topic, keys) => dht.announce(topic, keys, []).finished(),
     unannounce: (topic, keys) => dht.unannounce(topic, keys),
     async lookup(topic) {
@@ -25,8 +33,6 @@ export async function joinHolepunch() {
       return [...keys.values()];
     },
 
-    // Keeps a direct, encrypted connection to one person whenever both are online. Both sides know both key pairs,
-    // and nobody else does, so nobody else can look for it, and a caller with another key is refused unanswered.
     link({ listens, listener, caller }, onOpen) {
       let stopped = false, server = null, socket = null, timer;
       const take = (s) => {

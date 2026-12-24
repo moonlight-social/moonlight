@@ -1,4 +1,3 @@
-// The owner's page opened through the live Tor network, by a second Tor that knows only the address.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,7 +8,7 @@ import { startSite } from "../src/site.js";
 import { ok, until } from "./help.mjs";
 
 test("a phone opens the page through Tor, at the same address after a restart", { timeout: 400_000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "p2p_host-test-")), port = Number(process.env.PORT ?? 8896), socks = port + 1;
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8896), socks = port + 1;
   writeFileSync(join(folder, "empty"), "");
   let phone, log, times = 0;
   const openBrowser = () => {
@@ -23,7 +22,6 @@ test("a phone opens the page through Tor, at the same address after a restart", 
   openBrowser();
   let s = await startSite({ folder, port });
   t.after(async () => { await closeBrowser(); await s.stop(); rmSync(folder, { recursive: true }); });
-  // `body` is sent from standard input, so any bytes will do.
   const curl = (path, { key, body, out } = {}) => new Promise((done) => {
     const c = spawn("curl", ["-s", "--max-time", "40", "--socks5-hostname", `127.0.0.1:${socks}`, "-w", "\n%{http_code} %{time_total}", ...(out ? ["-o", out] : []), ...(key ? ["-H", `authorization: Bearer ${key}`] : []), ...(body ? ["--data-binary", "@-", "-H", `content-type: ${Buffer.isBuffer(body) ? "image/jpeg" : "application/json"}`] : []), `http://${address}${path}`]);
     let text = ""; c.stdout.on("data", (d) => (text += d));
@@ -35,7 +33,7 @@ test("a phone opens the page through Tor, at the same address after a restart", 
   await ok(s, "phone-switch", { on: true });
   await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are on Tor", 60);
   const address = s.view().link.address;
-  assert.match((await opens()).text, /<title>p2p_host<\/title>/);
+  assert.match((await opens()).text, /<title>Moonlight<\/title>/);
 
   await ok(s, "phone-code");
   const { key } = JSON.parse((await curl("/api/pair", { body: { code: s.view().code } })).text);
@@ -49,7 +47,6 @@ test("a phone opens the page through Tor, at the same address after a restart", 
   await s.stop();
   assert.notEqual((await curl("/")).status, 200, "stopped, nothing answers");
   s = await startSite({ folder, port });
-  // A Tor that was connected before the restart can take minutes to notice, so the phone's browser is opened again.
   await closeBrowser(); openBrowser();
   await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are back on Tor", 60);
   assert.equal(s.view().link.address, address, "the address stays the same");

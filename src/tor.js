@@ -1,12 +1,9 @@
-// The private address the owner's phones open the page at. Tor runs as this program's own child, with its own settings
-// and keys in the owner's folder, and only while the owner has phones switched on.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const AGAIN = 10_000; // the rest before starting Tor again after it stops by itself
+const AGAIN = 10_000;
 
-// `onChange({ state, address, trouble })`, where state is "starting" or "on".
 export function startTor({ folder, port, onChange }) {
   const home = join(folder, "tor"), site = join(home, "address"), hostname = join(site, "hostname");
   for (const dir of [home, site]) { mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700); }

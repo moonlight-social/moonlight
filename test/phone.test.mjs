@@ -1,4 +1,3 @@
-// Who a phone's page lets in. Requests go to the port only Tor is given, as Tor passes them on.
 import http from "node:http";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +8,7 @@ import { startSite } from "../src/site.js";
 import { call, ok, until } from "./help.mjs";
 
 test("a phone is let in only with a code or the passphrase, and can be removed", { timeout: 60_000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "p2p_host-test-"));
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
   const s = await startSite({ folder, port: Number(process.env.PORT ?? 8893) });
   t.after(async () => { await s.stop(); rmSync(folder, { recursive: true }); });
   assert.equal(s.phonePort(), undefined, "phones are off until the owner lets them in");

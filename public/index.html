@@ -1,34 +1,63 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>p2p_host</title>
+<title>Moonlight</title>
 <style>
-:root{color-scheme:light dark;--line:light-dark(#d9d4cc,#3b3833);--bg:light-dark(#faf8f5,#191816);--ink:light-dark(#23211e,#ece8e1);--soft:light-dark(#68635b,#a59f95);--act:light-dark(#5b2a3c,#e0a6b9)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{padding:24px clamp(16px,4vw,48px);display:grid;gap:28px}h1{font-size:24px;margin:0}h2{font-size:17px;margin:0 0 8px}p{margin:0 0 8px}
-section{border-top:1px solid var(--line);padding-top:16px}.soft{color:var(--soft)}label{display:block;margin-bottom:10px}
-input:is([type=text],[type=password]),textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
-button{font:inherit;padding:7px 14px;border:1px solid var(--act);border-radius:6px;background:transparent;color:var(--act);cursor:pointer}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--act);outline-offset:2px}
-.row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.row p{margin:0;flex:1 1 240px}
-img{display:block;max-width:260px;border-radius:6px;margin:8px 0}.acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}form.say{display:flex;gap:8px}[hidden]{display:none!important}#site{display:grid;gap:28px}input[type=file]{max-width:100%}.row p,#people p,#phone-address{overflow-wrap:anywhere}
-@media(max-width:600px){button{padding:11px 16px}}
-</style></head><body><main>
-<header><h1>p2p_host</h1><p class="soft" id="status" role="status">Opening…</p>
-<form id="pair" hidden><label>On your computer's p2p_host page, press "Get a code for my phone". Enter that code here, or your passphrase if you have set one.<input type="password" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required></label><button>Open</button></form>
-</header><div id="site">
-<label class="switch"><input type="checkbox" id="broadcast"> Keep me online when I close this page. It works only while <span class="computer">this computer</span> is on and awake.</label>
-<section><h2>Find people</h2><form id="look">
-<label>Topic words, separated by commas<input type="text" name="words" maxlength="200" placeholder="photography, leeds" required></label>
-<label>Your outline. Anyone with the same words can read it, so leave out your name.<textarea name="text" rows="2" maxlength="280" required></textarea></label>
-<div class="acts"><button>Start looking</button><button type="button" id="stop">Stop looking</button></div></form>
-<div id="seen"></div></section>
-<section><h2>Asking to meet you</h2><div id="asking"></div></section>
-<section><h2>Your photo</h2><p class="soft" id="photo-note"></p><input type="file" id="photo" aria-label="Choose your photo" accept="image/jpeg,image/png,image/webp"></section>
-<section><h2>People you've met</h2><div id="people"></div></section>
-<section id="blocked-part" hidden><h2>Blocked</h2><p class="soft">They can't reach you, and you look offline to them.</p><div id="blocked"></div></section>
-<section id="phone-part"><h2>Use it from your phone</h2><p class="soft">Your phone opens this same page through Tor, at a private address of your own. The page stays on this computer, which has to be on.</p>
-<label class="switch"><input type="checkbox" id="phones-on"> Let my phone in</label><p id="link" role="status"></p>
-<div id="phones-ready" hidden><p id="phone-address"></p><svg id="qr" role="img" aria-label="The address as a QR code" width="180" height="180"><rect width="100%" height="100%" fill="#fff"/><path fill="#000"/></svg><p class="soft">Scan this with your phone's camera to copy the address, then paste it into the Tor browser.</p><button id="add-phone">Get a code for my phone</button><p id="code" role="status"></p><div id="phones"></div>
-<form id="passphrase"><label>Passphrase, for when you're away from this computer<input type="password" name="passphrase" autocomplete="new-password" maxlength="200" required></label>
-<p class="soft" id="passphrase-note"></p><div class="acts"><button>Save passphrase</button><button type="button" id="no-passphrase">Remove it</button></div></form></div></section>
-</div></main><script type="module" src="/page.js"></script></body></html>
+:root{color-scheme:dark;--bg:#0a2730;--deep:#08212a;--panel:#0f3440;--line:#1d4b57;--ink:#eaf7f6;--soft:#a9cdd0;--red:#d81f4a;--pink:#ff7a93;--wine:#3a1626;--wine-line:#7a2740;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{margin:0;font:700 30px/1.1 var(--serif)}h2{margin:0;font-size:16px;font-weight:600}h2.soft{font-size:14px}p{margin:0}.soft{color:var(--soft)}.small{font-size:14px}.tiny{font-size:13px}
+a{color:var(--pink)}button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:none;font-weight:500;white-space:nowrap}.btn.red{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}.btn.big{min-height:48px;width:100%}
+.round{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;display:flex;align-items:center;justify-content:center;padding:0}.round.red{background:var(--red);border-color:var(--red);color:#fff}.round.bare{border:0}.round.dark{background:var(--deep);border:0}
+input[type=text],input[type=password],input[type=search],textarea{width:100%;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}textarea{resize:vertical}
+input[type=checkbox]{flex:none;width:24px;height:24px;accent-color:var(--red)}input[type=file]{max-width:100%;font-size:14px}
+label.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)}label.field>*{color:var(--ink)}label.check{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px}
+.ico{display:inline-flex}.ico svg{display:block}
+
+#app{height:100dvh;display:grid;grid-template:"content" minmax(0,1fr) "nav" auto/minmax(0,1fr)}
+.list,.main,.aside{grid-area:content;min-height:0;min-width:0;overflow-y:auto;display:flex;flex-direction:column}.aside{display:none}
+#app[data-route=messages] .main,#app:not([data-route=messages]) .list{display:none}
+#app[data-route=chat] nav,#app[data-bare] nav{display:none}
+nav{grid-area:nav;display:flex;background:var(--deep);border-top:1px solid var(--line)}
+nav button{flex:1;min-height:64px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;color:var(--soft);position:relative}
+nav button[aria-current=page]{color:var(--ink);font-weight:600}nav button[aria-current=page] .ico{color:var(--red)}nav .gap,nav .wide{display:none}
+.badge{background:var(--red);color:#fff;font-size:13px;font-weight:600;min-width:22px;height:22px;padding:0 6px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center}nav .badge{position:absolute;top:6px;left:calc(50% + 6px)}
+@media(max-width:899px){nav button span{white-space:nowrap}}@media(max-width:360px){nav button{font-size:12px}}
+@media(min-width:900px){
+#app{grid-template:"nav content" minmax(0,1fr)/88px minmax(0,1fr)}
+#app[data-split]{grid-template:"nav list content" minmax(0,1fr)/88px 340px minmax(0,1fr)}
+#app[data-split] .list{grid-area:list;display:flex;border-right:1px solid var(--line)}#app[data-split] .main{display:flex}
+#app[data-route=chat] nav{display:flex}
+nav{flex-direction:column;align-items:center;padding:16px 0;gap:6px;border-top:0;border-right:1px solid var(--line)}
+nav button{flex:none;width:72px;min-height:60px;border-radius:12px}nav button[aria-current=page]{background:var(--panel)}nav .gap{display:block;flex:1}nav .wide{display:flex}
+.narrow{display:none!important}
+#app[data-bare]{grid-template:"content" minmax(0,1fr)/minmax(0,1fr)}
+.side{flex-direction:row;align-items:flex-start;padding:24px 0 0 24px}.side>.pad{flex:1;padding-top:0}.side .art{flex:none;width:390px;height:340px;border-radius:16px;overflow:hidden}
+}
+@media(min-width:1250px){#app[data-split]{grid-template:"nav list content aside" minmax(0,1fr)/88px 340px minmax(0,1fr) 340px}#app[data-split] .aside{grid-area:aside;display:flex;background:var(--deep);border-left:1px solid var(--line)}}
+
+.pad{padding:24px 20px;display:flex;flex-direction:column;gap:16px}.head{display:flex;align-items:center;justify-content:space-between;gap:12px}.head.left{justify-content:flex-start;gap:6px}
+.pad .note{margin:0}.note{margin:0 20px;padding:10px 14px;border-radius:10px;background:var(--wine);border:1px solid var(--wine-line);font-size:15px}
+.chip{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:0 14px;border-radius:22px;background:var(--panel);border:1px solid var(--line);font-size:14px;text-align:left}.chip span.grow{flex:1}.chip .go{color:var(--pink);font-weight:500}
+.banner{display:flex;align-items:center;gap:12px;margin:0 20px;padding:12px 14px;border-radius:12px;background:var(--wine);border:1px solid var(--wine-line);text-align:left;width:calc(100% - 40px)}.banner .grow{flex:1}.banner .go{color:var(--pink);font-weight:600}
+.grow{flex:1;min-width:0}.rows{display:flex;flex-direction:column;padding-top:10px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 20px;border:0;background:none;text-align:left;width:100%}.row[aria-current=true]{background:var(--panel)}.row .top{display:flex;justify-content:space-between;gap:8px}.row .name{font-weight:600}.row .line{display:flex;gap:8px;align-items:center}.row .last{flex:1;min-width:0;font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{position:relative;flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px}.av.s{width:40px;height:40px}.av i{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;border:2px solid var(--bg);background:var(--bg);outline:1.5px solid var(--soft);outline-offset:-3px}.av i.on{background:var(--ink);outline:0}
+.chat-head{flex:none;display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.menu{flex:none;display:flex;flex-direction:column;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--deep)}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.thread{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}.thread>:first-child{margin-top:auto}.day{align-self:center;font-size:13px;color:var(--soft)}
+.bub{max-width:78%;align-self:flex-start;padding:10px 14px;border-radius:16px 16px 16px 4px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap}.bub.mine{align-self:flex-end;border-radius:16px 16px 4px 16px;background:var(--wine-line);border-color:#93304e}.held{align-self:flex-end;font-size:13px;color:var(--soft)}
+.composer{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--deep)}.composer input{border-radius:22px}
+.card{border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column}.card .in{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px}.card h2{font:700 22px/1.2 var(--serif)}
+.cover{display:block;width:100%;height:150px;object-fit:cover}.cover.tall{height:300px}.art svg{display:block;width:100%;height:100%}.art{display:block;height:150px}.art.tall{height:300px}.art.hero{height:340px;position:relative;flex:none}
+.plain{border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:12px 0;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;width:100%}
+.box{border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:0 14px;display:flex;flex-direction:column}.box>*{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}.box>:first-child{border-top:0}.box>.col{flex-direction:column;align-items:stretch}
+.sec{display:flex;flex-direction:column;gap:6px}.ask{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--wine);border:1px solid var(--wine-line)}.ask .btn:not(.red){border-color:var(--wine-line)}
+.words{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.word{padding:8px 14px;border-radius:20px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.opt{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 14px;border-radius:14px;text-align:left;background:var(--panel);border:2px solid var(--line);width:100%}.opt[aria-pressed=true]{border-color:var(--red)}
+.over{position:absolute;top:12px}.over.l{left:12px}.over.r{right:12px}
+.points{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}.points li{display:flex;gap:12px;align-items:flex-start}.points .ico{margin-top:3px}
+.body{white-space:pre-wrap;overflow-wrap:anywhere}.any{overflow-wrap:anywhere}.qr{background:#fff;border-radius:8px;width:180px;height:180px}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--soft)}
+@media(prefers-reduced-motion:no-preference){.opt,.btn,.row{transition:background-color .15s,border-color .15s}}
+</style></head><body><div id="app"><p class="pad soft" role="status">Opening…</p></div><script type="module" src="/page.js"></script></body></html>

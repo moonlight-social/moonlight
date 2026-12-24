@@ -1,4 +1,3 @@
-// Keys and encryption, all from Node's own WebCrypto.
 const enc = new TextEncoder(), dec = new TextDecoder(), subtle = crypto.subtle;
 export const b64 = (bytes) => Buffer.from(bytes).toString("base64url");
 export const unb64 = (text) => new Uint8Array(Buffer.from(text, "base64url"));
@@ -7,7 +6,7 @@ export async function newKeys() {
   const pair = await subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
   return { pub: b64(await subtle.exportKey("raw", pair.publicKey)), secret: b64(await subtle.exportKey("pkcs8", pair.privateKey)) };
 }
-// What two people's keys make together. Nobody else can work it out.
+export const keysFrom = (pub, secret) => ({ pub: b64(pub), secret: b64(Buffer.concat([Buffer.from("302e020100300506032b656e04220420", "hex"), secret])) });
 export async function shared(mine, theirPub) {
   const secret = await subtle.importKey("pkcs8", unb64(mine.secret), { name: "X25519" }, false, ["deriveBits"]);
   const pub = await subtle.importKey("raw", unb64(theirPub), { name: "X25519" }, false, []);
@@ -18,7 +17,6 @@ export async function derive(secret, label) {
   return new Uint8Array(await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: enc.encode(label) }, base, 256));
 }
 
-// Everyone who types the same words, in any order or case, gets the same topic and the same key.
 export function sameWords(words) {
   return words.toLowerCase().split(",").map((w) => w.trim().replace(/\s+/g, " ")).filter(Boolean).sort().join(",");
 }

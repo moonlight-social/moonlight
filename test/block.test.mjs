@@ -1,4 +1,3 @@
-// Two made-up people who have already met, over Holepunch's public network. One blocks the other.
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +11,7 @@ import { call, ok, openPage, step, until } from "./help.mjs";
 test("someone blocked can't reach or see the person who blocked them, until unblocked", { timeout: 110_000 }, async (t) => {
   const keys = [await newKeys(), await newKeys()], [inB, inA] = keys.map((k) => k.pub);
   const folders = keys.map((me, i) => {
-    const folder = mkdtempSync(join(tmpdir(), "p2p_host-test-"));
+    const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
     writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me, broadcast: false, looking: null, asked: {}, asking: {}, accepted: {}, met: {}, photoType: null, people: { [keys[1 - i].pub]: { text: `outline ${"BA"[i]}`, mayPhoto: true, messages: [] } } }));
     return folder;
   });
@@ -27,11 +26,11 @@ test("someone blocked can't reach or see the person who blocked them, until unbl
 
   await ok(a, "block", { key: inA });
   await until(() => !b.view().people[0].online, "A blocks B, and looks offline to B");
-  assert.deepEqual([a.view().people, a.view().blocked], [[], [{ key: inA, text: "outline B", messages: 1 }]]);
+  const blocked = () => a.view().blocked.map(({ at, ...rest }) => { assert.ok(Date.now() - at < 60_000, "with when they were blocked"); return rest; });
+  assert.deepEqual([a.view().people, blocked()], [[], [{ key: inA, text: "outline B", name: "", messages: 1 }]]);
   assert.equal((await call(b, "their-photo", { key: inB })).status, 409, "B can't open A's photo");
   await ok(b, "message", { key: inB, text: "are you there?" });
 
-  // B comes back as a stranger under the same words, and A, not knowing, accepts.
   const word = `test-${randomUUID()}`;
   await ok(a, "look", { words: word, text: "new outline A" });
   await ok(b, "look", { words: word, text: "new outline B" });
@@ -52,7 +51,7 @@ test("someone blocked can't reach or see the person who blocked them, until unbl
 
   await ok(a, "message", { key: inA, text: "bye" });
   await ok(a, "block", { key: inA, forget: true });
-  assert.deepEqual(a.view().blocked, [{ key: inA, text: "outline B", messages: 0 }]);
+  assert.deepEqual(blocked(), [{ key: inA, text: "outline B", name: "", messages: 0 }]);
   assert.ok(!readFileSync(join(folders[0], "data.json"), "utf8").includes("are you there?"), "deleted from A's computer");
   step("blocked again, with the messages deleted");
 });

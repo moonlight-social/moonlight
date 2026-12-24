@@ -1,4 +1,3 @@
-// Drives real sites with made-up people, over Holepunch's public network. Nothing is mocked.
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,11 +11,11 @@ import { startSite } from "../src/site.js";
 import { call, ok, openPage, step, until } from "./help.mjs";
 
 test("people host themselves, meet, and are reachable only while online", { timeout: 100_000 }, async (t) => {
-  const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "p2p_host-test-")));
+  const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8873) + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
   let [a, b, c] = sites;
-  const word = `test-${randomUUID()}`; // so that runs side by side never meet each other
+  const word = `test-${randomUUID()}`;
 
   assert.equal(a.view().state, "offline", "nothing is on before the page opens");
   const closeA = await openPage(a), closeB = await openPage(b); await openPage(c);
@@ -50,7 +49,6 @@ test("people host themselves, meet, and are reachable only while online", { time
   assert.equal((await call(a, "their-photo", { key: inA })).status, 403, "withdrawn");
   step("and refused before it was shared and after it was withdrawn");
 
-  // The worst case: a stranger knows the words, and has somehow learned the key A and B reach each other on.
   const meA = JSON.parse(readFileSync(join(folders[0], "data.json"))).me, secret = await shared(meA, inA);
   const line = async (label) => HyperDHT.keyPair(Buffer.from(await derive(secret, label)));
   const stranger = new HyperDHT({ ephemeral: true });
@@ -71,7 +69,6 @@ test("people host themselves, meet, and are reachable only while online", { time
   await until(() => !a.view().people[0].online, "A sees B offline");
   await ok(a, "message", { key: inA, text: "held 1" });
   await ok(a, "message", { key: inA, text: "held 2" });
-  // Long enough for A's site to look for B's a few times. B must never show as online meanwhile.
   for (let i = 0; i < 60; i++) { assert.equal(a.view().people[0].online, false, "B stays offline"); await new Promise((r) => setTimeout(r, 100)); }
   assert.deepEqual(a.view().people[0].messages.map((m) => Boolean(m.waiting)), [false, true, true]);
   closeA();

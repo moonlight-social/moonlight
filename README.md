@@ -1,10 +1,10 @@
-# p2p_host
+# Moonlight
 
-Throwaway code that proves one thing: people can host themselves on their own computers, find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. Use made-up details only, since the network is public.
+Moonlight is a messaging app and a page of your own, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. It is a prototype. Use made-up details only, since the network is public.
 
 ## Run it
 
-You need Node. Run `npm ci --ignore-scripts`, then `npm start`, and open the private link it prints. Your details stay in `~/.p2p_host`. For a second person on the same computer, run `node start.mjs <folder> <port>`.
+You need Node. Run `npm ci --ignore-scripts`, then `npm start`, and open the private link it prints. Your details stay in `~/.moonlight`. A folder from the app's earlier name, `~/.moonlight`, moves there the first time. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
 `npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
 
@@ -12,38 +12,39 @@ You need Node. Run `npm ci --ignore-scripts`, then `npm start`, and open the pri
 
 Your phone opens the same page through [Tor](https://www.torproject.org), at a private `.onion` address made on your computer. It needs no account, no domain and no change to your router. The traffic is encrypted all the way between your phone and your computer.
 
-1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. p2p_host starts and stops it itself.
+1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Moonlight starts and stops it itself.
 2. Install a Tor browser on your phone: Tor Browser on Android, or Onion Browser on iPhone.
-3. On your computer's p2p_host page, turn on "Let my phone in" and press "Get a code for my phone".
+3. In Settings on your computer, turn on "Let my phone in" and press "Get a code".
 4. Scan the QR code to copy the address, open it in the Tor browser on your phone, and enter the code.
 
 A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget your phone when they close, so you can also set a passphrase. A phone stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a phone on the computer's page.
 
-The computer must stay on, with p2p_host running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time. A phone counts as an open page only while its browser is showing it, so turn on "Keep me online when I close this page" to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your p2p_host folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
+The computer must stay on, with Moonlight running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time. A phone counts as an open page only while its browser is showing it, so tick "Stay visible when I close Moonlight" on the Visibility screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
 
 ## How it works
 
 1. Each person's site runs on their own computer. Their page opens only on that computer, with their private link, and on phones they have added.
-2. The site is online only while the page is open, or while the switch "Keep me online when I close this page" is on. Otherwise it leaves the network, and nothing can reach it.
-3. While online and looking, the site leaves an encrypted outline on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It carries a throwaway key, and no name, photo or address.
-4. A request to meet is another sealed note, under a key only the two people can work out. Strangers never connect to each other. The two learn each other's lasting key only after both accept.
+2. The site is online only while the page is open, or while "Stay visible when I close Moonlight" is ticked. While you are Hidden it is offline even with the page open. Otherwise it leaves the network, and nothing can reach it.
+3. While online and looking, the site leaves an encrypted profile on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It is signed with a throwaway key, so nobody else can change it, and it carries no name, photo or address.
+4. A request to meet is another sealed note, under a key only the two people can work out. Strangers never connect to each other. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. People who have met connect their computers directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
-6. Messages and photos go over that connection. A photo stays on its owner's computer until the other person opens it.
+6. Messages go over that connection. So do each person's name, and their page: a title, some text and one photo. A page stays on its owner's computer, and only the people its owner ticks can open it, while both are online.
 
 7. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
 ## Limits
 
-- Someone blocked keeps what they have already seen. If they know the topic words, they can still read a new outline under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
+- Someone blocked keeps what they have already seen. If they know the topic words, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who have met can see each other's internet address, unless they use a VPN.
-- The computers that hold an outline can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
+- The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - A message sent while a photo is on its way arrives after the photo.
-- A new person's outline, and a request to meet, take about 5 to 25 seconds to arrive.
+- A new person's profile, and a request to meet, take about 5 to 25 seconds to arrive.
 - If a computer loses its connection or sleeps, it shows as online for about 18 seconds more.
 - Two people must be online at the same time for a message to arrive. Until then it waits on the sender's computer, through restarts, and the sender's page says so.
 - The first contact with the network is through three public computers that Holepunch runs.
-- Anyone who guesses the topic words can read the outlines under them.
-- Details in `~/.p2p_host` aren't encrypted. They rely on the computer's own disk encryption.
-- Claude's connector isn't built.
+- Anyone who guesses the topic words can read the profiles under them.
+- Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
+- Video calls, editing a page with Claude, and sending photos in a conversation aren't built.
+- Alerts for new messages come only while the page is open in a browser on the computer.
