@@ -24,6 +24,7 @@ async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) {
   });
   return {
     stop: () => link.stop(),
+    open: () => Boolean(socket),
     ask: (value) => new Promise((answered) => { const id = randomUUID(); waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
   };
 }
@@ -38,7 +39,7 @@ test("a connection can't fill a site with unread messages or with answers it nev
   t.after(async () => { await line.stop(); await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   await ok(a, "photo", randomBytes(1_000_000), "image/jpeg");
-  await until(() => a.view().people[0].online, "Mallory's line to Rowan is open", 90);
+  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 90);
 
   const said = await Promise.all(Array.from({ length: 520 }, (_, n) => line.ask({ ask: "message", text: `Message ${n + 1}` })));
   assert.deepEqual([said.filter((r) => r.ok).length, a.view().people[0].unread], [500, 500], "500 unread messages are kept from one person, and the rest are refused");
