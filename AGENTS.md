@@ -2,7 +2,7 @@
 
 ## Comments
 
-This code holds no comments. Never add one. The only ones kept are a third party's licence notice and a line a tool reads. Say what the code cannot say in its names, its tests and `README.md`.
+This code holds no comments. Never add one. The only ones kept are a third party's licence notice and a line a tool reads. Say what the code cannot say in its names, its tests and `README.md`. `test/comments.test.mjs` fails when a script, the page or a start file holds one.
 
 ## Tests
 
