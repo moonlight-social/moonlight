@@ -1,6 +1,6 @@
 # Moonlight
 
-Moonlight is a messaging app and a page of your own, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. It is a prototype. Use made-up details only, since the network is public.
+Moonlight is a messaging app and a page of your own, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who uses the same topic words can read your profile, so leave your name out of it.
 
 ## Run it
 
