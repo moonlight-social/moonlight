@@ -356,7 +356,7 @@ function settings() {
     h("div", { class: "cols" }, sec("You", you),
     sec("Your phone", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone you met", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
-    sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics get your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
+    sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics can open your page and get your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
     sec(HERE ? "This computer" : "This phone", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }

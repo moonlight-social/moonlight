@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, closeSync, readdirSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
@@ -199,13 +199,15 @@ export async function startSite({ folder, port }) {
       }
     }
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
+      delete data.followers[pub];
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
       else data.asking[pub] = { text };
     } else if ((type === "accept" && data.asked[pub]) || (type !== "ask" && data.accepted[pub])) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
-      data.people[key] ??= { text, mayPhoto: Boolean(data.followers[pub]), messages: [], ...(data.followers[pub] && { follower: true }), ...(data.follows[pub] && { following: true }) };
+      const follower = data.openFollow && data.followers[pub] === true;
+      data.people[key] ??= { text, mayPhoto: follower, messages: [], ...(follower && { follower: true }), ...(data.follows[pub] && { following: true }) };
       delete data.followers[pub]; delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
@@ -351,8 +353,6 @@ export async function startSite({ folder, port }) {
       if (!ok || !Array.isArray(posts) || !person) return;
       const had = new Set((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
       const now = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean).sort((a, b) => b.at - a.at);
-      const wanted = new Set(now.flatMap((post) => post.media).map((m) => m.id));
-      for (const id of had) if (!wanted.has(id)) rmSync(join(keptOf(key), id), { force: true });
       const once = new Set();
       let room = KEPT_MAX;
       for (const post of now) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (room -= m.size) >= 0);
@@ -360,16 +360,19 @@ export async function startSite({ folder, port }) {
       person.posts = now;
       save(); show();
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
+      for (const name of readdirSync(keptOf(key))) if (!once.has(name) || !had.has(name)) rmSync(join(keptOf(key), name), { force: true });
       for (const m of now.flatMap((post) => post.media)) {
         if (m.have) continue;
         const part = join(keptOf(key), `${m.id}.part`);
-        writeFileSync(part, "", { mode: 0o600 });
-        for (let got = 0; got < m.size; ) {
-          const sent = await callSite(key, { ask: "media", media: m.id, from: got });
-          if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got) || data.people[key]?.posts !== now) { rmSync(part, { force: true }); throw new Error("stopped"); }
-          appendFileSync(part, sent.bytes); got += sent.bytes.length;
-        }
-        renameSync(part, join(keptOf(key), m.id));
+        try {
+          writeFileSync(part, "", { mode: 0o600 });
+          for (let got = 0; got < m.size; ) {
+            const sent = await callSite(key, { ask: "media", media: m.id, from: got });
+            if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got) || data.people[key]?.posts !== now) throw new Error("stopped");
+            appendFileSync(part, sent.bytes); got += sent.bytes.length;
+          }
+          renameSync(part, join(keptOf(key), m.id));
+        } finally { rmSync(part, { force: true }); }
         m.have = true;
         save(); show();
       }
@@ -446,10 +449,14 @@ export async function startSite({ folder, port }) {
         if (!seen[ask.pub]?.open || !online?.net) throw new Refusal(404, "They've gone offline, or no longer let anyone follow them");
         data.asked[ask.pub] = data.follows[ask.pub] = true;
         leaveNote(online, ask.pub).catch(() => {});
-      } else if (action === "open-follow") { data.openFollow = ask.on === true; hurry(); }
+      } else if (action === "open-follow") {
+        data.openFollow = ask.on === true;
+        if (!data.openFollow) { for (const pub of Object.keys(data.followers)) delete data.accepted[pub]; data.followers = {}; }
+        hurry();
+      }
       else if (action === "accept") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
-        delete data.asking[ask.pub];
+        delete data.asking[ask.pub]; delete data.followers[ask.pub];
         data.accepted[ask.pub] = true;
         if (online?.net) leaveNote(online, ask.pub).catch(() => {});
       } else if (action === "unblock") {
@@ -482,7 +489,7 @@ export async function startSite({ folder, port }) {
   }
   function forget() {
     for (const k of Object.keys(seen)) delete seen[k];
-    Object.assign(data, { looking: null, asked: {}, asking: {}, accepted: {}, met: {}, declined: {} });
+    Object.assign(data, { looking: null, asked: {}, asking: {}, accepted: {}, met: {}, declined: {}, follows: {}, followers: {} });
   }
 
   async function openDoor() {
