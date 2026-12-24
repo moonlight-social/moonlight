@@ -51,27 +51,56 @@ const MOONS = {
   hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a9cdd0" stroke-width="1.5"/>',
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
+const MARK = `<svg viewBox="0 0 24 24" width="28" height="28"><circle cx="11" cy="12" r="8" fill="#eaf7f6"/><circle cx="8.5" cy="10" r="1.8" fill="#b9dcdf"/><circle cx="13" cy="14.5" r="1.2" fill="#b9dcdf"/><path d="M0-9l2 3 4-2-1 4 5 1-4 3 2 3-5-1-1 5h-2l-1-5-5 1 2-3-4-3 5-1-1-4 4 2z" transform="translate(18.5 6.5) scale(.5)" fill="#d81f4a"/></svg>`;
+const LEAF = "M0-9l2 3 4-2-1 4 5 1-4 3 2 3-5-1-1 5h-2l-1-5-5 1 2-3-4-3 5-1-1-4 4 2z";
+const REDS = ["#d81f4a", "#b3173c", "#e8345c", "#ff5c7a", "#8f1230"];
+const STARTED = Date.now();
+const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const late = (seconds) => `animation-delay:calc(var(--t) - ${seconds.toFixed(2)}s)`;
 const SKY = {
-  open: '<circle cx="170" cy="110" r="92" fill="#eaf7f6" opacity=".1"/><circle cx="170" cy="110" r="62" fill="#eaf7f6"/><circle cx="152" cy="96" r="14" fill="#cfe9ea" opacity=".6"/><circle cx="188" cy="128" r="9" fill="#cfe9ea" opacity=".6"/>',
-  met: '<circle cx="170" cy="110" r="92" fill="#eaf7f6" opacity=".06"/><circle cx="170" cy="110" r="61" fill="#0e3a46" stroke="#eaf7f6" stroke-width="1.5"/><path d="M170 48a62 62 0 0 1 0 124z" fill="#eaf7f6"/>',
-  hidden: '<circle cx="170" cy="110" r="61" fill="#0e3a46" stroke="#a9cdd0" stroke-width="1.5" stroke-dasharray="4 6"/>',
+  open: `<circle class="pulse" cx="170" cy="110" r="128" fill="url(#glow)"/><circle cx="170" cy="110" r="62" fill="url(#disc)"/>
+<g fill="#b9dcdf" opacity=".55"><circle cx="150" cy="94" r="14"/><circle cx="189" cy="129" r="9"/><circle cx="182" cy="84" r="6"/><circle cx="143" cy="131" r="7"/><circle cx="205" cy="103" r="4"/><circle cx="164" cy="150" r="5"/><circle cx="128" cy="108" r="3.5"/></g>
+<g fill="none" stroke="#f6fdfc" stroke-width=".8" opacity=".5"><path d="M139 88a14 14 0 0 1 16-8"/><path d="M182 124a9 9 0 0 1 10-3"/><path d="M178 81a6 6 0 0 1 6-2"/></g>`,
+  met: `<circle class="pulse" cx="170" cy="110" r="128" fill="url(#glow)" opacity=".5"/><circle cx="170" cy="110" r="61" fill="#0e3a46" stroke="#eaf7f6" stroke-width="1.5"/><path d="M170 48a62 62 0 0 1 0 124z" fill="url(#disc)"/>
+<g fill="#b9dcdf" opacity=".55"><circle cx="189" cy="129" r="9"/><circle cx="184" cy="84" r="6"/><circle cx="207" cy="103" r="4"/><circle cx="180" cy="152" r="4"/></g>`,
+  hidden: `<circle class="spin" cx="170" cy="110" r="61" fill="#0e3a46" stroke="#a9cdd0" stroke-width="1.5" stroke-dasharray="4 6"/>`,
 };
-const PETALS = [[60, 70, 30, "#d81f4a"], [120, 150, -20, "#ff5c7a"], [40, 200, 50, "#d81f4a"], [200, 215, -35, "#ff5c7a"], [330, 230, 25, "#d81f4a"], [95, 285, 15, "#b3173c"], [285, 300, -10, "#d81f4a"], [150, 310, 40, "#ff5c7a"]];
-const LEAVES = [[300, 34, 26, "#b3173c"], [338, 52, 30, "#d81f4a"], [372, 30, 28, "#e8345c"], [262, 20, 18, "#d81f4a"], [356, 92, 20, "#b3173c"], [384, 74, 22, "#e8345c"], [322, 12, 20, "#e8345c"], [390, 120, 14, "#d81f4a"]];
-const scene = (cls, sky = "open") => own(`art ${cls}`, `<svg viewBox="0 0 390 340" preserveAspectRatio="xMidYMid slice">
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d3642"/><stop offset="1" stop-color="#2a7480"/></linearGradient></defs>
-<rect width="390" height="340" fill="url(#sky)"/>${SKY[sky]}
-<path d="M0 210L50 120l34 44 34-26 50 48 38-34 44 58H0z" fill="#1f6370"/><path d="M390 215l-46-96-30 50-36-40-48 86z" fill="#1a5764"/>
-<path d="M0 235l40-60 30 30 26-22 50 52z" fill="#0f3d49"/><path d="M390 238l-40-50-34 34-22-14-30 30z" fill="#0f3d49"/>
-<ellipse cx="195" cy="236" rx="230" ry="16" fill="#bfe6e6" opacity=".28"/><rect y="240" width="390" height="100" fill="#0c303a"/>
-<ellipse cx="170" cy="282" rx="46" ry="34" fill="#eaf7f6" opacity="${sky === "open" ? ".22" : sky === "met" ? ".12" : ".04"}"/>
-<path d="M110 268h110M90 290h170M130 312h90" stroke="#bfe6e6" stroke-width="1.2" opacity=".35"/>
-<path d="M390 0C340 26 300 30 250 22M352 22c-6 30 4 54 26 76" stroke="#170f14" stroke-width="5" fill="none" stroke-linecap="round"/>
-${LEAVES.map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join("")}${PETALS.map(([x, y, r, c]) => `<ellipse cx="${x}" cy="${y}" rx="5" ry="2.4" fill="${c}" transform="rotate(${r} ${x} ${y})"/>`).join("")}</svg>`);
+const peak = (x, y, w, base, light, dark) => `<path d="M${x - w} ${base}L${x} ${y}L${x + w * 0.16} ${base}z" fill="${light}"/><path d="M${x} ${y}L${x + w} ${base}H${x + w * 0.16}z" fill="${dark}"/>
+<path d="M${x} ${y}l${-w * 0.2} ${(base - y) * 0.2} ${w * 0.08} ${-(base - y) * 0.05} ${w * 0.07} ${(base - y) * 0.09} ${w * 0.09} ${-(base - y) * 0.07} ${w * 0.1} ${(base - y) * 0.06}z" fill="#eaf7f6" opacity=".7"/>`;
+const pine = (x, y, t) => `<path d="M${x} ${y - t}l${t * 0.28} ${t * 0.4}h${-t * 0.12}l${t * 0.24} ${t * 0.34}h${-t * 0.14}l${t * 0.22} ${t * 0.3}H${x - t * 0.48}l${t * 0.22} ${-t * 0.3}h${-t * 0.14}l${t * 0.24} ${-t * 0.34}h${-t * 0.12}z"/>`;
+function scene(cls, sky = "open") {
+  const r = dice(7), full = /tall|hero/.test(cls), glow = sky === "open" ? 1 : sky === "met" ? 0.5 : 0.15;
+  const stars = Array.from({ length: 70 }, () => { const x = r() * 390, y = r() * 200, size = 0.4 + r() * 1.1; return `<circle class="tw" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size.toFixed(2)}" style="${late(r() * 6)};animation-duration:${(3 + r() * 5).toFixed(1)}s"/>`; }).join("");
+  const clouds = [[40, 14, 120], [96, 9, 170], [150, 11, 140]].map(([y, ry, long], n) => `<g class="drift" style="${late(n * 47)};animation-duration:${long}s" fill="#cfe9ea" opacity=".1"><ellipse cx="0" cy="${y}" rx="62" ry="${ry * 0.5}"/><ellipse cx="34" cy="${y + 5}" rx="48" ry="${ry * 0.4}"/><ellipse cx="-30" cy="${y + 4}" rx="40" ry="${ry * 0.35}"/></g>`).join("");
+  const far = [[30, 150, 60], [96, 128, 74], [178, 146, 66], [248, 120, 80], [330, 138, 72], [392, 152, 50]].map(([x, y, w]) => peak(x, y, w, 222, "#2f7f8a", "#256a76")).join("");
+  const mid = [[52, 150, 70], [140, 168, 58], [226, 160, 62], [310, 142, 78], [384, 170, 46]].map(([x, y, w]) => peak(x, y, w, 232, "#1f6370", "#174e5a")).join("");
+  const hills = `<path d="M0 240V214l34-26 28 20 30-30 34 34 30-18 34 30 34-22 36 26 34-32 32 26 34-20 30 26v42z" fill="#0f3d49"/>`;
+  const pines = Array.from({ length: 34 }, () => { const side = r() < 0.5, x = side ? r() * 150 : 240 + r() * 150; return pine(x.toFixed(1), (240 + r() * 2).toFixed(1), 9 + r() * 20); }).join("");
+  const shimmer = Array.from({ length: 12 }, (_, n) => { const y = 248 + n * 7.2, w = 26 + Math.sin(n * 1.3) * 12 + n * 2.4; return `<rect class="shim" x="${(170 - w / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="2.2" rx="1.1" style="${late(n * 0.45)}"/>`; }).join("");
+  const ripples = Array.from({ length: 16 }, (_, n) => { const y = 250 + r() * 86, x = r() * 340, w = 14 + r() * 44; return `<path class="ripple" d="M${x.toFixed(0)} ${y.toFixed(0)}h${w.toFixed(0)}" style="${late(n * 0.7)};animation-duration:${(5 + r() * 5).toFixed(1)}s"/>`; }).join("");
+  const flies = Array.from({ length: 10 }, (_, n) => `<circle class="fly" cx="${(r() < 0.5 ? 20 + r() * 110 : 260 + r() * 120).toFixed(0)}" cy="${(206 + r() * 30).toFixed(0)}" r="1.1" style="${late(n * 1.3)};animation-duration:${(6 + r() * 6).toFixed(1)}s"/>`).join("");
+  const twigs = [[372, 6], [340, 20], [306, 26], [270, 24], [252, 22], [356, 44], [366, 70], [378, 96], [322, 40], [296, 44], [384, 40]];
+  const leaves = Array.from({ length: 64 }, () => { const [tx, ty] = twigs[Math.floor(r() * twigs.length)]; return `<path d="${LEAF}" transform="translate(${(tx + (r() - 0.5) * 46).toFixed(1)} ${(ty + (r() - 0.4) * 36).toFixed(1)}) rotate(${(r() * 360).toFixed(0)}) scale(${(1 + r() * 1.5).toFixed(2)})" fill="${REDS[Math.floor(r() * REDS.length)]}"/>`; }).join("");
+  const falling = Array.from({ length: 14 }, (_, n) => `<g class="fall" style="--x:${(40 + r() * 340).toFixed(0)}px;--dx:${(-110 + r() * 60).toFixed(0)}px;--r:${(300 + r() * 500).toFixed(0)}deg;${late(n * 2.9)};animation-duration:${(13 + r() * 12).toFixed(1)}s"><path d="${LEAF}" transform="scale(${(0.45 + r() * 0.5).toFixed(2)})" fill="${REDS[n % 4]}"/></g>`).join("");
+  return own(`art ${cls}`, `<svg viewBox="${full ? "0 0 390 340" : "0 44 390 216"}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#061c27"/><stop offset=".45" stop-color="#0e3b48"/><stop offset=".85" stop-color="#2a7480"/><stop offset="1" stop-color="#5aa3a8"/></linearGradient>
+<radialGradient id="glow"><stop offset=".45" stop-color="#eaf7f6" stop-opacity=".3"/><stop offset=".7" stop-color="#eaf7f6" stop-opacity=".08"/><stop offset="1" stop-color="#eaf7f6" stop-opacity="0"/></radialGradient>
+<radialGradient id="disc" cx=".4" cy=".35"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d6eeee"/></radialGradient>
+<linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17505c"/><stop offset=".3" stop-color="#0c303a"/><stop offset="1" stop-color="#061a21"/></linearGradient>
+<linearGradient id="haze" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bfe6e6" stop-opacity="0"/><stop offset=".5" stop-color="#bfe6e6" stop-opacity=".34"/><stop offset="1" stop-color="#bfe6e6" stop-opacity="0"/></linearGradient></defs>
+<rect width="390" height="340" fill="url(#sky)"/><g fill="#eaf7f6">${stars}</g><path class="shoot" d="M300 40l16-9" stroke="#eaf7f6" stroke-width="1" stroke-linecap="round"/>
+${SKY[sky]}${clouds}${far}<rect class="mist" x="-40" y="196" width="470" height="20" fill="url(#haze)"/>${mid}<rect class="mist" x="-40" y="214" width="470" height="18" fill="url(#haze)" style="${late(9)}"/>${hills}
+<g fill="#08252d">${pines}<path d="M58 240v-9l8-6 8 6v9z"/><path d="M55 232l11-9 11 9-1 1-10-8-10 8z"/></g><rect class="flick" x="64" y="233" width="4" height="4" fill="#ffd98a"/>
+<rect y="240" width="390" height="100" fill="url(#lake)"/><path d="M0 240h390" stroke="#bfe6e6" stroke-width=".8" opacity=".4"/><rect class="flick" x="64.5" y="243" width="3" height="7" fill="#ffd98a" opacity=".35"/>
+<g fill="#eaf7f6" opacity="${glow * 0.6}">${shimmer}</g><g stroke="#bfe6e6" stroke-width=".8" stroke-linecap="round" opacity=".3">${ripples}</g>
+<g class="bob"><path d="M262 281h34l-5 6h-24z" fill="#061a21"/><path d="M279 281v-13" stroke="#061a21" stroke-width="1"/><circle class="flick" cx="279" cy="267" r="5" fill="#ffd98a" opacity=".25"/><circle cx="279" cy="267" r="1.6" fill="#ffd98a"/><path d="M266 289h26" stroke="#ffd98a" stroke-width=".8" opacity=".3"/></g>
+<g fill="#ffe9a8">${flies}</g>
+<g class="sway"><path d="M392-2C346 24 300 30 246 20M372 10c-8 30 0 62 14 92M330 24c-4 10-6 18-4 26M296 27c2 8 0 14-4 20M348 22l-10-16M270 23l-8-12" stroke="#170f14" stroke-width="4" fill="none" stroke-linecap="round"/>${leaves}</g>${falling}</svg>`);
+}
 
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });
 const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, onclick: run }, ico(name));
-const field = (label, input) => h("label", { class: "field" }, label, input);
+const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
 const COLOURS = ["#7a2740", "#1d5a66", "#35506e", "#2a6f6a", "#5a3a6b"];
 const nameOf = (p) => p.name || "Someone you met";
 function avatar(p, small) {
@@ -84,7 +113,7 @@ const dayOf = (at) => (sameDay(at, Date.now()) ? "Today" : sameDay(at, Date.now(
 const when = (at) => (sameDay(at, Date.now()) ? clock(at) : dayOf(at));
 
 const mode = () => (s.hidden ? "hidden" : s.looking ? "open" : "met");
-const MODES = { open: "Open to new people", met: "Visible to people you've met", hidden: "Hidden from everyone" };
+const MODES = { open: "Open to new people", met: "People you've met", hidden: "Hidden" };
 const stateLine = () => (s.hidden || s.state === "online" ? "" : `Going online…${s.trouble ? ` ${s.trouble}. Trying again.` : ""}`);
 const person = () => s.people.find((p) => p.key === route.key);
 const unread = () => s.people.reduce((n, p) => n + p.unread, 0);
@@ -95,7 +124,7 @@ function nav() {
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const settings = item("settings", "Settings", ico("gear"));
   settings.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, item("messages", "Messages", ico("messages"), unread()), item("pages", "Pages", ico("pages")), item("find", "Find people", ico("find"), s.asking.length), h("span", { class: "gap" }), item("visibility", "Visibility", moon(mode())), settings);
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("messages", "Messages", ico("messages"), unread()), item("pages", "Pages", ico("pages")), item("find", "Find people", ico("find"), s.asking.length), item("visibility", "Visibility", moon(mode())), settings);
 }
 const note = () => (ui.note || lost ? h("p", { class: "note", role: "status", text: ui.note || lost }) : null);
 
@@ -138,7 +167,7 @@ function chat() {
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can open my page`),
       h("div", { class: "acts" }, p.shares ? btn(`Open ${them}'s page`, () => go("theirs", p.key)) : null, ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
-      ui.blocking ? h("p", { class: "small", text: "Block them? You'll look offline to them, and they won't be told. They keep anything they've already seen. If you are open to new people again, they can still find your new profile under the same words." }) : null,
+      ui.blocking ? h("p", { class: "small", text: "Block them? You'll look offline to them, and they won't be told. They keep anything they've already seen. If you are open to new people again, they can still find your new profile under the same topics." }) : null,
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
@@ -158,8 +187,8 @@ function myPage() {
   const form = () => {
     const title = h("input", { type: "text", "data-keep": "page-title", maxLength: 80, value: s.page.title }), text = h("textarea", { "data-keep": "page-text", rows: 6, maxLength: 5000, value: s.page.text });
     return h("form", { class: "in", onsubmit: async (e) => { e.preventDefault(); if (await act("page-save", { title: title.value, text: text.value })) { ui.editPage = false; render(); } } },
-      field("Title", title), field("What you want to say", text),
-      field(`Photo, a JPEG, PNG or WebP of up to 1 MB. It stays on ${COMPUTER}.`, h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0]; if (f && (await act("photo", f, f.type))) loadMine(); } })),
+      field("Title", title), field("Text", text),
+      field("Photo", h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0]; if (f && (await act("photo", f, f.type))) loadMine(); } }), `A JPEG, PNG or WebP of up to 1 MB. It stays on ${COMPUTER}.`),
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
   };
   const who = () => h("div", { class: "in" }, h("p", { class: "small soft", text: "Tick the people who can open your page. They can open it only while you're both online." }),
@@ -199,18 +228,18 @@ function theirs() {
 
 function find() {
   const form = () => h("form", { class: "sec", style: "gap:12px", onsubmit: async (e) => { e.preventDefault(); const d = new FormData(e.target); if (s.hidden) await call("hide", { on: false }); if (await act("look", { words: d.get("words"), text: d.get("text") })) { ui.editWords = false; render(); } } },
-    field("Topic words, separated by commas", h("input", { type: "text", name: "words", "data-keep": "words", maxLength: 200, placeholder: "film photography, leeds", required: true, value: s.looking?.words ?? "" })),
-    field("Profile. Anyone using the same topic words can read it, so leave out your name.", h("textarea", { name: "text", "data-keep": "outline", rows: 2, maxLength: 280, required: true, value: s.looking?.text ?? "" })),
-    h("div", { class: "acts" }, h("button", { class: "btn red", text: s.looking ? "Save" : "Start looking" }), s.looking ? btn("Cancel", () => { ui.editWords = false; render(); }) : null));
-  const looking = () => [h("div", { class: "words" }, s.looking.words.split(",").map((w) => h("span", { class: "word", text: w.trim() })), btn("Change", () => { ui.editWords = true; render(); }), btn("Stop looking", () => act("stop", {}))),
+    field("Topics", h("input", { type: "text", name: "words", "data-keep": "words", maxLength: 200, placeholder: "film photography, leeds", required: true, value: s.looking?.words ?? "" }), "Separate topics with commas. You see people who enter the same ones."),
+    field("Your profile", h("textarea", { name: "text", "data-keep": "outline", rows: 3, placeholder: "I shoot expired slide film around the canals.", maxLength: 280, required: true, value: s.looking?.text ?? "" }), "A line or two about you. Everyone who searches these topics can read it before you meet, so leave out your name and contact details."),
+    h("div", { class: "acts" }, s.looking ? h("button", { class: "btn red", text: "Save" }) : h("button", { class: "btn red" }, ico("find", 18), "Search"), s.looking ? btn("Cancel", () => { ui.editWords = false; render(); }) : null));
+  const looking = () => [h("div", { class: "words" }, s.looking.words.split(",").map((w) => h("span", { class: "word", text: w.trim() })), btn("Change", () => { ui.editWords = true; render(); }), btn("Stop searching", () => act("stop", {}))),
     h("p", { class: "small soft any", text: `Your profile: ${s.looking.text}` })];
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Find people" }),
-    h("p", { class: "small soft", text: "People who use the same topic words see your profile, and nothing else, until you both agree to meet." }), note(),
-    s.hidden ? h("p", { class: "small", text: "You're hidden, so nobody can find you. Starting to look makes you visible again." }) : null,
+  return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Find people" }),
+    h("p", { class: "small soft", text: "Enter one or more topics. People who enter the same topics see your profile, and nothing else, until you both agree to meet." }), note(),
+    s.hidden ? h("p", { class: "small", text: "You're hidden, so nobody can find you. Searching makes you visible again." }) : null,
     h("div", { class: "cols" }, h("div", { class: "sec", style: "gap:12px" }, !s.looking || ui.editWords ? form() : looking()), h("div", { class: "sec", style: "gap:16px" },
     s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to meet you" }), s.asking.map((o) => h("div", { class: "ask" }, h("p", { class: "grow any", text: o.text }), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
-    s.looking ? h("section", {}, h("h2", { text: "Using these topic words now", style: "margin-bottom:6px" }),
-      s.seen.length ? s.seen.map((o) => h("div", { class: "plain" }, h("p", { class: "grow any", text: o.text }), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : btn("Ask to meet", () => act("ask", { pub: o.pub }), "red"))) : h("p", { class: "small soft", text: stateLine() || "No one else is using these topic words now." })) : null))));
+    s.looking ? h("section", {}, h("div", { class: "searching" }, h("span", { class: "radar", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("h2", { text: "Searching these topics" })),
+      s.seen.length ? s.seen.map((o) => h("div", { class: "plain" }, h("p", { class: "grow any", text: o.text }), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : btn("Ask to meet", () => act("ask", { pub: o.pub }), "red"))) : h("p", { class: "small soft", text: stateLine() || "No one else is searching these topics now. People appear here as they start." })) : null))));
 }
 
 function visibility() {
@@ -221,8 +250,8 @@ function visibility() {
     h("div", { class: "pad", style: "padding-top:14px;gap:8px" },
       h("div", {}, h("h1", { text: "Visibility" }), h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() || "Choose who can find and reach you." })),
       note(),
-      opt("open", "Open to new people", s.looking ? `People using "${s.looking.words.split(",").join(", ")}" can find your profile.` : "People using your topic words can find your profile.", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Choose topic words, so new people can find you."; render(); } }),
-      opt("met", "People you've met", s.looking ? "Only people you've met can reach you. Choosing this stops looking." : "Only people you've met can reach you.", async () => { await show(); if (s.looking) act("stop", {}); }),
+      opt("open", "Open to new people", s.looking ? `People who enter "${s.looking.words.split(",").join(", ")}" can find your profile.` : "People who enter your topics can find your profile.", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Enter your topics, so new people can find you."; render(); } }),
+      opt("met", "People you've met", s.looking ? "Only people you've met can reach you. Choosing this stops your search." : "Only people you've met can reach you.", async () => { await show(); if (s.looking) act("stop", {}); }),
       opt("hidden", "Hidden", "Nobody can find or reach you. Messages sent to you arrive when you return.", () => act("hide", { on: true })),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: s.broadcast, onchange: (e) => act("broadcast", { on: e.target.checked }) }), `Stay visible with the browser closed, while Moonlight is running on ${COMPUTER}`)));
 }
@@ -245,7 +274,7 @@ function settings() {
         ...s.phones.map((p) => h("div", {}, two(p.byPassphrase ? "Phone signed in with your passphrase" : "Phone added with a code", new Date(p.at).toLocaleString()), btn("Remove", () => act("phone-remove", { id: p.id })))),
         h("div", {}, two("Add a phone", s.code ? `Enter ${s.code.slice(0, 4)} ${s.code.slice(4)} on your phone. It works once, for 5 minutes.` : ui.hadCode ? "That code has been used or has ended." : "A code that works once, for 5 minutes"), btn("Get a code", () => act("phone-code", {}), "red")),
         h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); act("phone-passphrase", { passphrase: e.target.passphrase.value }); e.target.reset(); } },
-          field("Passphrase, for when you're away from this computer", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true })),
+          field("Passphrase", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true }), "Signs your phone in when you can't get a code from this computer."),
           h("p", { class: "small soft", text: s.hasPassphrase ? "You have a passphrase. Phones that used it stay signed in until you remove them. Changing or removing it signs them all out." : "Tor browsers often forget your phone when they close. A passphrase lets you back in without a code. Use four or five unrelated words." }),
           h("div", { class: "acts" }, h("button", { class: "btn", text: "Save passphrase" }), s.hasPassphrase ? btn("Remove it", () => act("phone-passphrase", {})) : null)));
     }
@@ -259,7 +288,7 @@ function settings() {
     last = ""; render();
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
-    h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to visibility", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), note(),
+    h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to visibility", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("You", you),
     sec("Your phone", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone you met", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
@@ -279,11 +308,11 @@ function welcome() {
 function signIn() {
   return h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", { text: "Moonlight" }), h("p", { role: "status", text: gate.text }),
     HERE ? null : h("form", { class: "sec", style: "gap:12px", onsubmit: async (e) => { e.preventDefault(); const r = await call("pair", { code: e.target.code.value }), answer = await r.json(); if (!r.ok) { gate.text = answer.error; return render(); } localStorage.setItem("key", answer.key); location.reload(); } },
-      field("Code or passphrase. To get a code, open Settings in Moonlight on your computer and press Get a code.", h("input", { type: "password", name: "code", "data-keep": "code", autocomplete: "off", autocapitalize: "off", maxLength: 200, required: true })),
+      field("Code or passphrase", h("input", { type: "password", name: "code", "data-keep": "code", autocomplete: "off", autocapitalize: "off", maxLength: 200, required: true }), "To get a code, open Settings in Moonlight on your computer and press Get a code."),
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
-const SCREENS = { messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, moon("open", 40), h("p", { text: "Choose a conversation." }))), chat, pages, theirs, find, visibility, settings };
+const SCREENS = { messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, pages, theirs, find, visibility, settings };
 function render() {
   const app = document.getElementById("app");
   if (!gate && !s) return;

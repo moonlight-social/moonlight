@@ -46,7 +46,7 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 
 ## Limits
 
-- Someone blocked keeps what they have already seen. If they know the topic words, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
+- Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who have met can see each other's internet address, unless they use a VPN.
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
@@ -56,7 +56,7 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - If a computer loses its connection or sleeps, it shows as online for about 18 seconds more.
 - Two people must be online at the same time for a message to arrive. Until then it waits on the sender's computer, through restarts, and the sender's page says so.
 - The first contact with the network is through three public computers that Holepunch runs.
-- Anyone who guesses the topic words can read the profiles under them.
+- Anyone who guesses the topics can read the profiles under them.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - Video calls, editing a page with Claude, and sending photos in a conversation aren't built.
 - Alerts for new messages come only while the page is open in a browser on the computer.
