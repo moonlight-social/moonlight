@@ -249,6 +249,24 @@ test("a group's messages reach every member through the person who made it", { t
   assert.equal(G(c).unread, 0, "and none once C has read them");
   assert.ok(!JSON.stringify(c.view().groups).includes(a.view().people.find((p) => p.name === "Mirren").key), "C is never given B's key");
 
+  const picture = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+  assert.equal((await call(b, `group-photo/${G(b).id}`, picture, "image/png")).status, 404, "only the person who made a group sets its picture");
+  assert.equal((await call(a, "group-face", { group: id })).status, 404, "no picture yet");
+  await ok(a, `group-photo/${id}`, picture, "image/png");
+  await until(() => G(b).faceId && G(c).faceId, "the group's picture reaches B and C");
+  assert.deepEqual([a, b, c].map((site) => G(site).faceId), [G(a).faceId, G(a).faceId, G(a).faceId], "all three name the same picture");
+  for (const site of [a, b, c]) assert.deepEqual(new Uint8Array(await (await ok(site, "group-face", { group: G(site).id })).arrayBuffer()), picture, "each computer holds the picture itself");
+  await ok(a, "group-photo-remove", { group: id });
+  await until(() => !G(b).faceId && !G(c).faceId, "a removed picture goes from B and C");
+  assert.deepEqual([(await call(b, "group-face", { group: G(b).id })).status, readdirSync(join(folders[1], "faces")).length], [404, 0], "and from B's computer");
+  await ok(a, `group-photo/${id}`, picture, "image/png");
+  await until(() => G(b).faceId && G(c).faceId, "a new picture reaches them again");
+  const changed = new Uint8Array([137, 80, 78, 71, 9, 8, 7, 6, 5]), first = G(a).faceId;
+  await ok(a, `group-photo/${id}`, changed, "image/png");
+  await until(() => G(a).faceId !== first && G(b).faceId === G(a).faceId && G(c).faceId === G(a).faceId, "a changed picture reaches them too");
+  for (const site of [a, b, c]) assert.deepEqual(new Uint8Array(await (await ok(site, "group-face", { group: G(site).id })).arrayBuffer()), changed, "and each computer holds the new one in place of the old");
+  assert.deepEqual([folders[1], folders[2]].map((f) => readdirSync(join(f, "faces")).length), [1, 1], "B and C keep one picture each");
+
   await ok(c, "hide", { on: true });
   await until(() => !a.view().people.find((p) => p.name === "Isla").online, "C goes offline");
   await ok(b, "group-message", { group: G(b).id, text: "Bring the tank" });
@@ -267,6 +285,7 @@ test("a group's messages reach every member through the person who made it", { t
   await until(() => !G(b).online && !G(c).online, "A goes offline again");
   await ok(b, "group-message", { group: G(b).id, text: "Held over" });
   await ok(c, "group-leave", { group: cId });
+  assert.equal(readdirSync(join(folders[2], "faces")).length, 0, "C's copy of the picture goes when C leaves");
   await b.stop(); await c.stop();
   for (const folder of folders.slice(1)) {
     const file = join(folder, "data.json"), stored = JSON.parse(readFileSync(file, "utf8"));
@@ -286,5 +305,6 @@ test("a group's messages reach every member through the person who made it", { t
   assert.equal((await call(c, "group-message", { group: cId, text: "Still here?" })).status, 404, "C can no longer write to the group");
   await ok(a, "group-delete", { group: id });
   await until(() => !G(b) && !G(a), "A deletes the group, and it goes from B");
+  assert.deepEqual([readdirSync(join(folders[0], "groups")).length, readdirSync(join(folders[1], "faces")).length], [0, 0], "with its picture, from A's computer and from B's");
   step("done");
 });

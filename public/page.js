@@ -39,11 +39,13 @@ function h(tag, props = {}, ...kids) {
   return e;
 }
 const own = (cls, html) => { const e = h("span", { class: cls, "aria-hidden": "true" }); e.innerHTML = html; return e; };
+const STAR = '<svg viewBox="0 0 100 100"><path fill="#d81f4a" d="M50 0C54 36 64 46 100 50C64 54 54 64 50 100C46 64 36 54 0 50C36 46 46 36 50 0Z"/></svg>';
+const wordmark = () => h("span", { class: "wm", role: "img", "aria-label": "Moonlight" }, h("span", { class: "ink", text: "M" }), h("span", { class: "o" }, h("span", { class: "ink", text: "o" }), own("star", STAR)), h("span", { class: "ink", text: "onlight" }));
 const PATHS = {
   feed: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', messages: '<path d="M4 5h16v11H9l-5 4z"/>', pages: '<path d="M6 3h9l4 4v14H6zM15 3v4h4"/>', find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
-  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', call: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>', videooff: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M3 3l18 18"/>', shrink: '<path d="M6 9l6 6 6-6"/>', open: '<path d="M6 15l6-6 6 6"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -54,6 +56,11 @@ const MOONS = {
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
 const MARK = `<svg viewBox="0 0 1000 1000" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M479 20L461 21L431 25L384 34L355 42L332 50L317 56L291 68L250 90L232 101L206 120L174 147L155 166L140 183L127 197L109 222L92 247L83 262L69 289L60 307L44 350L36 377L31 399L24 437L21 477L20 504L21 528L25 571L30 597L36 624L43 647L51 669L61 694L69 712L90 750L102 769L117 789L147 826L176 854L194 870L213 885L234 900L251 911L290 932L311 942L335 951L354 957L383 966L403 970L430 975L476 980L526 979L570 975L596 971L617 966L647 958L667 950L708 933L749 911L768 899L789 884L824 855L854 825L884 788L899 767L911 750L932 711L950 667L958 646L965 620L970 600L975 572L979 529L980 493L978 481L977 480L977 481L974 490L968 528L963 547L958 565L945 602L937 619L920 651L909 668L894 688L875 711L861 727L837 749L816 766L796 780L770 796L734 814L708 824L684 832L658 838L634 843L613 845L581 847L554 846L532 845L493 839L471 834L442 825L422 817L401 808L379 796L353 780L336 768L333 765L333 764L337 764L376 778L401 785L424 790L452 795L473 797L500 798L530 797L537 796L541 794L539 792L536 791L499 785L470 778L441 768L414 756L387 741L359 722L342 709L317 687L291 658L271 632L252 601L241 580L230 553L222 529L215 499L209 465L207 460L205 462L204 466L202 497L203 528L206 550L210 579L215 601L223 627L237 664L237 666L236 667L232 664L223 653L211 634L202 619L188 591L176 559L166 529L163 513L156 471L153 430L154 406L155 384L161 346L166 325L177 290L186 266L202 233L220 204L232 186L249 166L266 147L294 120L318 101L349 81L382 63L406 52L437 41L470 32L510 26L520 23L520 22L517 21L510 20ZM562 85L521 90L490 98L461 108L440 117L419 128L404 138L388 151L391 150L411 139L435 127L458 118L486 109L511 103L531 100L553 98L578 98L594 98L616 100L655 108L687 118L709 128L731 138L760 155L766 157L772 157L776 155L778 152L777 148L774 144L751 129L732 119L714 110L685 100L655 92L628 87L591 84ZM825 198L822 200L820 203L820 206L821 210L836 229L855 257L872 289L882 312L890 337L895 356L900 385L902 407L903 432L901 458L897 487L892 511L883 540L876 559L863 587L852 607L852 609L862 596L873 579L882 562L893 537L902 512L911 476L914 452L916 419L915 389L910 355L904 327L894 297L885 275L872 251L855 225L843 208L835 200L830 198Z"/><path fill="#d81f4a" d="M799 109L797 112L796 119L790 163L788 167L783 169L738 174L730 177L732 179L736 180L783 185L788 188L791 193L796 240L799 246L800 244L801 239L807 192L809 188L814 186L862 180L866 179L868 177L864 175L860 174L815 169L809 167L807 162L801 115L801 111ZM555 289L553 291L551 298L540 397L539 402L538 405L535 407L532 407L432 419L423 420L421 422L424 424L431 425L532 437L535 437L538 439L540 445L550 541L553 551L554 554L555 554L556 551L558 541L569 444L571 439L574 437L578 436L679 425L685 424L688 422L686 420L678 419L578 407L573 406L571 405L570 402L568 393L558 301L556 292Z"/></svg>`;
+if (matchMedia("(prefers-reduced-motion:no-preference)").matches) {
+  const splash = h("div", { class: "splash", "aria-hidden": "true" }, own("mark", MARK), wordmark());
+  splash.addEventListener("animationend", (e) => { if (e.target === splash) splash.remove(); });
+  document.body.append(splash);
+}
 const TONES = {
   night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], petals: 7, slow: 1.2, glows: 34, mist: "#eafafa", shade: "#04161d", feet: [672, 552], top: 40 },
   day: { leaf: ["#ffffff", "#d81f4a", "#e6f7ff", "#b3173c"], petals: 22, slow: 1.25, mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566], top: 70 },
@@ -90,14 +97,18 @@ function faceOf(p) {
   if (kept?.src) URL.revokeObjectURL(kept.src);
   if (!p.faceId) { delete ui.faces[p.key]; return null; }
   const mine = (ui.faces[p.key] = { id: p.faceId, src: null });
-  call("their-face", { key: p.key }).then(async (r) => { if (r.ok && ui.faces[p.key] === mine) { mine.src = URL.createObjectURL(await r.blob()); render(); } }).catch(() => {});
+  (p.group ? call("group-face", { group: p.key }) : call("their-face", { key: p.key })).then(async (r) => { if (r.ok && ui.faces[p.key] === mine) { mine.src = URL.createObjectURL(await r.blob()); render(); } }).catch(() => {});
   return null;
 }
 function avatar(p, small) {
   const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
   return h("span", { class: `av ${small ? "s" : ""}`, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", h("i", { class: p.online ? "on" : "" }));
 }
-const copy = async (text) => { try { await navigator.clipboard.writeText(text); ui.note = "Copied"; } catch { ui.note = "Couldn't copy"; } render(); };
+const copy = async (text) => {
+  try { await navigator.clipboard.writeText(text); ui.copied = text; setTimeout(() => { if (ui.copied === text) { ui.copied = null; render(); } }, 2500); } catch { ui.note = "Couldn't copy"; }
+  render();
+};
+const copyKey = (text) => round(ui.copied === text ? "tick" : "copy", ui.copied === text ? "Copied" : "Copy", () => copy(text));
 const nameLine = (name, text) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), h("span", { class: "small soft one", text }));
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -113,13 +124,35 @@ const unread = () => [...s.people, ...s.groups].reduce((n, p) => n + p.unread, 0
 const SPLIT = ["messages", "chat", "newgroup", "members"];
 
 function nav() {
-  const on = { chat: "messages", theirs: "feed" }[route.name] ?? route.name;
+  const on = { chat: "messages", theirs: "feed", pages: "feed" }[route.name] ?? route.name;
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group"));
   for (const wide of [settings, contacts]) wide.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("photo")), item("find", "Search", ico("find"), s.asking.length), contacts, item("profile", "Profile", ico("person")), item("visibility", "Privacy", moon(mode())), settings);
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, item("profile", "Profile", ico("person")), item("visibility", "Privacy", moon(mode())), settings);
 }
-const note = () => (ui.note ? h("p", { class: "note", role: "status", text: ui.note }) : null);
+const note = () => null;
+const PLAIN = ["Call ended", "No answer"];
+const toast = h("div", { class: "toast", role: "status", hidden: true }, h("span", { class: "sr" }), h("span", { "aria-hidden": "true" }));
+document.body.append(toast);
+let noted = "", noteTimer = 0;
+function tell() {
+  if (ui.note === noted) return;
+  const text = (noted = ui.note), [whole, typed] = toast.children, calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  clearInterval(noteTimer);
+  toast.className = PLAIN.includes(text) ? "toast" : "toast bad";
+  toast.hidden = !text;
+  whole.textContent = text;
+  typed.textContent = calm ? text : "";
+  if (!text) return;
+  const leave = () => { noteTimer = setTimeout(() => { toast.classList.add("gone"); noteTimer = setTimeout(() => { if (ui.note === text) { ui.note = ""; render(); } }, 700); }, 3500); };
+  if (calm) return leave();
+  noteTimer = setInterval(() => {
+    typed.textContent = text.slice(0, typed.textContent.length + 1);
+    if (typed.textContent.length < text.length) return;
+    clearInterval(noteTimer);
+    leave();
+  }, 30);
+}
 const warn = () => h("button", { type: "button", class: "warn", role: "status", "aria-label": lost, "data-tip": lost, text: "!" });
 
 function listPane() {
@@ -135,7 +168,7 @@ function listPane() {
     s.asking.length ? h("button", { type: "button", class: "banner", onclick: () => go("find") }, h("span", { class: "grow" }, h("strong", { text: s.asking.length === 1 ? "1 person asked to connect" : `${s.asking.length} people asked to connect` })), h("span", { class: "go", text: "Review" })) : null,
     people.length ? h("div", { class: "rows" }, people.map((p) => {
       const m = p.messages.at(-1), key = p.id ?? p.key, from = !m ? "" : m.mine ? "You: " : p.id ? `${m.name || "Someone"}: ` : "";
-      return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online } : p),
+      return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online, faceId: p.faceId, group: true } : p),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: p.id ? p.name : nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
           h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${m.text || (m.media?.type.startsWith("video/") ? "Video" : "Photo")}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
     })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No conversations yet" }), q ? null : btn("Search for people", () => go("find"), "red")));
@@ -155,7 +188,7 @@ function groupChat(g) {
   const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("group-message", { group: g.id, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const end = async () => { if (await act(g.mine ? "group-delete" : "group-leave", { group: g.id })) go("messages"); };
   return h("div", { class: "main" },
-    h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar({ key: g.id, name: g.name, online: g.online }, true),
+    h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar({ key: g.id, name: g.name, online: g.online, faceId: g.faceId, group: true }, true),
       h("span", { class: "grow" }, h("strong", { text: g.name }), h("br"), h("span", { class: "tiny soft", text: g.names.map((name) => name || "Someone").join(", ") })),
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" }, ui.blocking ? h("div", { class: "acts" }, btn(g.mine ? "Delete group" : "Leave group", end, "red"), btn("Cancel", () => { ui.blocking = false; render(); }))
@@ -179,6 +212,9 @@ function groupForm() {
   return h("div", { class: "main" }, h("form", { class: "pad", onsubmit: save },
     h("div", { class: "head left" }, round("back", "Back", () => go(g ? "chat" : "messages", g?.id), "bare"), h("h1", { text: g ? "Members" : "New group", style: "font-size:26px" })), note(),
     field("Name", name),
+    g ? field("Picture", h("div", { class: "acts" },
+      h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0], clean = f && (await plain(f)); if (f && !clean) { ui.note = "That photo can't be opened."; return render(); } if (clean) act(`group-photo/${g.id}`, clean, "image/jpeg"); } }),
+      g.faceId ? btn("Remove", () => act("group-photo-remove", { group: g.id })) : null)) : null,
     h("div", { class: "box" }, s.people.map((p) => h("label", {}, avatar(p, true), h("span", { class: "grow", text: nameOf(p) }), h("input", { type: "checkbox", checked: Boolean(ui.picked[p.key]), onchange: (e) => { ui.picked[p.key] = e.target.checked; } })))),
     h("div", { class: "acts" }, h("button", { class: "btn red", text: g ? "Save" : "Create" }))));
 }
@@ -202,6 +238,7 @@ function chat() {
   return h("div", { class: "main" },
     h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar(p, true),
       h("span", { class: "grow" }, h("strong", { text: them }), h("br"), h("span", { class: "tiny soft", text: p.online ? "Online now" : p.lastSeen ? `Offline since ${when(p.lastSeen)}` : "Offline" })),
+      p.online && !p.follower && !p.following && !s.phone && !s.call ? round("call", "Call", () => ringThem(p.key)) : null,
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
@@ -306,6 +343,7 @@ function openMaker(to) {
   make = { step: "pick", text: "", note: "", zoom: 1, shape: 0, to: typeof to === "string" ? to : null };
   drawMaker();
   maker.showModal();
+  showCall();
 }
 function stopCamera() {
   clearInterval(make.tick);
@@ -325,6 +363,7 @@ function closeMaker(sure) {
   make = null;
   maker.close();
   maker.replaceChildren();
+  showCall();
 }
 async function take(file, clean) {
   const m = make, type = kindOf(file);
@@ -466,19 +505,21 @@ function drawMaker() {
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
     m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
     m.note ? h("p", { class: "note", role: "status", text: m.note }) : null, body));
+  showCall();
   (maker.querySelector("[data-first]") ?? maker).focus();
 }
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: () => openMaker() }, ico("plus", 18), "New post");
 const seek = () => h("input", { type: "search", "data-keep": "query", placeholder: "Search", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
 const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
 const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => post(p, who)) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
+const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
+const which = () => h("div", { class: "seg", role: "group", "aria-label": "Posts" }, [["feed", "All posts"], ["pages", "Your posts"]].map(([name, label]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: label, onclick: () => go(name) })));
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
-  const head = h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
-  if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, head, note(), h("p", { class: "last", text: "No posts yet" })));
-  return h("div", { class: "main" }, h("div", { class: "pad" }, head, note(), posts(all)));
+  if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, homeHead(), which(), note(), h("p", { class: "last", text: "No posts yet" })));
+  return h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), note(), posts(all)));
 }
-const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), access(),
+const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), note(), access(),
   posts(s.posts.map((p) => [p, null])), shared()));
 
 async function loadTheirs(key) {
@@ -529,7 +570,7 @@ function find() {
     return h("section", { class: "topic" },
       h("div", { class: "trow" }, h("span", { class: t.on ? "radar" : "radar off", "aria-hidden": "true", style: `--at:-${Date.now() % 2600}ms` }, h("i"), h("i")), h("strong", { class: "grow any", text: t.word }),
         t.on ? round("pause", "Pause", () => act("topic", { word: t.word, on: false })) : round("play", "Search", () => start(() => act("topic", { word: t.word, on: true }))),
-        round("copy", "Copy", () => copy(t.word)), round("close", "Remove", () => act("topic-remove", { word: t.word }))),
+        copyKey(t.word), round("close", "Remove", () => act("topic-remove", { word: t.word }))),
       t.on ? (found.length ? found.map(result) : h("p", { class: "small soft", text: stateLine() || "No one yet" })) : null);
   };
   return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
@@ -567,7 +608,7 @@ function settings() {
   if (!s.phone) {
     phone = [h("label", {}, two("Other devices", link || "Through the Tor browser"), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
     const install = { darwin: "brew install tor", linux: "sudo apt install tor" }[s.platform];
-    if (s.phonesOn && s.link?.missing) phone.push(install ? h("div", { class: "col" }, h("p", { class: "small soft", text: "Install it in a terminal" }), h("div", { class: "cmd" }, h("code", { text: install }), round("copy", "Copy", () => copy(install)))) : h("p", { class: "small soft", text: "Not tested on Windows" }));
+    if (s.phonesOn && s.link?.missing) phone.push(install ? h("div", { class: "col" }, h("p", { class: "small soft", text: "Install it in a terminal" }), h("div", { class: "cmd" }, h("code", { text: install }), copyKey(install))) : h("p", { class: "small soft", text: "Not tested on Windows" }));
     if (s.link?.address) {
       const NS = "http://www.w3.org/2000/svg", qr = document.createElementNS(NS, "svg"), dots = document.createElementNS(NS, "path");
       for (const [k, v] of Object.entries({ class: "qr", role: "img", "aria-label": "The address as a QR code", viewBox: `0 0 ${s.link.qr.size} ${s.link.qr.size}` })) qr.setAttribute(k, v);
@@ -611,23 +652,218 @@ function settings() {
 function welcome() {
   const point = (text) => h("li", {}, moon("open", 16), h("span", { text }));
   return h("div", { class: "main side" }, scene("tall"), h("form", { class: "pad", onsubmit: async (e) => { e.preventDefault(); if (await act("name", { name: e.target.name.value })) go("visibility"); } },
-    h("h1", { text: "Moonlight" }),
+    h("h1", {}, wordmark()),
     h("ul", { class: "points" }, point(`Everything is stored on ${COMPUTER}`), point("You're visible only when you choose"), point("You're reachable only while Moonlight is running")),
     note(),
     field("Your name", h("input", { type: "text", name: "name", "data-keep": "welcome-name", maxLength: 40, required: true, autocomplete: "off" })),
     h("button", { class: "btn red big", text: "Continue" })));
 }
 function signIn() {
-  return h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", { text: "Moonlight" }), h("p", { role: "status", text: gate.text }),
+  return h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", {}, wordmark()), h("p", { role: "status", text: gate.text }),
     HERE ? null : h("form", { class: "sec", style: "gap:12px", onsubmit: async (e) => { e.preventDefault(); const r = await call("pair", { code: e.target.code.value }), answer = await r.json(); if (!r.ok) { gate.text = answer.error; return render(); } localStorage.setItem("key", answer.key); location.reload(); } },
       field("Code or passphrase", h("input", { type: "password", name: "code", "data-keep": "code", autocomplete: "off", autocapitalize: "off", maxLength: 200, required: true }), "Get a code in Settings on your computer"),
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
 const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, find, profile, visibility, settings };
+const kit = { ctx: null, module: null, mic: null, micWait: null, cam: null, camTurn: 0, shoot: null, shot: 0, video: null, source: null, micNode: null, ear: null, reader: null, decoding: false, id: null, was: null, busy: false, ended: false, seen: 0, level: "0", ring: 0, tick: 0, camTimer: 0, stage: h("div", { class: "callroot" }), drawn: "", theirs: h("canvas", { class: "theirs", width: 640, height: 480 }), mine: h("canvas", { class: "mine", width: 320, height: 240 }) };
+const outbox = { "call-audio": { busy: false, parts: [] }, "call-video": { busy: false, parts: [] } };
+const span = (since) => { const n = Math.max(0, Math.floor((Date.now() - since) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+async function send(action, bytes) {
+  const box = outbox[action];
+  box.parts = action === "call-video" ? [bytes] : [...box.parts.slice(-8), bytes];
+  if (box.busy) return;
+  box.busy = true;
+  while (box.parts.length && s?.call?.state === "on") await call(action, new Blob(box.parts.splice(0)), "application/octet-stream").catch(() => {});
+  Object.assign(box, { busy: false, parts: [] });
+}
+function wake() {
+  try {
+    kit.ctx ??= new AudioContext();
+    return kit.ctx.resume();
+  } catch (e) { return Promise.reject(e); }
+}
+const rest = () => { if (!s?.call && !kit.busy && !kit.mic) kit.ctx?.suspend().catch(() => {}); };
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { if (!kit.ctx) wake().then(rest).catch(() => {}); }, { once: true, capture: true });
+async function listen() {
+  await wake();
+  kit.mic ??= await (kit.micWait ??= navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).finally(() => { kit.micWait = null; }));
+}
+function ring(way) {
+  clearInterval(kit.ring);
+  kit.ring = 0;
+  if (!way) return;
+  const [notes, loud, every] = way === "in" ? [[587.33, 739.99, 880], 0.1, 2600] : [[440, 554.37], 0.04, 3400];
+  const chime = () => wake().then(() => {
+    if (!kit.ring) return;
+    notes.forEach((hz, i) => {
+      const t = kit.ctx.currentTime + i * 0.17, bell = kit.ctx.createGain();
+      bell.gain.setValueAtTime(0.0001, t);
+      bell.gain.exponentialRampToValueAtTime(loud, t + 0.012);
+      bell.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      bell.connect(kit.ctx.destination);
+      for (const [times, part] of [[1, 1], [2, 0.28], [3, 0.08]]) {
+        const o = kit.ctx.createOscillator(), level = kit.ctx.createGain();
+        o.frequency.value = hz * times;
+        level.gain.value = part;
+        o.connect(level).connect(bell);
+        o.start(t);
+        o.stop(t + 1.35);
+      }
+    });
+  }).catch(() => {});
+  kit.ring = setInterval(chime, every);
+  chime();
+}
+function cameraOff() {
+  kit.camTurn++;
+  clearInterval(kit.camTimer);
+  kit.cam?.getTracks().forEach((t) => t.stop());
+  kit.video?.remove();
+  Object.assign(kit, { cam: null, video: null, shoot: null });
+  ui.camOn = false;
+}
+function release() {
+  clearInterval(kit.tick);
+  cameraOff();
+  for (const node of [kit.source, kit.micNode, kit.ear]) node?.disconnect();
+  kit.mic?.getTracks().forEach((t) => t.stop());
+  kit.reader?.cancel?.()?.catch(() => {});
+  Object.assign(kit, { mic: null, source: null, micNode: null, ear: null, reader: null, seen: 0, level: "0" });
+  Object.assign(ui, { muted: false, theirVideo: false, callSmall: false });
+  setTimeout(rest, 1500);
+}
+function quiet() {
+  ring("");
+  release();
+}
+function heard(kind, bytes) {
+  if (kind === 1) return void kit.ear?.port.postMessage(bytes.slice());
+  const reader = kit.reader;
+  if (kit.decoding) return;
+  kit.decoding = true;
+  createImageBitmap(new Blob([bytes], { type: "image/jpeg" })).then((img) => {
+    const c = kit.theirs;
+    if (kit.reader === reader && img.width <= 1920 && img.height <= 1920) {
+      if (c.width !== img.width || c.height !== img.height) Object.assign(c, { width: img.width, height: img.height });
+      c.getContext("2d").drawImage(img, 0, 0);
+      kit.seen = Date.now();
+      if (!ui.theirVideo) { ui.theirVideo = true; render(); }
+    }
+    img.close();
+  }).catch(() => {}).finally(() => { kit.decoding = false; });
+}
+async function openMedia() {
+  let reader = (kit.reader = true);
+  try {
+    const r = await call("call-media", {});
+    if (!r.ok || kit.reader !== true) { r.body?.cancel().catch(() => {}); if (!r.ok) { release(); render(); } return; }
+    reader = kit.reader = r.body.getReader();
+    for (let rest = new Uint8Array(0); ;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      let all = value, at = 0;
+      if (rest.length) { all = new Uint8Array(rest.length + value.length); all.set(rest); all.set(value, rest.length); }
+      for (let size; all.length - at >= 5 && all.length - at - 5 >= (size = new DataView(all.buffer, all.byteOffset + at + 1, 4).getUint32(0)); at += 5 + size) heard(all[at], all.subarray(at + 5, at + 5 + size));
+      rest = all.slice(at);
+    }
+  } catch {} finally { if (kit.reader === reader) kit.reader = null; }
+}
+async function speak() {
+  try { await wake(); await (kit.module ??= kit.ctx.audioWorklet.addModule("/voice.js")); } catch { kit.module = null; return; }
+  if (s?.call?.state !== "on" || kit.micNode || !kit.mic) return;
+  const still = kit.ctx.createGain();
+  still.gain.value = 0;
+  kit.ear = new AudioWorkletNode(kit.ctx, "ear", { numberOfInputs: 0, outputChannelCount: [1] });
+  kit.ear.port.onmessage = ({ data }) => { kit.level = Math.min(1, data * 6).toFixed(2); document.querySelector(".callview .who .av")?.style.setProperty("--level", kit.level); };
+  kit.ear.connect(kit.ctx.destination);
+  kit.micNode = new AudioWorkletNode(kit.ctx, "mic");
+  kit.micNode.port.onmessage = ({ data }) => { if (!ui.muted) send("call-audio", data); kit.shoot?.(); };
+  kit.micNode.connect(still).connect(kit.ctx.destination);
+  kit.source = kit.ctx.createMediaStreamSource(kit.mic);
+  kit.source.connect(kit.micNode);
+  kit.tick = setInterval(() => { if (ui.theirVideo && Date.now() - kit.seen > 2500) { ui.theirVideo = false; render(); } }, 1000);
+}
+async function camera(on) {
+  cameraOff();
+  const turn = kit.camTurn;
+  if (!on) return render();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 15 } }); } catch { if (turn === kit.camTurn) { ui.note = "Allow the camera to show video"; render(); } return; }
+  if (turn !== kit.camTurn || s?.call?.state !== "on") return stream.getTracks().forEach((t) => t.stop());
+  const v = (kit.video = h("video", { class: "unseen", muted: true, playsInline: true }));
+  kit.cam = v.srcObject = stream;
+  document.body.append(v);
+  await v.play().catch(() => {});
+  if (turn !== kit.camTurn) return;
+  ui.camOn = true;
+  kit.shoot = () => {
+    if (!v.videoWidth || Date.now() - kit.shot < 85) return;
+    kit.shot = Date.now();
+    const c = kit.mine, k = Math.min(1, 480 / v.videoWidth), w = Math.round(v.videoWidth * k), tall = Math.round(v.videoHeight * k);
+    if (c.width !== w || c.height !== tall) Object.assign(c, { width: w, height: tall });
+    c.getContext("2d").drawImage(v, 0, 0, w, tall);
+    if (s?.call?.state === "on" && !outbox["call-video"].busy) c.toBlob((blob) => blob && turn === kit.camTurn && send("call-video", blob), "image/jpeg", 0.6);
+  };
+  kit.camTimer = setInterval(kit.shoot, 90);
+  render();
+}
+function syncCall() {
+  const c = s.call, same = c?.id === kit.id, was = same ? kit.was : null;
+  if (kit.id && !same) {
+    quiet();
+    if (!kit.ended && kit.was !== "in") ui.note = kit.was === "out" ? "No answer" : "Call ended";
+  }
+  kit.id = c?.id ?? null;
+  kit.was = c?.state ?? null;
+  if (!c || s.phone) return;
+  if (c.state !== was) ring(c.state === "in" ? "in" : c.state === "out" && kit.mic ? "out" : "");
+  if (c.state === "in" && was !== "in" && ui.alerts && document.hidden && "Notification" in window && Notification.permission === "granted") try { new Notification("Moonlight", { body: `${nameOf(s.people.find((p) => p.key === c.key) ?? {})} is calling`, tag: "call" }); } catch {}
+  if (c.state !== "in" && kit.mic && !kit.reader) openMedia();
+  if (c.state === "on" && was !== "on" && kit.mic) speak();
+}
+async function hold(start) {
+  if (kit.busy) return;
+  Object.assign(kit, { busy: true, ended: false });
+  try { await listen(); } catch { ui.note = "Allow the microphone to call"; }
+  if (!kit.mic || !(await start().catch(() => false))) release();
+  kit.busy = false;
+  render();
+}
+const ringThem = (key) => hold(async () => !s.call && act("call-start", { key }));
+const pickUp = (id = s.call?.id) => hold(async () => s.call?.id === id && act("call-answer", { call: id }));
+const hangUp = () => { kit.ended = true; act("call-end", { call: s.call?.id }).catch(() => {}); };
+function showCall() {
+  const c = !gate && s?.call, home = document.querySelector("dialog[open]") ?? document.body;
+  for (const e of [kit.stage, toast]) if (e.parentNode !== home) home.append(e);
+  const now = c ? JSON.stringify([c.key, c.id, c.state, s.phone, Boolean(kit.mic), ui.callSmall, ui.muted, ui.camOn, ui.theirVideo, nameOf(s.people.find((p) => p.key === c.key) ?? {})]) : "";
+  if (now === kit.drawn) return;
+  kit.drawn = now;
+  kit.stage.replaceChildren(...(c ? [callView()] : []));
+}
+document.addEventListener("close", showCall, true);
+setInterval(() => { if (s?.call?.state === "on") for (const e of document.querySelectorAll("[data-clock]")) e.textContent = span(s.call.since); }, 1000);
+function callView() {
+  const c = s.call, p = s.people.find((x) => x.key === c.key) ?? { key: c.key, name: "" }, name = nameOf(p), mine = !s.phone && kit.mic;
+  const end = round("call", c.state === "in" ? "Decline" : "End call", hangUp, "red end"), face = avatar(p);
+  const line = (cls) => { const e = h("span", { class: cls, text: c.state === "on" ? span(c.since) : c.state === "in" ? "Calling you" : "Calling" }); if (c.state === "on") e.dataset.clock = ""; return e; };
+  const who = () => h("span", { class: "grow" }, h("strong", { text: name }), line("small soft one"));
+  if (c.state === "in") return h("div", { class: "callbar", role: "alert" }, avatar(p, true), who(), s.phone ? null : round("call", "Answer", () => pickUp(), "go"), end);
+  if (!mine || ui.callSmall) return h("div", { class: "callbar" }, avatar(p, true), who(), mine ? round("open", "Open call", () => { ui.callSmall = false; render(); }) : null, end);
+  face.style.setProperty("--level", kit.level ?? "0");
+  return h("div", { class: "callview" },
+    ui.theirVideo ? kit.theirs : h("div", { class: "who" }, face, h("strong", { text: name }), line("soft")),
+    ui.theirVideo ? h("span", { class: "over" }, `${name} · `, line("")) : null,
+    ui.camOn ? kit.mine : null,
+    h("div", { class: "callkeys" }, round("shrink", "Back to Moonlight", () => { ui.callSmall = true; render(); }),
+      c.state === "on" ? round(ui.muted ? "micoff" : "mic", ui.muted ? "Unmute" : "Mute", () => { ui.muted = !ui.muted; render(); }, ui.muted ? "lit" : "") : null,
+      c.state === "on" ? round(ui.camOn ? "video" : "videooff", ui.camOn ? "Turn camera off" : "Turn camera on", () => camera(!ui.camOn), ui.camOn ? "lit" : "") : null, end));
+}
 function render() {
   const app = document.getElementById("app");
   if (!gate && !s) return;
+  showCall();
+  tell();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   const now = JSON.stringify([s, route, ui, lost, gate]);
@@ -677,9 +913,10 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); render(); }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); syncCall(); render(); }
     }
   } catch {}
+  if (s?.call) { s.call = null; syncCall(); }
   lost = HERE ? "Moonlight isn't running on this computer." : "Can't reach your computer. Trying again. If it has just come back on, close your Tor browser and open it again.";
   if (s) render(); else document.getElementById("app").replaceChildren(h("p", { class: "pad", role: "status", text: lost }));
   await new Promise((r) => setTimeout(r, 2000));
