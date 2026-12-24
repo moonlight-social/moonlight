@@ -203,10 +203,28 @@ function post(p, who) {
     p.text ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null);
 }
+const chosen = [];
+function unchoose(index) {
+  for (const item of index === undefined ? chosen.splice(0) : chosen.splice(index, 1)) URL.revokeObjectURL(item.url);
+  ui.picked = chosen.length;
+}
 function composer() {
+  const pick = (e) => {
+    for (const file of e.target.files) {
+      if (chosen.length >= 4) { ui.note = "A post holds up to 4 photos or videos."; break; }
+      if (file.size > 50_000_000) { ui.note = `${file.name} is over 50 MB.`; continue; }
+      chosen.push({ file, url: URL.createObjectURL(file) });
+    }
+    e.target.value = "";
+    ui.picked = chosen.length;
+    last = ""; render();
+  };
+  const thumb = ({ file, url }, index) => h("div", { class: "thumb" },
+    file.type.startsWith("image/") ? h("img", { src: url, alt: file.name }) : file.type.startsWith("video/") ? [h("video", { src: `${url}#t=0.1`, muted: true, playsInline: true, preload: "metadata", "aria-label": file.name }), h("span", { class: "tag", text: "Video" })] : h("span", { class: "tiny soft any", text: file.name }),
+    h("button", { type: "button", "aria-label": `Remove ${file.name}`, text: "×", onclick: () => { unchoose(index); last = ""; render(); } }));
   const send = async (e) => {
     e.preventDefault();
-    const form = e.target, files = [...form.files.files].slice(0, 4), text = form.text.value, media = [];
+    const form = e.target, files = chosen.map((item) => item.file), text = form.text.value, media = [];
     ui.posting = true; render();
     for (const file of files) {
       const r = await call("media", file, file.type || "application/octet-stream");
@@ -215,16 +233,17 @@ function composer() {
     }
     ui.posting = false;
     if (await act("post-create", { text, media })) {
-      for (const e of document.querySelectorAll("[data-keep=post],[data-files]")) e.value = "";
-      ui.picked = 0;
+      for (const e of document.querySelectorAll("[data-keep=post]")) e.value = "";
+      unchoose();
     }
     last = ""; render();
   };
   return h("form", { class: "card compose", onsubmit: send }, h("div", { class: "in" },
     h("textarea", { name: "text", "data-keep": "post", rows: 3, maxLength: 5000, placeholder: "Write a post", "aria-label": "Post text" }),
-    h("div", { class: "acts" }, h("label", { class: "btn pick" }, ico("plus", 18), ui.picked ? `${ui.picked === 1 ? "1 file" : `${Math.min(ui.picked, 4)} files`} chosen` : "Photos or video", h("input", { type: "file", name: "files", "data-files": "1", multiple: true, onchange: (e) => { ui.picked = e.target.files.length; render(); }, accept: "image/jpeg,image/png,image/webp,video/mp4,video/webm" })),
+    chosen.length ? h("div", { class: "thumbs" }, chosen.map(thumb)) : null,
+    h("div", { class: "acts" }, chosen.length < 4 ? h("label", { class: "btn pick" }, ico("plus", 18), chosen.length ? "Add another" : "Photos or video", h("input", { type: "file", multiple: true, onchange: pick, accept: "image/jpeg,image/png,image/webp,video/mp4,video/webm" })) : null,
       h("span", { class: "grow" }), h("button", { class: "btn red", disabled: ui.posting, text: ui.posting ? "Posting…" : "Post" })),
-    h("p", { class: "tiny soft", text: "Up to 4 photos or videos, 50 MB each. People who can open your page get a copy." })));
+    h("p", { class: "tiny soft", text: "Up to 4 photos or videos, 50 MB each." })));
 }
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
@@ -358,11 +377,10 @@ function render() {
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   const now = JSON.stringify([s, route, ui, lost, gate]);
   if (now === last) return;
-  const playing = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
+  const playing = [...app.querySelectorAll("video:not(.thumb video)")].find((v) => !v.paused && !v.ended);
   if (playing) return void playing.addEventListener("pause", render, { once: true });
   last = now;
   const kept = new Map([...app.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.value]));
-  const files = app.querySelector("[data-files]")?.files;
   const active = document.activeElement?.dataset?.keep, at = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const thread = app.querySelector(".thread"), atEnd = !thread || thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40, same = thread?.dataset.thread === route.key, top = thread?.scrollTop;
   const scrolled = app.querySelector(".main")?.scrollTop, wasRoute = app.dataset.route;
@@ -375,8 +393,6 @@ function render() {
     if (kept.has(e.dataset.keep)) e.value = kept.get(e.dataset.keep);
     if (e.dataset.keep === active) { e.focus(); try { e.setSelectionRange(...at); } catch {} }
   }
-  const picker = app.querySelector("[data-files]");
-  if (picker && files?.length) picker.files = files;
   const t = app.querySelector(".thread");
   if (t) t.scrollTop = same && !atEnd ? top : t.scrollHeight;
   else if (wasRoute === name && scrolled) app.querySelector(".main").scrollTop = scrolled;
