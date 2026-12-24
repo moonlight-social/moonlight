@@ -51,7 +51,7 @@ const MOONS = {
   hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a9cdd0" stroke-width="1.5"/>',
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
-const MARK = `<svg viewBox="0 0 24 24" width="28" height="28"><circle cx="11" cy="12" r="8" fill="#eaf7f6"/><circle cx="8.5" cy="10" r="1.8" fill="#b9dcdf"/><circle cx="13" cy="14.5" r="1.2" fill="#b9dcdf"/><path d="M0 -10L1.5 -7.1L3.3 -8L2.5 -2.2L5 -4.7L5.6 -3L8.8 -3.9L8 -1.4L9.7 -0.5L5.3 3.2L5.9 5.1L0.55 4.3L0.55 9.4L-0.55 9.4L-0.55 4.3L-5.9 5.1L-5.3 3.2L-9.7 -0.5L-8 -1.4L-8.8 -3.9L-5.6 -3L-5 -4.7L-2.5 -2.2L-3.3 -8L-1.5 -7.1z" transform="translate(18.5 6.5) scale(.5)" fill="#d81f4a"/></svg>`;
+const MARK = `<svg viewBox="0 0 64 64" width="28" height="28"><circle cx="32" cy="32" r="29" fill="#f3eeda"/><g fill="#b3ab8d" opacity=".6"><ellipse cx="21" cy="23" rx="10" ry="8"/><ellipse cx="32" cy="18" rx="8" ry="5"/><ellipse cx="37" cy="29" rx="7" ry="10" transform="rotate(-24 37 29)"/><ellipse cx="23" cy="37" rx="6" ry="5"/><circle cx="45" cy="46" r="3"/></g></svg>`;
 const TONES = {
   night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], petals: 7, slow: 1.2, glows: 34, mist: "#eafafa", shade: "#04161d", feet: [672, 552], top: 40 },
   day: { leaf: ["#ffffff", "#d81f4a", "#e6f7ff", "#b3173c"], petals: 22, slow: 1.25, mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566], top: 70 },

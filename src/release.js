@@ -22,8 +22,8 @@ async function open(storePath, key, serve) {
   const store = new Corestore(storePath), drive = new Hyperdrive(store, key ? Buffer.from(key, "hex") : undefined);
   await drive.ready();
   let serving = serve;
-  const swarm = new Hyperswarm({ firewall: (peer, payload) => payload !== null && !serving });
-  swarm.on("connection", (socket) => { socket.on("error", () => {}); store.replicate(socket); });
+  const swarm = new Hyperswarm();
+  swarm.on("connection", (socket) => { socket.on("error", () => {}); if (!serving && !socket.isInitiator) return socket.destroy(); store.replicate(socket); });
   const found = drive.findingPeers();
   const session = swarm.join(drive.discoveryKey, { server: serve, client: true });
   swarm.flush().then(found, found);
