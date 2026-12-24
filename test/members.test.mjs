@@ -45,6 +45,12 @@ test("people host themselves, meet, and are reachable only while online", { time
   const began = Date.now();
   assert.deepEqual(new Uint8Array(await (await ok(a, "their-photo", { key: inA })).arrayBuffer()), photo);
   step(`a 900 KB photo opened in ${Date.now() - began} ms`);
+  const cover = new Uint8Array(50_000).map((_, i) => i * 3);
+  await ok(b, "cover", cover, "image/jpeg");
+  assert.equal((await (await ok(a, "their-page", { key: inA })).json()).hasCover, true, "A is told that B has a background picture");
+  assert.deepEqual(new Uint8Array(await (await ok(a, "their-cover", { key: inA })).arrayBuffer()), cover, "and opens it whole");
+  await ok(b, "cover-remove", {});
+  assert.equal((await call(a, "their-cover", { key: inA })).status, 403, "a background B removed can't be opened");
   await ok(b, "share", { key: inB, on: false });
   assert.equal((await call(a, "their-photo", { key: inA })).status, 403, "withdrawn");
   step("and refused before it was shared and after it was withdrawn");

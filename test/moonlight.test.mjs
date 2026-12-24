@@ -30,7 +30,7 @@ test("names, pages, unread counts, declining and hiding", { timeout: 150_000 }, 
   assert.equal((await call(a, "their-page", { key: A().key })).status, 403, "B's page isn't shared yet");
   await ok(b, "share", { key: B().key, on: true });
   await until(() => A().shares, "A is told B's page is open to them");
-  assert.deepEqual(await (await ok(a, "their-page", { key: A().key })).json(), { title: "Winter on the estuary", text: "Twelve photographs.", hasPhoto: false });
+  assert.deepEqual(await (await ok(a, "their-page", { key: A().key })).json(), { title: "Winter on the estuary", text: "Twelve photographs.", hasPhoto: false, hasCover: false });
   await ok(b, "share", { key: B().key, on: false });
   await until(() => !A().shares, "and told when it is withdrawn");
   assert.equal((await call(a, "their-page", { key: A().key })).status, 403, "withdrawn");

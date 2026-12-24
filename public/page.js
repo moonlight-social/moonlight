@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body, type) {
   const r = await call(action, body, type);
@@ -20,7 +20,7 @@ async function act(action, body, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, who: false, editName: false, deleting: null, query: "", emoji: false });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, who: false, editName: false, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null });
   history.pushState(route, "");
   render();
 }
@@ -42,7 +42,7 @@ const own = (cls, html) => { const e = h("span", { class: cls, "aria-hidden": "t
 const PATHS = {
   feed: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', messages: '<path d="M4 5h16v11H9l-5 4z"/>', pages: '<path d="M6 3h9l4 4v14H6zM15 3v4h4"/>', find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -95,8 +95,9 @@ const mode = () => (s.hidden ? "hidden" : s.looking ? "open" : "met");
 const MODES = { open: "Open to new people", met: "Connections only", hidden: "Hidden" };
 const stateLine = () => (s.hidden || s.state === "online" ? "" : `Going online…${s.trouble ? ` ${s.trouble}. Trying again.` : ""}`);
 const person = () => s.people.find((p) => p.key === route.key);
-const unread = () => s.people.reduce((n, p) => n + p.unread, 0);
-const SPLIT = ["messages", "chat"];
+const group = () => s.groups.find((g) => g.id === route.key);
+const unread = () => [...s.people, ...s.groups].reduce((n, p) => n + p.unread, 0);
+const SPLIT = ["messages", "chat", "newgroup", "members"];
 
 function nav() {
   const on = { chat: "messages", theirs: "feed" }[route.name] ?? route.name;
@@ -110,25 +111,67 @@ const warn = () => h("button", { type: "button", class: "warn", role: "status", 
 
 function listPane() {
   const q = ui.search.trim().toLowerCase();
-  const people = s.people.filter((p) => !q || [nameOf(p), p.text, ...p.messages.map((m) => m.text)].some((t) => t.toLowerCase().includes(q)))
+  const people = [...s.people, ...s.groups].filter((p) => !q || [p.id ? p.name : nameOf(p), p.text ?? "", ...p.messages.map((m) => m.text)].some((t) => t.toLowerCase().includes(q)))
     .sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
   return h("div", { class: "list" },
     h("div", { class: "pad", style: "padding-bottom:14px;gap:14px" },
-      h("div", { class: "head" }, h("h1", { text: "Messages" }), round("plus", "Search for people", () => go("find"), "red")),
+      h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, s.people.length ? round("group", "New group", () => go("newgroup")) : null, round("plus", "Search for people", () => go("find"), "red"))),
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
       h("input", { type: "search", "data-keep": "search", placeholder: "Search", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
     s.asking.length ? h("button", { type: "button", class: "banner", onclick: () => go("find") }, h("span", { class: "grow" }, h("strong", { text: s.asking.length === 1 ? "1 person asked to connect" : `${s.asking.length} people asked to connect` })), h("span", { class: "go", text: "Review" })) : null,
     people.length ? h("div", { class: "rows" }, people.map((p) => {
-      const m = p.messages.at(-1);
-      return h("button", { type: "button", class: "row", "aria-current": route.key === p.key ? "true" : undefined, onclick: () => go("chat", p.key) }, avatar(p),
-        h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
-          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${m.mine ? "You: " : ""}${m.text || (m.media?.type.startsWith("video/") ? "Video" : "Photo")}` : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
+      const m = p.messages.at(-1), key = p.id ?? p.key, from = !m ? "" : m.mine ? "You: " : p.id ? `${m.name || "Someone"}: ` : "";
+      return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online } : p),
+        h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: p.id ? p.name : nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
+          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${m.text || (m.media?.type.startsWith("video/") ? "Video" : "Photo")}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
     })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No conversations yet" }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
 const EMOJI = "😀 😂 🥰 😍 😊 😉 😎 🤔 😅 😭 😡 😴 👍 👎 👏 🙏 💪 🙌 👋 🤝 ❤️ 🔥 ✨ 🎉 💯 🌙 ⭐ ☀️ 🌧️ 🌸 🍂 ☕ 🍷 🍕 🎂 🎵 📷 🎬 ✈️ 🏠 💼 ✅ ❌ ❓ 💬 👀 🤣 😇".split(" ");
+const emojis = (input) => (ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null);
+const emojiKey = () => h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile"));
+function groupChat(g) {
+  const kids = [];
+  g.messages.forEach((m, i) => {
+    if (!i || !sameDay(m.at, g.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
+    kids.push(h("div", { class: `bub ${m.mine ? "mine" : ""}`, title: clock(m.at) }, m.mine ? null : h("strong", { class: "from", text: m.name || "Someone" }), h("span", { text: m.text })));
+    if (m.waiting) kids.push(h("span", { class: "held", text: g.online ? "Sending" : "Sends when the group is online" }));
+  });
+  const input = h("input", { type: "text", "data-keep": `say ${g.id}`, maxLength: 2000, placeholder: `Message ${g.name}`, "aria-label": "Message", autocomplete: "off" });
+  const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("group-message", { group: g.id, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
+  const end = async () => { if (await act(g.mine ? "group-delete" : "group-leave", { group: g.id })) go("messages"); };
+  return h("div", { class: "main" },
+    h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar({ key: g.id, name: g.name, online: g.online }, true),
+      h("span", { class: "grow" }, h("strong", { text: g.name }), h("br"), h("span", { class: "tiny soft", text: g.names.map((name) => name || "Someone").join(", ") })),
+      h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
+    ui.menu ? h("div", { class: "menu" }, ui.blocking ? h("div", { class: "acts" }, btn(g.mine ? "Delete group" : "Leave group", end, "red"), btn("Cancel", () => { ui.blocking = false; render(); }))
+      : h("div", { class: "acts" }, g.mine ? btn("Members", () => go("members", g.id)) : null, btn(g.mine ? "Delete group" : "Leave group", () => { ui.blocking = true; render(); }))) : null,
+    note(),
+    h("div", { class: "thread", "data-thread": g.id }, kids),
+    emojis(input),
+    h("form", { class: "composer", onsubmit: say }, emojiKey(), input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))));
+}
+function groupForm() {
+  const g = route.name === "members" ? group() : null;
+  if (route.name === "members" && !g?.mine) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to messages", () => go("messages"))));
+  ui.picked ??= Object.fromEntries((g?.members ?? []).map((key) => [key, true]));
+  const name = h("input", { type: "text", "data-keep": "group-name", maxLength: 40, required: true, value: g?.name ?? "", autocomplete: "off" });
+  const save = async (e) => {
+    e.preventDefault();
+    const r = await call(g ? "group-members" : "group-create", { group: g?.id, name: name.value, members: Object.keys(ui.picked).filter((key) => ui.picked[key]) });
+    if (r.ok) return go("chat", (await r.json()).id);
+    ui.note = (await r.json()).error; render();
+  };
+  return h("div", { class: "main" }, h("form", { class: "pad", onsubmit: save },
+    h("div", { class: "head left" }, round("back", "Back", () => go(g ? "chat" : "messages", g?.id), "bare"), h("h1", { text: g ? "Members" : "New group", style: "font-size:26px" })), note(),
+    field("Name", name),
+    h("div", { class: "box" }, s.people.map((p) => h("label", {}, avatar(p, true), h("span", { class: "grow", text: nameOf(p) }), h("input", { type: "checkbox", checked: Boolean(ui.picked[p.key]), onchange: (e) => { ui.picked[p.key] = e.target.checked; } })))),
+    h("div", { class: "acts" }, h("button", { class: "btn red", text: g ? "Save" : "Create" }))));
+}
 function chat() {
+  const g = group();
+  if (g) return groupChat(g);
   const p = person();
   if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, h("p", { text: "This conversation no longer exists." }), btn("Back to messages", () => go("messages"))));
   const them = nameOf(p), kids = [];
@@ -154,25 +197,29 @@ function chat() {
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
-    ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null,
-    h("form", { class: "composer", onsubmit: say }, round("photo", "Photo or video", () => openMaker(p.key), "bare"), h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile")), input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))));
+    emojis(input),
+    h("form", { class: "composer", onsubmit: say }, round("photo", "Photo or video", () => openMaker(p.key), "bare"), emojiKey(), input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))));
 }
 
-async function loadMine() {
-  ui.mine = "loading";
-  const r = await call("my-photo", {});
-  ui.mine = r.ok ? URL.createObjectURL(await r.blob()) : "none";
+async function loadMine(what = "mine") {
+  ui[what] = "loading";
+  const r = await call(what === "mine" ? "my-photo" : "my-cover", {});
+  ui[what] = r.ok ? URL.createObjectURL(await r.blob()) : "none";
   render();
 }
 function myPage() {
   if (s.hasPhoto && !ui.mine) loadMine();
+  if (s.hasCover && !ui.back) loadMine("back");
   const open = s.people.filter((p) => p.mayPhoto).length;
-  const face = s.hasPhoto && ui.mine?.startsWith("blob:") ? h("img", { class: "face", src: ui.mine, alt: "Your photo" }) : null, cover = h("div", { class: face ? "top has" : "top" }, scene(""), face);
+  const face = s.hasPhoto && ui.mine?.startsWith("blob:") ? h("img", { class: "face", src: ui.mine, alt: "Your photo" }) : null, cover = h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
+  const picture = (label, action, what, has) => field(label, h("div", { class: "acts" },
+    h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0], clean = f && (await plain(f)); if (f && !clean) { ui.note = "That photo can't be opened."; return render(); } if (clean && (await act(action, clean, "image/jpeg"))) loadMine(what); } }),
+    has ? btn("Remove", async () => { if (await act(`${action}-remove`, {})) { ui[what] = null; render(); } }) : null));
   const form = () => {
     const title = h("input", { type: "text", "data-keep": "page-title", maxLength: 80, value: s.page.title }), text = h("textarea", { "data-keep": "page-text", rows: 6, maxLength: 5000, value: s.page.text });
     return h("form", { class: "in", onsubmit: async (e) => { e.preventDefault(); if (await act("page-save", { title: title.value, text: text.value })) { ui.editPage = false; render(); } } },
       field("Title", title), field("About you", text),
-      field("Photo", h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0], clean = f && (await plain(f)); if (f && !clean) { ui.note = "That photo can't be opened."; return render(); } if (clean && (await act("photo", clean, "image/jpeg"))) loadMine(); } })),
+      picture("Photo", "photo", "mine", s.hasPhoto), picture("Background", "cover", "back", s.hasCover),
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
   };
   const who = () => h("div", { class: "in" },
@@ -201,13 +248,26 @@ function mediaOf(key, m, said) {
   }
   return h("div", { class: "media wait" });
 }
+const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"];
+function likes(x, send, id) {
+  const give = (emoji) => { ui.pick = null; send(x.liked === emoji ? "" : emoji); };
+  return [...REACTIONS.filter((emoji) => x.likes?.[emoji]).map((emoji) => h("button", { type: "button", class: "rx", disabled: !send, "aria-pressed": String(x.liked === emoji), text: `${emoji} ${x.likes[emoji]}`, onclick: () => give(emoji) })),
+    !send ? null : ui.pick === id ? h("span", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, onclick: () => give(emoji) }))) : h("button", { type: "button", class: "rx", "aria-label": "React", onclick: () => { ui.pick = id; render(); } }, ico("smile", 18))];
+}
 function post(p, who) {
   const by = who ?? { key: "me", name: s.name || "You" }, open = who ? () => go("theirs", who.key) : () => go("pages");
+  const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
+  const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
     h("div", { class: "by" }, h("button", { type: "button", class: "who", onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: when(p.at) }))),
       who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : btn("Delete", () => { ui.deleting = p.id; render(); })),
     p.text ? h("p", { class: "body", text: p.text }) : null,
-    p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null);
+    p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
+    h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
+    talk ? h("div", { class: "talk" },
+      (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), " ", h("span", { text: c.text })),
+        h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
+      can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
@@ -401,8 +461,8 @@ async function loadTheirs(key) {
   const r = await call("their-page", { key });
   if (!r.ok) ui.theirs[key] = { error: (await r.json()).error };
   else {
-    const page = await r.json(), photo = page.hasPhoto ? await call("their-photo", { key }) : null;
-    ui.theirs[key] = { ...page, src: photo?.ok ? URL.createObjectURL(await photo.blob()) : null };
+    const page = await r.json(), photo = page.hasPhoto ? await call("their-photo", { key }) : null, back = page.hasCover ? await call("their-cover", { key }) : null;
+    ui.theirs[key] = { ...page, src: photo?.ok ? URL.createObjectURL(await photo.blob()) : null, back: back?.ok ? URL.createObjectURL(await back.blob()) : null };
   }
   render();
 }
@@ -413,7 +473,7 @@ function theirs() {
     h("div", { class: "head left" }, round("back", "Back to Home", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s posts`, style: "font-size:26px" })),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
       : page.error ? h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
@@ -512,7 +572,7 @@ function signIn() {
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
-const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, pages, theirs, find, visibility, settings };
+const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, find, visibility, settings };
 function render() {
   const app = document.getElementById("app");
   if (!gate && !s) return;
@@ -539,16 +599,17 @@ function render() {
   const t = app.querySelector(".thread");
   if (t) t.scrollTop = same && !atEnd ? top : t.scrollHeight;
   else if (wasRoute === name && scrolled) app.querySelector(".main").scrollTop = scrolled;
-  const p = name === "chat" && person();
+  const p = name === "chat" && person(), g = name === "chat" && group();
   if (p?.unread && !document.hidden) call("read", { key: p.key });
+  if (g?.unread && !document.hidden) call("group-read", { group: g.id });
 }
 addEventListener("visibilitychange", () => { last = ""; render(); });
 
 let before = null;
 function alertNew() {
-  const counts = Object.fromEntries(s.people.map((p) => [p.key, p.unread]));
+  const all = [...s.people, ...s.groups], counts = Object.fromEntries(all.map((p) => [p.id ?? p.key, p.unread]));
   if (before && ui.alerts && "Notification" in window && Notification.permission === "granted") {
-    for (const p of s.people) if (p.unread > (before[p.key] ?? 0) && (document.hidden || route.key !== p.key)) try { new Notification("Moonlight", { body: `New message from ${nameOf(p)}`, tag: p.key }); } catch {}
+    for (const p of all) if (p.unread > (before[p.id ?? p.key] ?? 0) && (document.hidden || route.key !== (p.id ?? p.key))) try { new Notification("Moonlight", { body: `New message from ${p.id ? p.name : nameOf(p)}`, tag: p.id ?? p.key }); } catch {}
   }
   before = counts;
 }
