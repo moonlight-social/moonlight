@@ -93,7 +93,4 @@ test("names, pages, unread counts, declining and hiding", { timeout: 220_000 }, 
   assert.equal((await call(a, "my-photo")).status, 404, "no photo yet");
   await ok(a, "photo", new Uint8Array([1, 2, 3]), "image/png");
   assert.deepEqual(new Uint8Array(await (await ok(a, "my-photo")).arrayBuffer()), new Uint8Array([1, 2, 3]), "the owner's page gets its own photo back");
-  const id = a.ticket(), opened = await fetch(`${a.url}/open/${id}`, { redirect: "manual" });
-  assert.deepEqual([opened.status, opened.headers.get("location")], [303, `/#key=${a.key}`], "a one-time link opens the owner's page");
-  assert.deepEqual([(await fetch(`${a.url}/open/${id}`, { redirect: "manual" })).status, (await fetch(`${a.url}/open/${a.ticket()}x`, { redirect: "manual" })).status], [403, 403], "once, and only with the link given");
 });

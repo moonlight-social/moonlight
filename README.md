@@ -18,26 +18,26 @@ Your name, messages, posts and keys stay in the folder `.moonlight` in your home
 
 `npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
 
-## Use it from your phone
+## Use it from another device
 
-Your phone opens the same page through [Tor](https://www.torproject.org), at a private `.onion` address made on your computer. It needs no account, no domain and no change to your router. The traffic is encrypted all the way between your phone and your computer.
+A phone, a tablet or a second computer opens the same page through [Tor](https://www.torproject.org), at a private `.onion` address made on your computer. Nothing is copied to that device: it shows the Moonlight that runs on your computer. It needs no account, no domain and no change to your router. The traffic is encrypted all the way between the device and your computer. It has been tried from a phone.
 
-1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Settings shows the command while Tor is missing. Moonlight starts and stops Tor itself. Phone access is not tested on Windows.
-2. Install a Tor browser on your phone: Tor Browser on Android, or Onion Browser on iPhone.
-3. In Settings on your computer, turn on "Phone access" and press "Get a code".
-4. Scan the QR code to copy the address, open it in the Tor browser on your phone, and enter the code.
+1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Settings shows the command while Tor is missing. Moonlight starts and stops Tor itself. This is not tested with Moonlight running on Windows.
+2. Install a Tor browser on the device: Tor Browser on Android or on a computer, or Onion Browser on iPhone.
+3. In Settings on your computer, turn on "Other devices" and press "Get a code".
+4. Open the address Settings shows in the Tor browser on the device, and enter the code. A phone can scan the QR code to copy the address.
 
-A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget your phone when they close, so you can also set a passphrase. A phone stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a phone on the computer's page.
+A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget a device when they close, so you can also set a passphrase. A device stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a device on the computer's page.
 
-The computer must stay on, with Moonlight running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
+The computer must stay on, with Moonlight running. If it restarts while a device's page is open, the device can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
 
-A phone counts as an open page only while its browser is showing it, so tick "Stay visible when the browser is closed" on the Privacy screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
+A device counts as an open page only while its browser is showing it, so tick "Stay visible when the browser is closed" on the Privacy screen to stay online. There are no alerts on another device. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
 
 ## How it works
 
-1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on phones they have added.
+1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on devices they have added.
 2. The site is online only while the page is open, or while "Stay visible when the browser is closed" is ticked. While you are Hidden it is offline even with the page open, and choosing Hidden unticks that box. Otherwise it leaves the network, and nothing can reach it.
-3. A person's profile holds their name, photo, background picture, title, description and topics. A person searches up to 10 topics at once, each on its own, and can pause or remove any of them. While online and searching, the site leaves an encrypted record on Holepunch's network for each topic, on about 20 computers near it. The record holds the person's name and description. Anyone who searches the same topic can find and read it. It is signed with a throwaway key, a new one for each topic, so nobody else can change it. It carries no photo or address. Search can also make a private code of 12 random digits, to give to someone another way. Only people who enter that code find each other under it.
+3. A person's profile holds their name, photo, background picture, title, description and topics. A person searches up to 10 topics at once, each on its own, and can pause or remove any of them. While online and searching, the site leaves an encrypted record on Holepunch's network for each topic, on about 20 computers near it. The record holds the person's name and description. Anyone who searches the same topic can find and read it. It is signed with a throwaway key, a new one for each topic, so nobody else can change it. It carries no photo or address. Search can also make a private code of 16 random letters and digits, to give to someone another way. Only people who enter that code find each other under it.
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
 6. Messages go over that direct link, each with text, one photo or video of up to 50 MB, or both. The receiving computer keeps the file, and the same clean-up below applies to it. So do each person's name, title, description, photo, background picture and posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. Only the people a person gives access to can see them. Each of those people's computers keeps the photo, and shows it beside the person's name.

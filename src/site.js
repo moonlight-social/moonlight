@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual
 import { promisify } from "node:util";
 import { appendFileSync, closeSync, readdirSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { endianness } from "node:os";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
 import { startTor } from "./tor.js";
@@ -175,6 +176,18 @@ const hashOf = (key) => createHash("sha256").update(key).digest("base64url");
 const PAGE = new URL("../public/", import.meta.url);
 const clip = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const isKey = (value) => typeof value === "string" && value.length === 43 && b64(unb64(value)) === value;
+const socketEnd = (address, port) => {
+  const parts = address.replace("::ffff:", "").split(".").map((n) => Number(n).toString(16).padStart(2, "0"));
+  return `${(endianness() === "LE" ? parts.reverse() : parts).join("")}:${port.toString(16).padStart(4, "0")}`.toUpperCase();
+};
+export const socketOwner = (table, from, to) => table.split("\n").map((line) => line.trim().split(/\s+/)).find((row) => row[1] === from && row[2] === to)?.[7];
+function sameUser(socket) {
+  if (process.platform !== "linux") return true;
+  try {
+    return socketOwner(readFileSync("/proc/net/tcp", "utf8"), socketEnd(socket.remoteAddress, socket.remotePort), socketEnd(socket.localAddress, socket.localPort)) === String(process.getuid());
+  } catch { return false; }
+}
+
 function qrOf(text) {
   const qr = qrcode(0, "M"), edge = 4;
   qr.addData(text); qr.make();
@@ -212,11 +225,13 @@ export async function startSite({ folder, port, updates, restart }) {
   for (const map of MAPS) data[map] ??= {};
   if (data.looking) {
     const { words, text, keys, seed } = data.looking, list = words.split(",").slice(0, TOPICS_MAX);
-    data.page.text ||= text;
-    data.topics = list.map((word) => (list.length === 1 ? { word, on: true, keys, seed } : { word, on: false }));
+    if (text) data.page.text = text;
+    data.topics = list.map((word) => (list.length === 1 ? { word, on: false, keys, seed } : { word, on: false }));
     for (const map of MAPS) for (const pub of Object.keys(data[map])) if (list.length === 1) data.via[pub] = keys.pub; else delete data[map][pub];
   }
   delete data.looking;
+  if (!data.pausedForNames) for (const topic of data.topics) topic.on = false;
+  data.pausedForNames = true;
   for (const pub of Object.keys(data.via)) if (!MAPS.some((map) => data[map][pub])) delete data.via[pub];
   for (const [at, g] of Object.entries(data.joined)) if (!g.id) { delete data.joined[at]; data.joined[`${g.host}:${at}`] = { ...g, id: at }; }
   for (const [at, gone] of Object.entries(data.left)) if (typeof gone === "string") { delete data.left[at]; data.left[`${gone}:${at}`] = { host: gone, id: at }; }
@@ -932,6 +947,7 @@ export async function startSite({ folder, port, updates, restart }) {
   }
   const wordsOf = (text) => [...new Set(sameWords(clip(text, 600)).split(",").map((word) => flat(word, TOPIC_TEXT)).filter(Boolean))];
   function begin(topic) {
+    if (topic.seed && topic.keys) return Object.assign(topic, { on: true });
     const seed = randomBytes(32), pair = pairOfKeys(seed);
     return Object.assign(topic, { on: true, seed: b64(seed), keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)) });
   }
@@ -973,7 +989,7 @@ export async function startSite({ folder, port, updates, restart }) {
       save();
       await settleDoor();
     } else if (action === "phone-code") {
-      if (!link?.address) throw new Refusal(400, "Let your phone in first");
+      if (!link?.address) throw new Refusal(400, "Turn on other devices first");
       const mine = (pairing = { code: String(randomInt(1e8)).padStart(8, "0"), until: Date.now() + CODE_LASTS, tries: CODE_TRIES });
       setTimeout(() => { if (pairing === mine) { pairing = null; show(); } }, CODE_LASTS).unref();
     } else if (action === "phone-passphrase") {
@@ -1032,7 +1048,7 @@ export async function startSite({ folder, port, updates, restart }) {
       const names = here ? [`localhost:${port}`, `127.0.0.1:${port}`] : [link?.address];
       if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open Moonlight with your own link" });
       if (here && request.method === "GET" && request.url.startsWith("/open/")) {
-        const id = Buffer.from(request.url.slice(6)), fits = opening && Date.now() < opening.until && id.length === opening.id.length && timingSafeEqual(id, opening.id);
+        const id = Buffer.from(request.url.slice(6)), fits = opening && Date.now() < opening.until && id.length === opening.id.length && timingSafeEqual(id, opening.id) && sameUser(request.socket);
         if (!fits) return json(403, { error: "Open Moonlight with your own link" });
         opening = null;
         return response.writeHead(303, { location: `/#key=${data.ownerKey}`, "cache-control": "no-store" }).end();
@@ -1044,7 +1060,7 @@ export async function startSite({ folder, port, updates, restart }) {
       if (request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
-      if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this phone first" });
+      if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
       if (phone && request.method === "POST" && /^\/api\/update-(install|restart)$/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && /^\/api\/phone-(switch|code|passphrase|remove)$/.test(request.url)) {
         if (phone) return json(403, { error: "Do this on your computer" });

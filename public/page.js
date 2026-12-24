@@ -9,10 +9,10 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
   body: body === undefined ? undefined : type ? body : JSON.stringify(body),
 });
 
-let s = null, route = { name: "feed" }, last = "", gate = null, lost = "";
+let s = null, route = history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
 const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, alerts: localStorage.getItem("alerts") === "1" };
 
-async function act(action, body, type) {
+async function act(action, body = {}, type) {
   const r = await call(action, body, type);
   ui.note = r.ok ? "" : (await r.json()).error;
   render();
@@ -70,7 +70,7 @@ function scene(cls, sky = "open", at = tone()) {
   const falling = Array.from({ length: p.petals }, (_, n) => `<g class="fall" style="--x:${(120 + r() * 1280).toFixed(0)}px;--dx:${(-420 + r() * 220).toFixed(0)}px;--r:${(300 + r() * 600).toFixed(0)}deg;${late(n * 1.9)};animation-duration:${((13 + r() * 14) * p.slow).toFixed(1)}s"><path d="${PETAL}" transform="scale(${(1.6 + r() * 2.2).toFixed(2)})" fill="${p.leaf[n % 4]}"/></g>`).join("");
   const glows = Array.from({ length: p.glows ?? 0 }, (_, n) => { const x = (r() * 1344).toFixed(0), y = (p.top + 150 + r() * 430).toFixed(0), size = 2 + r() * 2.4; return `<g class="glow" style="${late(n * 0.9)};animation-duration:${(7 + r() * 8).toFixed(1)}s"><circle cx="${x}" cy="${y}" r="${(size * 4).toFixed(1)}" fill="#d9ff9a" opacity=".22"/><circle cx="${x}" cy="${y}" r="${size.toFixed(1)}" fill="#f6ffd6"/></g>`; }).join("");
   const rings = [0, 1, 2].map((n) => `<ellipse class="ring" cx="${p.feet[0]}" cy="${p.feet[1]}" rx="210" ry="30" style="${late(n * 2)}"/>`).join("");
-  return own(`art ${cls}`, `<svg viewBox="${full ? `0 ${p.top} 1344 600` : `0 ${p.top + 130} 1344 300`}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
+  return own(`art ${cls}`, `<svg viewBox="${cls === "whole" ? "0 0 1344 768" : full ? `0 ${p.top} 1344 600` : `0 ${p.top + 130} 1344 300`}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
 <defs><filter id="soft" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="22"/></filter></defs>
 <g class="pan" style="animation-delay:var(--t)"><image href="/${at}.webp" width="1344" height="768"/>
 <g class="mist" fill="${p.mist}" opacity=".32" filter="url(#soft)">${puffs}</g>
@@ -430,7 +430,7 @@ function drawMaker() {
     bar = [round("close", "Close", () => closeMaker(), "bare"), title];
     body = h("div", { class: "drop", ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); } },
       ico("photo", 56), h("p", { text: HERE ? "Drag a photo or video here" : "Choose a photo or video" }),
-      h("div", { class: "acts" }, file(HERE ? "Choose from this computer" : "Choose from this phone", "red"),
+      h("div", { class: "acts" }, file(HERE ? "Choose from this computer" : "Choose from this device", "red"),
         CAMERA ? h("button", { type: "button", class: "btn", onclick: startCamera }, ico("camera", 18), "Use the camera") : HERE ? null : [file("Take a photo", "", { accept: "image/*", capture: "environment" }), file("Record a video", "", { accept: "video/*", capture: "environment" })]),
       h("p", { class: "tiny soft", text: "Upload limit 50MB" }),
       to ? null : h("button", { type: "button", class: "link", text: "Post text only", onclick: () => { Object.assign(m, { step: "text", note: "" }); drawMaker(); } }));
@@ -474,8 +474,9 @@ const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? lis
 const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => post(p, who)) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Home" }), newPost()), note(),
-    posts(all)));
+  const head = h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
+  if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, head, note(), h("p", { class: "last", text: "No posts yet" })));
+  return h("div", { class: "main" }, h("div", { class: "pad" }, head, note(), posts(all)));
 }
 const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), access(),
   posts(s.posts.map((p) => [p, null])), shared()));
@@ -521,7 +522,7 @@ function find() {
   const word = h("input", { type: "text", "data-keep": "topic", maxLength: 80, placeholder: "Add a topic", "aria-label": "Add a topic", required: true });
   const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
   const who = (o) => nameLine(o.name, o.text);
-  const code = () => { const digits = []; while (digits.length < 12) { const [byte] = crypto.getRandomValues(new Uint8Array(1)); if (byte < 250) digits.push(byte % 10); } return digits.join("").replace(/(\d{4})(?=\d)/g, "$1-"); };
+  const code = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => "0123456789abcdefghjkmnpqrstvwxyz"[byte & 31]).join("").replace(/(.{4})(?=.)/g, "$1-");
   const result = (o) => h("div", { class: "plain" }, who(o), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")));
   const topic = (t) => {
     const found = s.seen.filter((o) => o.word === t.word);
@@ -564,7 +565,7 @@ function settings() {
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
-    phone = [h("label", {}, two("Phone access", link || "Through the Tor browser"), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
+    phone = [h("label", {}, two("Other devices", link || "Through the Tor browser"), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
     const install = { darwin: "brew install tor", linux: "sudo apt install tor" }[s.platform];
     if (s.phonesOn && s.link?.missing) phone.push(install ? h("div", { class: "col" }, h("p", { class: "small soft", text: "Install it in a terminal" }), h("div", { class: "cmd" }, h("code", { text: install }), round("copy", "Copy", () => copy(install)))) : h("p", { class: "small soft", text: "Not tested on Windows" }));
     if (s.link?.address) {
@@ -572,11 +573,11 @@ function settings() {
       for (const [k, v] of Object.entries({ class: "qr", role: "img", "aria-label": "The address as a QR code", viewBox: `0 0 ${s.link.qr.size} ${s.link.qr.size}` })) qr.setAttribute(k, v);
       dots.setAttribute("fill", "#000"); dots.setAttribute("d", s.link.qr.path); qr.append(dots);
       phone.push(h("div", { class: "col" }, h("p", { class: "small any", text: `http://${s.link.address}` }), qr, h("p", { class: "small soft", text: "Scan to copy the address, then paste it into the Tor browser" })),
-        ...s.phones.map((p) => h("div", {}, two(p.byPassphrase ? "Phone signed in with your passphrase" : "Phone added with a code", new Date(p.at).toLocaleString()), btn("Remove", () => act("phone-remove", { id: p.id })))),
-        h("div", {}, two("Add a phone", s.code ? `Enter ${s.code.slice(0, 4)} ${s.code.slice(4)} on your phone within 5 minutes` : ui.hadCode ? "Code used or expired" : "One-time code, valid 5 minutes"), btn("Get a code", () => act("phone-code", {}), "red")),
+        ...s.phones.map((p) => h("div", {}, two(p.byPassphrase ? "Device signed in with your passphrase" : "Device added with a code", new Date(p.at).toLocaleString()), btn("Remove", () => act("phone-remove", { id: p.id })))),
+        h("div", {}, two("Add a device", s.code ? `Enter ${s.code.slice(0, 4)} ${s.code.slice(4)} on it within 5 minutes` : ui.hadCode ? "Code used or expired" : "One-time code, valid 5 minutes"), btn("Get a code", () => act("phone-code", {}), "red")),
         h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); act("phone-passphrase", { passphrase: e.target.passphrase.value }); e.target.reset(); } },
-          field("Passphrase", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true }), "Signs your phone in without a code"),
-          h("p", { class: "small soft", text: s.hasPassphrase ? "Changing or removing it signs out every phone that used it" : "Use four or five unrelated words" }),
+          field("Passphrase", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true }), "Signs a device in without a code"),
+          h("p", { class: "small soft", text: s.hasPassphrase ? "Changing or removing it signs out every device that used it" : "Use four or five unrelated words" }),
           h("div", { class: "acts" }, h("button", { class: "btn", text: "Save passphrase" }), s.hasPassphrase ? btn("Remove it", () => act("phone-passphrase", {})) : null)));
     }
     ui.hadCode ||= Boolean(s.code);
@@ -593,15 +594,17 @@ function settings() {
     if (!u) return null;
     const line = { checking: "Checking for updates.", current: "Up to date.", available: `Version ${u.next} is ready.`, installing: `Installing version ${u.next}.`, restart: `Version ${u.next} is installed. Restart to use it.` }[u.state];
     return h("div", {}, two(`Version ${u.version}`, [line, u.state === "available" && u.notes, u.trouble && `Update failed: ${u.trouble}`].filter(Boolean).join(" ")),
-      s.phone ? null : u.state === "available" ? btn("Install", () => act("update-install")) : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
+      s.phone ? null : ui.installing || u.state === "installing" ? h("span", { class: "spin", role: "status", "aria-label": "Installing" })
+        : u.state === "available" ? btn("Install", async () => { ui.installing = true; render(); await act("update-install"); ui.installing = false; render(); })
+        : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
-    h("div", { class: "cols" }, sec("Your phone", phone),
+    h("div", { class: "cols" }, sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
     sec("Updates", updates()),
-    sec(HERE ? "This computer" : "This phone", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
+    sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }
 
