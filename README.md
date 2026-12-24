@@ -62,3 +62,11 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - You get posts from people you've met who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow. Comments and likes aren't built.
 - A feed keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Alerts for new messages come only while the page is open in a browser on the computer.
+
+## Updates
+
+Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for a newer version when it starts and every ten minutes after. Settings shows the version you have, and an Install button when a newer one is ready. Nothing is installed until you press it. After the install, press Restart.
+
+Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that has an update also passes it on to other copies, so updates stay available while the publisher's computer is off.
+
+To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.

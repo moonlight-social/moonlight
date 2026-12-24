@@ -2,14 +2,18 @@
   "name": "moonlight",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Moonlight: message people and share a page from your own computer, over Holepunch",
   "dependencies": {
+    "corestore": "^7.16.1",
     "hyperdht": "^6.37.0",
+    "hyperdrive": "^13.3.4",
+    "hyperswarm": "^4.17.2",
     "qrcode-generator": "^2.0.4",
     "sodium-universal": "^5.0.1"
   },
   "scripts": {
+    "release": "node tools/publish.mjs",
     "test": "node --test-force-exit test/*.test.mjs",
     "start": "node start.mjs"
   }

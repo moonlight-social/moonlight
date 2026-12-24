@@ -40,7 +40,8 @@ function qrOf(text) {
 }
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function startSite({ folder, port }) {
+export async function startSite({ folder, port, updates, restart }) {
+  let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo");
   const data = existsSync(file) ? JSON.parse(readFileSync(file)) : {
@@ -75,7 +76,7 @@ export async function startSite({ folder, port }) {
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing;
 
   const view = () => ({
-    state, trouble, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts, openFollow: data.openFollow,
+    state, trouble, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts, openFollow: data.openFollow,
     looking: data.looking && { words: data.looking.words, text: data.looking.text },
     seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, text: o.text })),
@@ -455,6 +456,13 @@ export async function startSite({ folder, port }) {
         if (!data.openFollow) { for (const pub of Object.keys(data.followers)) delete data.accepted[pub]; data.followers = {}; }
         hurry();
       }
+      else if (action === "update-install") {
+        if (!updater) throw new Refusal(404, "This copy has no updates");
+        await updater.install().catch((e) => { throw new Refusal(409, e.message); });
+      } else if (action === "update-restart") {
+        if (updater?.view().state !== "restart" || !restart) throw new Refusal(409, "No update is waiting for a restart");
+        setTimeout(restart, 300);
+      }
       else if (action === "accept") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
         delete data.asking[ask.pub]; delete data.followers[ask.pub];
@@ -606,11 +614,13 @@ export async function startSite({ folder, port }) {
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   if (data.broadcast) settle();
   if (data.phonesOn) settleDoor();
+  if (updates) updates(() => show()).then((made) => { updater = made; show(); }, () => {});
 
   return {
     url: `http://localhost:${port}`, key: data.ownerKey, view, phonePort: () => door?.address().port,
     async stop() {
       clearTimeout(closing);
+      await updater?.stop().catch(() => {});
       for (const p of pages) p.end();
       pages.clear();
       await doorTurn;

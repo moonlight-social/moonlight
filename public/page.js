@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, hadCode: false, posting: false, picked: 0, loaded: 0, deleting: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, hadCode: false, posting: false, picked: 0, loaded: 0, deleting: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body, type) {
   const r = await call(action, body, type);
@@ -70,9 +70,9 @@ function scene(cls, sky = "open", at = tone()) {
   const rings = [0, 1, 2].map((n) => `<ellipse class="ring" cx="${p.feet[0]}" cy="${p.feet[1]}" rx="210" ry="30" style="${late(n * 2)}"/>`).join("");
   return own(`art ${cls}`, `<svg viewBox="${full ? `0 ${p.top} 1344 600` : `0 ${p.top + 130} 1344 300`}" preserveAspectRatio="xMidYMid slice" style="--t:${((STARTED - Date.now()) / 1000).toFixed(2)}s">
 <defs><filter id="soft" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="22"/></filter></defs>
-<image href="/${at}.webp" width="1344" height="768"/>
+<g class="pan" style="animation-delay:var(--t)"><image href="/${at}.webp" width="1344" height="768"/>
 <g class="mist" fill="${p.mist}" opacity=".32" filter="url(#soft)">${puffs}</g>
-<g fill="none" stroke="${p.mist}" stroke-width="2.4" opacity=".8">${rings}</g>${falling}${glows}
+<g fill="none" stroke="${p.mist}" stroke-width="2.4" opacity=".8">${rings}</g></g>${falling}${glows}
 ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` : ""}</svg>`);
 }
 
@@ -316,12 +316,20 @@ function settings() {
     ui.note = e.target.checked && !ui.alerts ? "Your browser hasn't allowed alerts from Moonlight." : "";
     last = ""; render();
   };
+  const updates = () => {
+    const u = s.update;
+    if (!u) return null;
+    const line = { checking: "Checking for a newer version.", current: "No newer version found.", available: `Version ${u.next} is ready to install.`, installing: `Installing version ${u.next}.`, restart: `Version ${u.next} is installed. Restart Moonlight to use it.` }[u.state];
+    return h("div", {}, two(`Version ${u.version}`, [line, u.state === "available" && u.notes, u.trouble && `The last try failed: ${u.trouble}`].filter(Boolean).join(" ")),
+      u.state === "available" ? btn("Install", () => act("update-install")) : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
+  };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to visibility", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("You", you),
     sec("Your phone", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone you met", p.at ? `Blocked ${dayOf(p.at)}. They can't reach you, and you look offline to them.` : "They can't reach you, and you look offline to them."), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "People who find your profile under your topics can open your page and get your posts without asking. They can message you, and you can block them."), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
+    sec("Updates", updates()),
     sec(HERE ? "This computer" : "This phone", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }
@@ -397,7 +405,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); render(); }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); render(); }
     }
   } catch {}
   lost = HERE ? "Moonlight isn't running on this computer." : "Can't reach your computer. Trying again. If it has just come back on, close your Tor browser and open it again.";
