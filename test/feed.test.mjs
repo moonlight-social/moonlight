@@ -217,8 +217,11 @@ test("a group's messages reach every member through the person who made it", { t
   const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 7 + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
-  const [a, b, c] = sites, word = `test-${randomUUID()}`;
-  await ok(a, "name", { name: "Rowan" }); await ok(b, "name", { name: "Mirren" }); await ok(c, "name", { name: "Isla" });
+  let [a, b, c] = sites;
+  const word = `test-${randomUUID()}`, port = Number(process.env.PORT ?? 8876) + 7;
+  await ok(a, "name", { name: "Rowan" }); await ok(b, "name", { name: "Mir\u202eren" }); await ok(c, "name", { name: "Isla" });
+  assert.equal(b.view().name, "Mir ren", "a name loses the character that reverses text");
+  await ok(b, "name", { name: "Mirren" });
   await Promise.all(sites.map(openPage));
   for (const site of sites) await ok(site, "look", { words: word, text: "profile" });
   await until(() => a.view().seen.length === 2 && b.view().seen.length && c.view().seen.length, "A sees B and C", 90);
@@ -260,8 +263,26 @@ test("a group's messages reach every member through the person who made it", { t
   await ok(a, "hide", { on: false });
   await until(() => G(c).messages.length === 4 && !G(b).messages.at(-1).waiting, "and goes out to C when A returns", 90);
 
+  await ok(a, "hide", { on: true });
+  await until(() => !G(b).online && !G(c).online, "A goes offline again");
+  await ok(b, "group-message", { group: G(b).id, text: "Held over" });
   await ok(c, "group-leave", { group: cId });
-  await until(() => !G(c) && G(a).names.length === 1 && G(b).names.length === 1, "C leaves, and A and B see one member fewer");
+  await b.stop(); await c.stop();
+  for (const folder of folders.slice(1)) {
+    const file = join(folder, "data.json"), stored = JSON.parse(readFileSync(file, "utf8"));
+    stored.joined = Object.fromEntries(Object.values(stored.joined).map(({ id: old, ...g }) => [old, g]));
+    stored.left = Object.fromEntries(Object.values(stored.left).map((gone) => [gone.id, gone.host]));
+    Object.values(stored.people)[0].name = "Ro\u202ewan";
+    stored.name = `${stored.name}\u202e!`;
+    writeFileSync(file, JSON.stringify(stored));
+  }
+  b = sites[1] = await startSite({ folder: folders[1], port: port + 1 });
+  c = sites[2] = await startSite({ folder: folders[2], port: port + 2 });
+  await openPage(b); await openPage(c);
+  assert.deepEqual([G(b)?.messages.length, G(b)?.messages.at(-1).waiting, G(b)?.names[0], G(c)], [5, true, "Ro wan", undefined], "saved by the version before, B's group and waiting message and C's leaving are kept, and a stored name is cleaned");
+  await ok(a, "hide", { on: false });
+  await until(() => G(a).messages.length === 5 && !G(b).messages.at(-1).waiting && G(a).names.length === 1 && G(b).names.length === 1, "when A returns, B's message goes out and C has left", 90);
+  assert.deepEqual([G(c), a.view().people.map((p) => p.name).sort(), G(b).names], [undefined, ["Isla !", "Mirren !"], ["Rowan"]], "C stays out, and a name sent with that character arrives without it");
   assert.equal((await call(c, "group-message", { group: cId, text: "Still here?" })).status, 404, "C can no longer write to the group");
   await ok(a, "group-delete", { group: id });
   await until(() => !G(b) && !G(a), "A deletes the group, and it goes from B");

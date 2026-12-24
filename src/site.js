@@ -205,8 +205,9 @@ export async function startSite({ folder, port, updates, restart }) {
   data.groups ??= {};
   data.joined ??= {};
   data.left ??= {};
-  for (const [at, g] of Object.entries(data.joined)) if (!g.id) delete data.joined[at];
-  for (const [at, gone] of Object.entries(data.left)) if (typeof gone !== "object") delete data.left[at];
+  for (const [at, g] of Object.entries(data.joined)) if (!g.id) { delete data.joined[at]; data.joined[`${g.host}:${at}`] = { ...g, id: at }; }
+  for (const [at, gone] of Object.entries(data.left)) if (typeof gone === "string") { delete data.left[at]; data.left[`${gone}:${at}`] = { host: gone, id: at }; }
+  for (const person of [...Object.values(data.people ?? {}), ...Object.values(data.blocked)]) if (person.name) person.name = flat(person.name, 40);
   data.followers ??= {};
   const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said");
   for (const dir of [mediaDir, keptDir, saidDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -520,7 +521,7 @@ export async function startSite({ folder, port, updates, restart }) {
       }
       reply = { ok: true };
     } else if (call.ask === "hello") {
-      person.name = clip(call.name, 40); person.shares = call.shares === true;
+      person.name = flat(call.name, 40); person.shares = call.shares === true;
       if (!person.shares && person.posts?.length) { person.posts = []; rmSync(keptOf(key), { recursive: true, force: true }); }
       save(); show();
       fetchPosts(key);
@@ -781,12 +782,12 @@ export async function startSite({ folder, port, updates, restart }) {
       else if (action === "broadcast") { if (ask.on === true && data.hidden) throw new Refusal(400, "You can't stay visible while you're hidden"); data.broadcast = ask.on === true; settle(); }
       else if (action === "hide") { data.hidden = ask.on === true; if (data.hidden) data.broadcast = false; updater?.serve(!data.hidden); settle(); }
       else if (action === "name") {
-        if (!clip(ask.name, 40)) throw new Refusal(400, "Give a name");
-        data.name = clip(ask.name, 40);
+        if (!flat(ask.name, 40)) throw new Refusal(400, "Give a name");
+        data.name = flat(ask.name, 40);
         for (const key of Object.keys(data.people)) hello(key);
       } else if (action === "photo-remove") { rmSync(photoFile, { force: true }); delete data.photoType; }
       else if (action === "cover-remove") { rmSync(coverFile, { force: true }); delete data.coverType; }
-      else if (action === "page-save") data.page = { title: clip(ask.title, 80), text: clip(ask.text, 5000) };
+      else if (action === "page-save") data.page = { title: flat(ask.title, 80), text: clip(ask.text, 5000) };
       else if (action === "decline") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
         delete data.asking[ask.pub];
@@ -829,7 +830,7 @@ export async function startSite({ folder, port, updates, restart }) {
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto, hasCover } = await callSite(ask.key, { ask: "page" });
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");
-          return { type: "application/json", bytes: JSON.stringify({ title: clip(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true, hasCover: hasCover === true }) };
+          return { type: "application/json", bytes: JSON.stringify({ title: flat(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true, hasCover: hasCover === true }) };
         }
         else if (action === "block") { block(ask.key, ask.forget === true); tellNews(); }
         else if (action === "message") {
