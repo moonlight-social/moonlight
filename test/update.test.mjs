@@ -4,7 +4,8 @@ import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { publish, shipped } from "../src/release.js";
+import { publish, shipped, startUpdates } from "../src/release.js";
+import { startSite } from "../src/site.js";
 import { ok, call, step, until } from "./help.mjs";
 
 const project = join(import.meta.dirname, ".."), TOP = ["README.md", "START HERE.txt", "Start Moonlight.command", "Start Moonlight.bat", "package.json", "package-lock.json", "start.mjs"];
@@ -65,4 +66,22 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   assert.ok((await (await fetch(`${site.url}/page.js`)).text()).endsWith("window.releaseMark = 2;\n"));
   await assert.rejects(publish({ store: join(tmp, "store2"), root: next, files: [] }).then(async (o) => { await o.close(); await publish({ store: join(tmp, "store2"), root: next, files: [] }); }), /isn't newer/);
   assert.deepEqual(["src/a.js", "public/x/y.png", "start.mjs", "../x", "src/../../x", "/etc/x", "node_modules/a.js", "tools/publish.mjs", "src\\x"].map(shipped), [true, true, true, false, false, false, false, false, false]);
+});
+
+test("a hidden copy stops announcing that it holds updates", { timeout: 90_000 }, async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 1, root = join(tmp, "next");
+  copy(root, "0.0.2");
+  const out = await publish({ store: join(tmp, "store"), root, files: walk(root) });
+  let updater = null;
+  const site = await startSite({ folder: join(tmp, "data"), port, updates: async (changed, serve) => (updater = await startUpdates({ folder: join(tmp, "data"), root, key: out.key, version: "0.0.2", changed, serve })) });
+  t.after(async () => { await site.stop(); await out.close(); rmSync(tmp, { recursive: true, force: true }); });
+  await until(() => updater?.announcing(), "a visible copy announces");
+  await ok(site, "hide", { on: true });
+  await until(() => !updater.announcing(), "a hidden copy does not");
+  await ok(site, "hide", { on: false });
+  await until(() => updater.announcing(), "it announces again once visible");
+  const quiet = await startUpdates({ folder: join(tmp, "quiet"), root: join(tmp, "nowhere"), key: out.key, version: "0.0.1", serve: false });
+  t.after(() => quiet.stop());
+  await until(() => quiet.view().state === "available", "a copy that never announces still finds the release", 60);
+  assert.equal(quiet.announcing(), false);
 });
