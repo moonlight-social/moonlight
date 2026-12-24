@@ -16,7 +16,7 @@ Keep the window that opened while you use Moonlight. Closing it, or pressing Ctr
 
 Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. To move to another computer, stop Moonlight, copy that folder to the new computer's home folder and start Moonlight there. Never run two copies of one folder at once. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
-`npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
+`npm test` drives made-up people over Holepunch's live network, in about a minute and a half. One test opens the page in Chrome or Chromium without showing a window, and fails where neither is installed.
 
 ## Use it from another device
 
