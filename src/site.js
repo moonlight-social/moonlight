@@ -16,6 +16,18 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
+const TAGS = { top: ["udta", "meta", "uuid"], moov: ["udta", "meta"], trak: ["udta", "meta"] };
+function untag(bytes, from = 0, to = bytes.length, inside = "top") {
+  for (let at = from; at + 8 <= to;) {
+    let size = bytes.readUInt32BE(at), head = 8;
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (size === 1 && at + 16 <= to) { size = Number(bytes.readBigUInt64BE(at + 8)); head = 16; } else if (size === 0) size = to - at;
+    if (size < head || at + size > to) return;
+    if (TAGS[inside].includes(type)) { bytes.write("free", at + 4, "latin1"); bytes.fill(0, at + head, at + size); }
+    else if (type === "moov" || (inside === "moov" && type === "trak")) untag(bytes, at + head, at + size, type);
+    at += size;
+  }
+}
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
@@ -396,6 +408,7 @@ export async function startSite({ folder, port, updates, restart }) {
     } else if (action === "media") {
       if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video, of up to 50 MB");
       const id = randomUUID();
+      if (type === "video/mp4") untag(body);
       writeFileSync(join(mediaDir, id), body, { mode: 0o600 });
       uploaded.set(id, { id, type, size: body.length });
       return { type: "application/json", bytes: JSON.stringify({ id }) };

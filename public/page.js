@@ -52,7 +52,7 @@ const MOONS = {
   hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a3a7b0" stroke-width="1.5"/>',
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
-const MARK = `<svg viewBox="0 0 64 64" width="28" height="28"><circle cx="32" cy="32" r="29" fill="#f3eeda"/><g fill="#b3ab8d" opacity=".6"><ellipse cx="21" cy="23" rx="10" ry="8"/><ellipse cx="32" cy="18" rx="8" ry="5"/><ellipse cx="37" cy="29" rx="7" ry="10" transform="rotate(-24 37 29)"/><ellipse cx="23" cy="37" rx="6" ry="5"/><circle cx="45" cy="46" r="3"/></g></svg>`;
+const MARK = `<svg viewBox="0 0 1000 1000" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M479 20L461 21L431 25L384 34L355 42L332 50L317 56L291 68L250 90L232 101L206 120L174 147L155 166L140 183L127 197L109 222L92 247L83 262L69 289L60 307L44 350L36 377L31 399L24 437L21 477L20 504L21 528L25 571L30 597L36 624L43 647L51 669L61 694L69 712L90 750L102 769L117 789L147 826L176 854L194 870L213 885L234 900L251 911L290 932L311 942L335 951L354 957L383 966L403 970L430 975L476 980L526 979L570 975L596 971L617 966L647 958L667 950L708 933L749 911L768 899L789 884L824 855L854 825L884 788L899 767L911 750L932 711L950 667L958 646L965 620L970 600L975 572L979 529L980 493L978 481L977 480L977 481L974 490L968 528L963 547L958 565L945 602L937 619L920 651L909 668L894 688L875 711L861 727L837 749L816 766L796 780L770 796L734 814L708 824L684 832L658 838L634 843L613 845L581 847L554 846L532 845L493 839L471 834L442 825L422 817L401 808L379 796L353 780L336 768L333 765L333 764L337 764L376 778L401 785L424 790L452 795L473 797L500 798L530 797L537 796L541 794L539 792L536 791L499 785L470 778L441 768L414 756L387 741L359 722L342 709L317 687L291 658L271 632L252 601L241 580L230 553L222 529L215 499L209 465L207 460L205 462L204 466L202 497L203 528L206 550L210 579L215 601L223 627L237 664L237 666L236 667L232 664L223 653L211 634L202 619L188 591L176 559L166 529L163 513L156 471L153 430L154 406L155 384L161 346L166 325L177 290L186 266L202 233L220 204L232 186L249 166L266 147L294 120L318 101L349 81L382 63L406 52L437 41L470 32L510 26L520 23L520 22L517 21L510 20ZM562 85L521 90L490 98L461 108L440 117L419 128L404 138L388 151L391 150L411 139L435 127L458 118L486 109L511 103L531 100L553 98L578 98L594 98L616 100L655 108L687 118L709 128L731 138L760 155L766 157L772 157L776 155L778 152L777 148L774 144L751 129L732 119L714 110L685 100L655 92L628 87L591 84ZM825 198L822 200L820 203L820 206L821 210L836 229L855 257L872 289L882 312L890 337L895 356L900 385L902 407L903 432L901 458L897 487L892 511L883 540L876 559L863 587L852 607L852 609L862 596L873 579L882 562L893 537L902 512L911 476L914 452L916 419L915 389L910 355L904 327L894 297L885 275L872 251L855 225L843 208L835 200L830 198Z"/><path fill="#d81f4a" d="M799 109L797 112L796 119L790 163L788 167L783 169L738 174L730 177L732 179L736 180L783 185L788 188L791 193L796 240L799 246L800 244L801 239L807 192L809 188L814 186L862 180L866 179L868 177L864 175L860 174L815 169L809 167L807 162L801 115L801 111ZM555 289L553 291L551 298L540 397L539 402L538 405L535 407L532 407L432 419L423 420L421 422L424 424L431 425L532 437L535 437L538 439L540 445L550 541L553 551L554 554L555 554L556 551L558 541L569 444L571 439L574 437L578 436L679 425L685 424L688 422L686 420L678 419L578 407L573 406L571 405L570 402L568 393L558 301L556 292Z"/></svg>`;
 const TONES = {
   night: { leaf: ["#d81f4a", "#b3173c", "#e8345c", "#c8102e"], petals: 7, slow: 1.2, glows: 34, mist: "#eafafa", shade: "#04161d", feet: [672, 552], top: 40 },
   day: { leaf: ["#ffffff", "#d81f4a", "#e6f7ff", "#b3173c"], petals: 22, slow: 1.25, mist: "#f2f8ff", shade: "#0b1c3d", feet: [672, 566], top: 70 },
@@ -103,7 +103,7 @@ function nav() {
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const settings = item("settings", "Settings", ico("gear"));
   settings.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Feed", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("pages")), item("find", "Find", ico("find"), s.asking.length), item("visibility", "Visibility", moon(mode())), settings);
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("photo")), item("find", "Search", ico("find"), s.asking.length), item("visibility", "Privacy", moon(mode())), settings);
 }
 const note = () => (ui.note ? h("p", { class: "note", role: "status", text: ui.note }) : null);
 const warn = () => h("button", { type: "button", class: "warn", role: "status", "aria-label": lost, "data-tip": lost, text: "!" });
@@ -114,7 +114,7 @@ function listPane() {
     .sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
   return h("div", { class: "list" },
     h("div", { class: "pad", style: "padding-bottom:14px;gap:14px" },
-      h("div", { class: "head" }, h("h1", { text: "Messages" }), round("plus", "Find people", () => go("find"), "red")),
+      h("div", { class: "head" }, h("h1", { text: "Messages" }), round("plus", "Search for people", () => go("find"), "red")),
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
       h("input", { type: "search", "data-keep": "search", placeholder: "Search people and messages", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
@@ -124,7 +124,7 @@ function listPane() {
       return h("button", { type: "button", class: "row", "aria-current": route.key === p.key ? "true" : undefined, onclick: () => go("chat", p.key) }, avatar(p),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
           h("span", { class: "line" }, h("span", { class: "last", text: m ? `${m.mine ? "You: " : ""}${m.text}` : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
-    })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No one yet. When you meet someone, your conversation appears here." }), q ? null : btn("Find people", () => go("find"), "red")));
+    })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No one yet. When you meet someone, your conversation appears here." }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
 function chat() {
@@ -168,7 +168,7 @@ function myPage() {
     const title = h("input", { type: "text", "data-keep": "page-title", maxLength: 80, value: s.page.title }), text = h("textarea", { "data-keep": "page-text", rows: 6, maxLength: 5000, value: s.page.text });
     return h("form", { class: "in", onsubmit: async (e) => { e.preventDefault(); if (await act("page-save", { title: title.value, text: text.value })) { ui.editPage = false; render(); } } },
       field("Title", title), field("About you", text),
-      field("Photo", h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0]; if (f && (await act("photo", f, f.type))) loadMine(); } }), `A JPEG, PNG or WebP of up to 1 MB. It stays on ${COMPUTER}.`),
+      field("Photo", h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0], clean = f && (await plain(f)); if (f && !clean) { ui.note = "That photo can't be opened."; return render(); } if (clean && (await act("photo", clean, "image/jpeg"))) loadMine(); } }), `A JPEG, PNG or WebP. It stays on ${COMPUTER}.`),
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
   };
   const who = () => h("div", { class: "in" }, h("p", { class: "small soft", text: "Tick the people who can see your posts. Their computers keep a copy." }),
@@ -229,6 +229,7 @@ function drop() {
   Object.assign(make, { file: null, url: null, out: null, outUrl: null, img: null, zoom: 1, shape: 0 });
 }
 function closeMaker(sure) {
+  if (!make) return;
   if (make.step === "camera") { stopCamera(); make.step = "pick"; }
   if (!sure && (make.file || make.text.trim())) { make.leaving = true; return drawMaker(); }
   drop();
@@ -236,12 +237,12 @@ function closeMaker(sure) {
   maker.close();
   maker.replaceChildren();
 }
-async function take(file) {
+async function take(file, clean) {
   const m = make, type = kindOf(file);
   if (!KINDS.includes(type)) { m.note = "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video."; return drawMaker(); }
   if (file.size > FILE_MAX) { m.note = "That file is over 50 MB."; return drawMaker(); }
   drop();
-  Object.assign(m, { file, url: URL.createObjectURL(file), video: type.startsWith("video/"), note: "", step: "frame" });
+  Object.assign(m, { file, clean, url: URL.createObjectURL(file), video: type.startsWith("video/"), note: "", step: "frame" });
   if (!m.video) {
     const img = new Image();
     img.src = m.url;
@@ -251,6 +252,16 @@ async function take(file) {
   }
   drawMaker();
 }
+async function plain(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.src = url;
+  try { await img.decode(); } catch { return null; } finally { URL.revokeObjectURL(url); }
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), canvas = h("canvas", { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }), ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+}
 function region(m) {
   const r = m.shape || m.w / m.h, wide = m.w / m.h > r, vw = (wide ? m.h * r : m.w) / m.zoom, vh = (wide ? m.h : m.w / r) / m.zoom;
   m.cx = Math.min(m.w - vw / 2, Math.max(vw / 2, m.cx));
@@ -258,12 +269,12 @@ function region(m) {
   return { r, vw, vh, x: m.cx - vw / 2, y: m.cy - vh / 2 };
 }
 async function framed(m) {
-  if (m.video || (!m.shape && m.zoom === 1)) return m.file;
-  const { vw, vh, x, y } = region(m), k = Math.min(1, 2048 / Math.max(vw, vh)), canvas = h("canvas", { width: Math.round(vw * k), height: Math.round(vh * k) }), ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (m.video || (m.clean && !m.shape && m.zoom === 1)) return m.file;
+  const { vw, vh, x, y } = region(m), k = Math.min(1, 4096 / Math.max(vw, vh)), canvas = h("canvas", { width: Math.round(vw * k), height: Math.round(vh * k) }), ctx = canvas.getContext("2d"), type = kindOf(m.file);
+  if (type === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.drawImage(m.img, x, y, vw, vh, 0, 0, canvas.width, canvas.height);
-  return new File([await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.9))], "photo.jpg", { type: "image/jpeg" });
+  const blob = await new Promise((done) => canvas.toBlob(done, type, 0.92));
+  return blob && new File([blob], "photo", { type: blob.type });
 }
 async function startCamera() {
   const m = make;
@@ -286,7 +297,7 @@ function snap(view) {
   const canvas = h("canvas", { width: view.videoWidth, height: view.videoHeight });
   if (!canvas.width) return;
   canvas.getContext("2d").drawImage(view, 0, 0);
-  canvas.toBlob((blob) => { if (!make?.stream || !blob) return; stopCamera(); take(new File([blob], "photo.jpg", { type: "image/jpeg" })); }, "image/jpeg", 0.92);
+  canvas.toBlob((blob) => { if (!make?.stream || !blob) return; stopCamera(); take(new File([blob], "photo.jpg", { type: "image/jpeg" }), true); }, "image/jpeg", 0.92);
 }
 function record(shutter, time) {
   const m = make, type = window.MediaRecorder && ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
@@ -294,7 +305,7 @@ function record(shutter, time) {
   const rec = new MediaRecorder(m.stream, { mimeType: type, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 }), parts = [], began = Date.now(), stop = () => rec.state !== "inactive" && rec.stop();
   let size = 0;
   rec.ondataavailable = (e) => { parts.push(e.data); size += e.data.size; if (size > 46_000_000) stop(); };
-  rec.onstop = () => { stopCamera(); take(new File(parts, type.startsWith("video/mp4") ? "video.mp4" : "video.webm", { type: type.split(";")[0] })); };
+  rec.onstop = () => { stopCamera(); take(new File(parts, type.startsWith("video/mp4") ? "video.mp4" : "video.webm", { type: type.split(";")[0] }), true); };
   m.tick = setInterval(() => { const sec = Math.floor((Date.now() - began) / 1000); time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; if (sec >= 120) stop(); }, 250);
   m.recorder = rec;
   rec.start(1000);
@@ -305,15 +316,18 @@ function record(shutter, time) {
 async function share() {
   const m = make, media = [];
   if (!m.out && !m.text.trim()) { m.note = "Write something first."; return drawMaker(); }
-  Object.assign(m, { busy: true, note: "" });
+  Object.assign(m, { busy: true, leaving: false, note: "" });
   drawMaker();
-  const failed = async (r) => { Object.assign(m, { busy: false, note: r.status === 413 ? "That file is over 50 MB." : (await r.json()).error }); drawMaker(); };
+  const failed = async (r) => { const note = r.status === 413 ? "That file is over 50 MB." : (await r.json()).error; if (make !== m) return; Object.assign(m, { busy: false, note }); drawMaker(); };
   if (m.out) {
     const r = await call("media", m.out, kindOf(m.out));
+    if (make !== m) return;
     if (!r.ok) return failed(r);
     media.push((await r.json()).id);
+    if (make !== m) return;
   }
   const r = await call("post-create", { text: m.text, media });
+  if (make !== m) return;
   if (!r.ok) return failed(r);
   closeMaker(true);
   last = ""; render();
@@ -338,7 +352,7 @@ function drawMaker() {
     bar = [back(() => { stopCamera(); m.step = "pick"; drawMaker(); }), "Camera"];
     body = [h("div", { class: "stage" }, view), h("div", { class: "camrow" }, h("div", { class: "tools" }, mode("photo", "Photo"), mode("video", "Video")), shutter, time)];
   } else if (m.step === "frame") {
-    bar = [back(() => { drop(); m.step = "pick"; drawMaker(); }), m.video ? "Preview" : "Crop", go("Next", async () => { m.out = await framed(m); m.outUrl = m.out === m.file ? m.url : URL.createObjectURL(m.out); m.step = "text"; if (make === m) drawMaker(); })];
+    bar = [back(() => { drop(); m.step = "pick"; drawMaker(); }), m.video ? "Preview" : "Crop", go("Next", async () => { const out = await framed(m); if (make !== m || m.step !== "frame") return; if (!out) { m.note = "That photo is too large to prepare. Crop it smaller."; return drawMaker(); } Object.assign(m, { out, outUrl: out === m.file ? m.url : URL.createObjectURL(out), step: "text", note: "" }); drawMaker(); })];
     if (m.video) body = h("div", { class: "stage" }, h("video", { src: m.url, controls: true, playsInline: true }));
     else {
       const pic = h("img", { src: m.url, alt: "", draggable: false }), frame = h("div", { class: "frame", tabIndex: 0, role: "img", "aria-label": "Your photo. Drag it, or press the arrow keys, to move it in the frame.", style: `--r:${region(m).r}` }, pic);
@@ -360,14 +374,14 @@ function drawMaker() {
         h("textarea", { rows: 6, maxLength: TEXT_MAX, "data-first": "1", placeholder: m.out ? "Write a caption" : "Write a post", "aria-label": m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count));
   }
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
-    m.leaving ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard this post?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
+    m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard this post?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
     m.note ? h("p", { class: "note", role: "status", text: m.note }) : null, body));
   (maker.querySelector("[data-first]") ?? maker).focus();
 }
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: openMaker }, ico("plus", 18), "New post");
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Feed" }), newPost()), note(),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Home" }), newPost()), note(),
     all.length ? all.map(([p, who]) => post(p, who)) : h("p", { class: "small soft", text: "Your posts appear here, with posts from people who gave you access to theirs." })));
 }
 const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), myPage(),
@@ -385,9 +399,9 @@ async function loadTheirs(key) {
 }
 function theirs() {
   const p = person(), page = p && ui.theirs[p.key];
-  if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to your feed", () => go("feed"))));
+  if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to Home", () => go("feed"))));
   return h("div", { class: "main" }, h("div", { class: "pad" },
-    h("div", { class: "head left" }, round("back", "Back to your feed", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s posts`, style: "font-size:26px" })),
+    h("div", { class: "head left" }, round("back", "Back to Home", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s posts`, style: "font-size:26px" })),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: `Opening it from ${nameOf(p)}'s computer…` })
       : page.error ? h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline. These are the posts kept on ${COMPUTER}.` })
         : h("section", { class: "card" }, page.src ? h("img", { class: "cover tall", src: page.src, alt: `${nameOf(p)}'s photo` }) : scene(""), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
@@ -401,7 +415,7 @@ function find() {
     h("div", { class: "acts" }, s.looking ? h("button", { class: "btn red", text: "Save" }) : h("button", { class: "btn red" }, ico("find", 18), "Search"), s.looking ? btn("Cancel", () => { ui.editWords = false; render(); }) : null));
   const looking = () => [h("div", { class: "words" }, s.looking.words.split(",").map((w) => h("span", { class: "word", text: w.trim() })), btn("Change", () => { ui.editWords = true; render(); }), btn("Stop searching", () => act("stop", {}))),
     h("p", { class: "small soft any", text: `Your profile: ${s.looking.text}` })];
-  return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Find people" }),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
     h("p", { class: "small soft", text: "Enter one or more topics. People who enter the same topics see your profile, and nothing else, until you both agree to meet." }), note(),
     s.hidden ? h("p", { class: "small", text: "You're hidden, so nobody can find you. Searching makes you visible again." }) : null,
     h("div", { class: "cols" }, h("div", { class: "sec", style: "gap:12px" }, !s.looking || ui.editWords ? form() : looking()), h("div", { class: "sec", style: "gap:16px" },
@@ -416,7 +430,7 @@ function visibility() {
   return h("div", { class: "main side" },
     h("div", { style: "position:relative;flex:none" }, scene("hero", m), h("span", { class: "over r narrow" }, round("gear", "Settings", () => go("settings"), "dark"))),
     h("div", { class: "pad", style: "padding-top:14px;gap:8px" },
-      h("div", {}, h("h1", { text: "Visibility" }), h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() || "Choose who can find and reach you." })),
+      h("div", {}, h("h1", { text: "Privacy" }), h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() || "Choose who can find and reach you." })),
       note(),
       opt("open", "Open to new people", s.looking ? `People who enter "${s.looking.words.split(",").join(", ")}" can find your profile.` : "People who enter your topics can find your profile.", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Enter your topics, so new people can find you."; render(); } }),
       opt("met", "People you've met", s.looking ? "Only people you've met can reach you. Choosing this stops your search." : "Only people you've met can reach you.", async () => { await show(); if (s.looking) act("stop", {}); }),

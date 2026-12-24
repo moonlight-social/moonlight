@@ -83,3 +83,19 @@ test("a person who lets anyone follow them is followed without being asked", { t
   assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto], [true, true, true]);
   step("done");
 });
+
+test("the tags inside an MP4 are blanked before it is posted", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), site = await startSite({ folder, port: Number(process.env.PORT ?? 8876) + 4 });
+  t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
+  const box = (type, ...parts) => { const head = Buffer.alloc(8), data = Buffer.concat(parts); head.writeUInt32BE(8 + data.length); head.write(type, 4, "latin1"); return Buffer.concat([head, data]); };
+  const film = randomBytes(2000), place = "+51.4700-000.4500/";
+  const sent = Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100, 7)), box("trak", box("tkhd", Buffer.alloc(84, 3)), box("udta", Buffer.from("made-up camera"))), box("udta", box("\xa9xyz", Buffer.from(place)))), box("mdat", film)]);
+  const id = (await (await ok(site, "media", Buffer.from(sent), "video/mp4")).json()).id;
+  await ok(site, "post-create", { text: "", media: [id] });
+  const got = Buffer.from(await (await ok(site, "media-get", { id })).arrayBuffer());
+  assert.equal(got.length, sent.length, "the file keeps its length, so nothing in it moves");
+  assert.ok(!got.includes(place) && !got.includes("made-up camera"), "the place and the camera's name are gone");
+  assert.ok(got.subarray(-2000).equals(film), "the film itself is untouched");
+  assert.ok(got.includes(Buffer.alloc(100, 7)) && got.includes(Buffer.alloc(84, 3)), "and so are the parts a player reads");
+  step("done");
+});
