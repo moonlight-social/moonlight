@@ -4,7 +4,17 @@ Moonlight is a messaging app and a page of your own, both kept on your own compu
 
 ## Run it
 
-You need Node. Run `npm ci --ignore-scripts`, then `npm start`, and open the private link it prints. Your details stay in `~/.moonlight`. A folder from the app's earlier name, `~/.moonlight`, moves there the first time. For a second person on the same computer, run `node start.mjs <folder> <port>`.
+Moonlight runs on a Mac, on Linux and on Windows.
+
+1. Install Node 26 or later from [nodejs.org](https://nodejs.org).
+2. Unzip `moonlight.zip`, which makes a folder named `moonlight`.
+3. Open a terminal in that folder. On Windows, open the folder, click the address bar, type `cmd` and press Enter.
+4. Run `npm ci --ignore-scripts` once. It downloads the three libraries Moonlight uses.
+5. Run `npm start`, and open the private link it prints in your browser.
+
+Keep the terminal window open while you use Moonlight. To stop it, press Ctrl+C there. To start it again, run `npm start` in the same folder.
+
+Your name, messages, page and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
 `npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
 
@@ -12,14 +22,16 @@ You need Node. Run `npm ci --ignore-scripts`, then `npm start`, and open the pri
 
 Your phone opens the same page through [Tor](https://www.torproject.org), at a private `.onion` address made on your computer. It needs no account, no domain and no change to your router. The traffic is encrypted all the way between your phone and your computer.
 
-1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Moonlight starts and stops it itself.
+1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Moonlight starts and stops it itself. Phone access is not tested on Windows.
 2. Install a Tor browser on your phone: Tor Browser on Android, or Onion Browser on iPhone.
 3. In Settings on your computer, turn on "Let my phone in" and press "Get a code".
 4. Scan the QR code to copy the address, open it in the Tor browser on your phone, and enter the code.
 
 A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget your phone when they close, so you can also set a passphrase. A phone stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a phone on the computer's page.
 
-The computer must stay on, with Moonlight running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time. A phone counts as an open page only while its browser is showing it, so tick "Stay visible when I close Moonlight" on the Visibility screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
+The computer must stay on, with Moonlight running. If it restarts while your phone's page is open, the phone can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
+
+A phone counts as an open page only while its browser is showing it, so tick "Stay visible when I close Moonlight" on the Visibility screen to stay online. There are no alerts on the phone. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
 
 ## How it works
 
