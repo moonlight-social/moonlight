@@ -22,7 +22,8 @@ async function open(storePath, key, serve) {
   const store = new Corestore(storePath), drive = new Hyperdrive(store, key ? Buffer.from(key, "hex") : undefined);
   await drive.ready();
   let serving = serve;
-  const swarm = new Hyperswarm();
+  const swarm = new Hyperswarm(), allow = swarm.server.firewall;
+  swarm.server.firewall = (peer, payload, address) => !serving || allow(peer, payload, address);
   swarm.on("connection", (socket) => { socket.on("error", () => {}); if (!serving && !socket.isInitiator) return socket.destroy(); store.replicate(socket); });
   const found = drive.findingPeers();
   const session = swarm.join(drive.discoveryKey, { server: serve, client: true });
@@ -33,7 +34,7 @@ async function open(storePath, key, serve) {
     if (!on) for (const socket of swarm.connections) if (!socket.isInitiator) socket.destroy();
     await session.refresh({ server: on, client: true }).catch(() => {});
   };
-  return { drive, swarm, serve: serveNow, announcing: () => Boolean(swarm.status(drive.discoveryKey)?.isServer), async close() { await swarm.destroy(); await drive.close(); await store.close(); } };
+  return { drive, swarm, peer: swarm.keyPair.publicKey, serve: serveNow, announcing: () => Boolean(swarm.status(drive.discoveryKey)?.isServer), async close() { await swarm.destroy(); await drive.close(); await store.close(); } };
 }
 
 export async function publish({ store, root, files, notes }) {
@@ -122,5 +123,5 @@ export async function startUpdates({ folder, root, key, version, serve = false, 
       throw e;
     } finally { busy = false; }
   }
-  return { view: () => state, install, serve: held.serve, announcing: held.announcing, async stop() { stopped = true; clearInterval(timer); await held.close(); } };
+  return { view: () => state, install, peer: held.peer, serve: held.serve, announcing: held.announcing, async stop() { stopped = true; clearInterval(timer); await held.close(); } };
 }

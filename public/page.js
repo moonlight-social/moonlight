@@ -46,9 +46,9 @@ const PATHS = {
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
 const MOONS = {
-  open: '<circle cx="12" cy="12" r="9" fill="#eaf7f6"/>',
-  met: '<circle cx="12" cy="12" r="9" fill="none" stroke="#eaf7f6" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#eaf7f6"/>',
-  hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a9cdd0" stroke-width="1.5"/>',
+  open: '<circle cx="12" cy="12" r="9" fill="#ecedef"/>',
+  met: '<circle cx="12" cy="12" r="9" fill="none" stroke="#ecedef" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#ecedef"/>',
+  hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a3a7b0" stroke-width="1.5"/>',
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
 const MARK = `<svg viewBox="0 0 64 64" width="28" height="28"><circle cx="32" cy="32" r="29" fill="#f3eeda"/><g fill="#b3ab8d" opacity=".6"><ellipse cx="21" cy="23" rx="10" ry="8"/><ellipse cx="32" cy="18" rx="8" ry="5"/><ellipse cx="37" cy="29" rx="7" ry="10" transform="rotate(-24 37 29)"/><ellipse cx="23" cy="37" rx="6" ry="5"/><circle cx="45" cy="46" r="3"/></g></svg>`;
@@ -79,7 +79,7 @@ ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` :
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });
 const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, onclick: run }, ico(name));
 const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
-const COLOURS = ["#7a2740", "#1d5a66", "#35506e", "#2a6f6a", "#5a3a6b"];
+const COLOURS = ["#7a2740", "#4a4e57", "#35506e", "#5f5a52", "#5a3a6b"];
 const nameOf = (p) => p.name || "Someone you met";
 function avatar(p, small) {
   const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0);

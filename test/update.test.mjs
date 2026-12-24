@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import HyperDHT from "hyperdht";
 import { join } from "node:path";
 import { publish, shipped, startUpdates } from "../src/release.js";
 import { startSite } from "../src/site.js";
@@ -68,7 +69,7 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   assert.deepEqual(["src/a.js", "public/x/y.png", "start.mjs", "../x", "src/../../x", "/etc/x", "node_modules/a.js", "tools/publish.mjs", "src\\x"].map(shipped), [true, true, true, false, false, false, false, false, false]);
 });
 
-test("a hidden copy stops announcing that it holds updates", { timeout: 90_000 }, async (t) => {
+test("a hidden copy stops announcing that it holds updates", { timeout: 150_000 }, async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 1, root = join(tmp, "next");
   copy(root, "0.0.2");
   const out = await publish({ store: join(tmp, "store"), root, files: walk(root) });
@@ -76,8 +77,20 @@ test("a hidden copy stops announcing that it holds updates", { timeout: 90_000 }
   const site = await startSite({ folder: join(tmp, "data"), port, updates: async (changed, serve) => (updater = await startUpdates({ folder: join(tmp, "data"), root, key: out.key, version: "0.0.2", changed, serve })) });
   t.after(async () => { await site.stop(); await out.close(); rmSync(tmp, { recursive: true, force: true }); });
   await until(() => updater?.announcing(), "a visible copy announces");
+  const dht = new HyperDHT();
+  t.after(() => dht.destroy());
+  const reach = () => new Promise((done) => {
+    const socket = dht.connect(updater.peer), end = (opened) => { clearTimeout(timer); socket.destroy(); done(opened); }, timer = setTimeout(() => end(false), 12_000);
+    socket.on("open", () => end(true)); socket.on("error", () => end(false));
+  });
+  let reached = false;
+  for (const end = Date.now() + 40_000; !reached && Date.now() < end;) reached = await reach();
+  assert.ok(reached, "never: a visible copy answers a direct connection");
+  step("a visible copy answers a direct connection");
   await ok(site, "hide", { on: true });
   await until(() => !updater.announcing(), "a hidden copy does not");
+  assert.equal(await reach(), false);
+  step("a hidden copy does not answer a direct connection");
   await ok(site, "hide", { on: false });
   await until(() => updater.announcing(), "it announces again once visible");
   const quiet = await startUpdates({ folder: join(tmp, "quiet"), root: join(tmp, "nowhere"), key: out.key, version: "0.0.1", serve: false });
