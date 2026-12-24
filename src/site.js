@@ -174,6 +174,8 @@ const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
 const PASSPHRASE_MIN = 12, WRONG_MAX = 10, WRONG_FOR = 60 * 60_000;
 const SIGNED_IN = 10;
 const slowHash = promisify(scrypt);
+const CODE_COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const securityCode = async (one, other) => (BigInt(`0x${(await slowHash([one, other].sort().join(":"), "moonlight security code", 16, CODE_COST)).toString("hex")}`) % 10n ** 24n).toString().padStart(24, "0").match(/.{4}/g).join(" ");
 const hashOf = (key) => createHash("sha256").update(key).digest("base64url");
 const PAGE = new URL("../public/", import.meta.url);
 const clip = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -441,7 +443,7 @@ export async function startSite({ folder, port, updates, restart }) {
   }
 
   function block(key, forget) {
-    const { text, name, messages, follower, following } = data.people[key];
+    const { text, name, messages, follower, following, checked } = data.people[key];
     delete data.people[key];
     rmSync(keptOf(key), { recursive: true, force: true });
     rmSync(faceOf(key), { force: true });
@@ -459,16 +461,16 @@ export async function startSite({ folder, port, updates, restart }) {
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }) };
+    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
     online?.links.get(key)?.then((link) => link.stop());
     online?.links.delete(key);
   }
   function unblock(key) {
-    const { text, name, messages, follower, following } = data.blocked[key];
+    const { text, name, messages, follower, following, checked } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, messages, posts: [], ...(follower && { follower: true }), ...(following && { following: true }) };
+    data.people[key] = { text, name, mayPhoto: false, messages, posts: [], ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     if (online?.net) linkTo(online, key);
   }
 
@@ -1077,6 +1079,8 @@ export async function startSite({ folder, port, updates, restart }) {
         else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") person.readAt = Date.now();
         else if (action === "note") { if (clip(ask.text, NOTE)) person.note = clip(ask.text, NOTE); else delete person.note; }
+        else if (action === "security-code") return { type: "application/json", bytes: JSON.stringify({ code: await securityCode(data.me.pub, ask.key) }) };
+        else if (action === "checked") { if (ask.on === true) person.checked = true; else delete person.checked; }
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto, hasCover } = await callSite(ask.key, { ask: "page" });
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");

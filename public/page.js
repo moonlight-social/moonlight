@@ -20,7 +20,7 @@ async function act(action, body = {}, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
   history.pushState(route, "");
   render();
 }
@@ -109,7 +109,8 @@ const copy = async (text) => {
   render();
 };
 const copyKey = (text) => round(ui.copied === text ? "tick" : "copy", ui.copied === text ? "Copied" : "Copy", () => copy(text));
-const nameLine = (name, text) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), h("span", { class: "small soft one", text }));
+const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
+const nameLine = (name, text, mark) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), mark, h("span", { class: "small soft one", text }));
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const dayOf = (at) => (sameDay(at, Date.now()) ? "Today" : sameDay(at, Date.now() - 864e5) ? "Yesterday" : new Date(at).toLocaleDateString([], { day: "numeric", month: "short" }));
@@ -235,14 +236,26 @@ function chat() {
   const input = h("input", { type: "text", "data-keep": `say ${p.key}`, maxLength: 2000, placeholder: `Message ${them}`, "aria-label": "Message", autocomplete: "off" });
   const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("message", { key: p.key, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
+  const showCode = async () => {
+    if (ui.code) { ui.code = null; return render(); }
+    ui.code = { key: p.key, groups: [] };
+    const r = await call("security-code", { key: p.key });
+    if (ui.code?.key !== p.key) return;
+    if (r.ok) ui.code.groups = (await r.json()).code.split(" ");
+    else Object.assign(ui, { code: null, note: (await r.json()).error });
+    render();
+  };
   return h("div", { class: "main" },
     h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar(p, true),
-      h("span", { class: "grow" }, h("strong", { text: them }), h("br"), h("span", { class: "tiny soft", text: p.online ? "Online now" : p.lastSeen ? `Offline since ${when(p.lastSeen)}` : "Offline" })),
+      h("span", { class: "grow" }, h("strong", { text: them }), checkedMark(p), h("br"), h("span", { class: "tiny soft", text: p.online ? "Online now" : p.lastSeen ? `Offline since ${when(p.lastSeen)}` : "Offline" })),
       p.online && !p.follower && !p.following && !s.phone && !s.call ? round("call", "Call", () => ringThem(p.key)) : null,
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
-      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
+      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, btn("Security code", showCode), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
+      ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
+        h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.checked === true, onchange: (e) => act("checked", { key: p.key, on: e.target.checked }) }), `Same as ${them}'s`)) : null,
       ui.blocking ? h("p", { class: "small", text: `Block ${them}? They won't be told.` }) : null,
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
@@ -550,7 +563,7 @@ function contacts() {
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => {
       const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
       return h("div", { class: "contact" }, h("div", { class: "plain" },
-        h("button", { type: "button", class: "who grow", "aria-label": `${nameOf(p)}'s posts`, onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text)),
+        h("button", { type: "button", class: "who grow", "aria-label": `${nameOf(p)}'s posts`, onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text, checkedMark(p))),
         round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => go("chat", p.key))),
         ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
           : p.note ? h("p", { class: "small memo", text: p.note }) : null);
