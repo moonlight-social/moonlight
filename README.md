@@ -8,11 +8,11 @@ Moonlight runs on a Mac, on Linux and on Windows.
 
 1. Install Node 26 or later from [nodejs.org](https://nodejs.org).
 2. Unzip `moonlight.zip`, which makes a folder named `moonlight`.
-3. Open a terminal in that folder. On Windows, open the folder, click the address bar, type `cmd` and press Enter.
-4. Run `npm ci --ignore-scripts` once. It downloads the three libraries Moonlight uses.
-5. Run `npm start`, and open the private link it prints in your browser.
+3. On a Mac, right-click `Start Moonlight.command` and choose Open. On Windows, double-click `Start Moonlight.bat`. On Linux, run `sh "Start Moonlight.command"` in a terminal.
 
-Keep the terminal window open while you use Moonlight. To stop it, press Ctrl+C there. To start it again, run `npm start` in the same folder.
+The first start downloads the three libraries Moonlight uses. Then Moonlight opens in your browser. From a terminal, `npm ci --ignore-scripts` and then `npm start` do the same, and print the private link to open.
+
+Keep the window that opened while you use Moonlight. Closing it, or pressing Ctrl+C there, stops Moonlight.
 
 Your name, messages, page and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 

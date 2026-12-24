@@ -1,0 +1,18 @@
+Moonlight
+
+Moonlight lets you message people and share a page from your own computer. It runs on a Mac, on Windows and on Linux.
+
+1. Install Node 26 or later from https://nodejs.org. You do this once.
+
+2. Start Moonlight.
+   On a Mac: right-click "Start Moonlight.command" and choose Open. The first time, macOS asks you to confirm.
+   On Windows: double-click "Start Moonlight.bat". If Windows shows a warning, choose "More info", then "Run anyway".
+   On Linux: open a terminal in this folder and run: sh "Start Moonlight.command"
+
+3. The first start sets Moonlight up, which needs the internet and takes under a minute. Then Moonlight opens in your browser.
+
+Keep the window that opened while you use Moonlight. Closing it stops Moonlight, and nobody can reach you until you start it again.
+
+Your name, messages, page and keys are kept in a folder named ".moonlight" in your home folder. Nothing backs it up.
+
+README.md has the rest: using Moonlight from your phone, how it works, and its limits.
