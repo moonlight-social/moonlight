@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, hadCode: false, posting: false, picked: 0, loaded: 0, deleting: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, hadCode: false, loaded: 0, deleting: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body, type) {
   const r = await call(action, body, type);
@@ -42,6 +42,7 @@ const own = (cls, html) => { const e = h("span", { class: cls, "aria-hidden": "t
 const PATHS = {
   feed: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', messages: '<path d="M4 5h16v11H9l-5 4z"/>', pages: '<path d="M6 3h9l4 4v14H6zM15 3v4h4"/>', find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -203,55 +204,174 @@ function post(p, who) {
     p.text ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null);
 }
-const chosen = [];
-function unchoose(index) {
-  for (const item of index === undefined ? chosen.splice(0) : chosen.splice(index, 1)) URL.revokeObjectURL(item.url);
-  ui.picked = chosen.length;
+const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
+const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
+const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
+const kindOf = (file) => file.type.split(";")[0];
+const maker = h("dialog", { class: "maker", "aria-label": "New post", tabIndex: -1 });
+let make = null;
+document.body.append(maker);
+maker.addEventListener("cancel", (e) => { e.preventDefault(); if (!make?.busy) closeMaker(); });
+
+function openMaker() {
+  make = { step: "pick", text: "", note: "", zoom: 1, shape: 0 };
+  drawMaker();
+  maker.showModal();
 }
-function composer() {
-  const pick = (e) => {
-    for (const file of e.target.files) {
-      if (chosen.length >= 4) { ui.note = "A post holds up to 4 photos or videos."; break; }
-      if (file.size > 50_000_000) { ui.note = `${file.name} is over 50 MB.`; continue; }
-      chosen.push({ file, url: URL.createObjectURL(file) });
-    }
-    e.target.value = "";
-    ui.picked = chosen.length;
-    last = ""; render();
-  };
-  const thumb = ({ file, url }, index) => h("div", { class: "thumb" },
-    file.type.startsWith("image/") ? h("img", { src: url, alt: file.name }) : file.type.startsWith("video/") ? [h("video", { src: `${url}#t=0.1`, muted: true, playsInline: true, preload: "metadata", "aria-label": file.name }), h("span", { class: "tag", text: "Video" })] : h("span", { class: "tiny soft any", text: file.name }),
-    h("button", { type: "button", "aria-label": `Remove ${file.name}`, text: "×", onclick: () => { unchoose(index); last = ""; render(); } }));
-  const send = async (e) => {
-    e.preventDefault();
-    const form = e.target, files = chosen.map((item) => item.file), text = form.text.value, media = [];
-    ui.posting = true; render();
-    for (const file of files) {
-      const r = await call("media", file, file.type || "application/octet-stream");
-      if (!r.ok) { ui.posting = false; ui.note = r.status === 413 ? "That file is over 50 MB." : (await r.json()).error; return render(); }
-      media.push((await r.json()).id);
-    }
-    ui.posting = false;
-    if (await act("post-create", { text, media })) {
-      for (const e of document.querySelectorAll("[data-keep=post]")) e.value = "";
-      unchoose();
-    }
-    last = ""; render();
-  };
-  return h("form", { class: "card compose", onsubmit: send }, h("div", { class: "in" },
-    h("textarea", { name: "text", "data-keep": "post", rows: 3, maxLength: 5000, placeholder: "Write a post", "aria-label": "Post text" }),
-    chosen.length ? h("div", { class: "thumbs" }, chosen.map(thumb)) : null,
-    h("div", { class: "acts" }, chosen.length < 4 ? h("label", { class: "btn pick" }, ico("plus", 18), chosen.length ? "Add another" : "Photos or video", h("input", { type: "file", multiple: true, onchange: pick, accept: "image/jpeg,image/png,image/webp,video/mp4,video/webm" })) : null,
-      h("span", { class: "grow" }), h("button", { class: "btn red", disabled: ui.posting, text: ui.posting ? "Posting…" : "Post" })),
-    h("p", { class: "tiny soft", text: "Up to 4 photos or videos, 50 MB each." })));
+function stopCamera() {
+  clearInterval(make.tick);
+  if (make.recorder && make.recorder.state !== "inactive") { make.recorder.onstop = null; make.recorder.stop(); }
+  for (const track of make.stream?.getTracks() ?? []) track.stop();
+  make.stream = make.recorder = null;
 }
+function drop() {
+  for (const url of [make.url, make.outUrl]) if (url) URL.revokeObjectURL(url);
+  Object.assign(make, { file: null, url: null, out: null, outUrl: null, img: null, zoom: 1, shape: 0 });
+}
+function closeMaker(sure) {
+  if (make.step === "camera") { stopCamera(); make.step = "pick"; }
+  if (!sure && (make.file || make.text.trim())) { make.leaving = true; return drawMaker(); }
+  drop();
+  make = null;
+  maker.close();
+  maker.replaceChildren();
+}
+async function take(file) {
+  const m = make, type = kindOf(file);
+  if (!KINDS.includes(type)) { m.note = "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video."; return drawMaker(); }
+  if (file.size > FILE_MAX) { m.note = "That file is over 50 MB."; return drawMaker(); }
+  drop();
+  Object.assign(m, { file, url: URL.createObjectURL(file), video: type.startsWith("video/"), note: "", step: "frame" });
+  if (!m.video) {
+    const img = new Image();
+    img.src = m.url;
+    try { await img.decode(); } catch { if (make !== m) return; drop(); m.step = "pick"; m.note = "That photo can't be opened."; return drawMaker(); }
+    if (make !== m) return;
+    Object.assign(m, { img, w: img.naturalWidth, h: img.naturalHeight, cx: img.naturalWidth / 2, cy: img.naturalHeight / 2 });
+  }
+  drawMaker();
+}
+function region(m) {
+  const r = m.shape || m.w / m.h, wide = m.w / m.h > r, vw = (wide ? m.h * r : m.w) / m.zoom, vh = (wide ? m.h : m.w / r) / m.zoom;
+  m.cx = Math.min(m.w - vw / 2, Math.max(vw / 2, m.cx));
+  m.cy = Math.min(m.h - vh / 2, Math.max(vh / 2, m.cy));
+  return { r, vw, vh, x: m.cx - vw / 2, y: m.cy - vh / 2 };
+}
+async function framed(m) {
+  if (m.video || (!m.shape && m.zoom === 1)) return m.file;
+  const { vw, vh, x, y } = region(m), k = Math.min(1, 2048 / Math.max(vw, vh)), canvas = h("canvas", { width: Math.round(vw * k), height: Math.round(vh * k) }), ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(m.img, x, y, vw, vh, 0, 0, canvas.width, canvas.height);
+  return new File([await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.9))], "photo.jpg", { type: "image/jpeg" });
+}
+async function startCamera() {
+  const m = make;
+  m.note = "";
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } } }); }
+  catch (e) { m.note = e.name === "NotAllowedError" ? "Your browser blocked the camera. Allow it for Moonlight, then try again." : "No camera was found on this computer."; return void (make === m && drawMaker()); }
+  if (make !== m || m.step !== "pick") return void stream.getTracks().forEach((track) => track.stop());
+  Object.assign(m, { stream, step: "camera", mode: "photo" });
+  drawMaker();
+}
+async function sound(m) {
+  if (m.stream.getAudioTracks().length) return;
+  try {
+    const heard = await navigator.mediaDevices.getUserMedia({ audio: true });
+    for (const track of heard.getAudioTracks()) m.stream ? m.stream.addTrack(track) : track.stop();
+  } catch { m.note = "Your browser blocked the microphone, so the video will have no sound."; }
+}
+function snap(view) {
+  const canvas = h("canvas", { width: view.videoWidth, height: view.videoHeight });
+  if (!canvas.width) return;
+  canvas.getContext("2d").drawImage(view, 0, 0);
+  canvas.toBlob((blob) => { if (!make?.stream || !blob) return; stopCamera(); take(new File([blob], "photo.jpg", { type: "image/jpeg" })); }, "image/jpeg", 0.92);
+}
+function record(shutter, time) {
+  const m = make, type = window.MediaRecorder && ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type) { m.note = "This browser can't record video."; return drawMaker(); }
+  const rec = new MediaRecorder(m.stream, { mimeType: type, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 }), parts = [], began = Date.now(), stop = () => rec.state !== "inactive" && rec.stop();
+  let size = 0;
+  rec.ondataavailable = (e) => { parts.push(e.data); size += e.data.size; if (size > 46_000_000) stop(); };
+  rec.onstop = () => { stopCamera(); take(new File(parts, type.startsWith("video/mp4") ? "video.mp4" : "video.webm", { type: type.split(";")[0] })); };
+  m.tick = setInterval(() => { const sec = Math.floor((Date.now() - began) / 1000); time.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; if (sec >= 120) stop(); }, 250);
+  m.recorder = rec;
+  rec.start(1000);
+  time.textContent = "0:00";
+  shutter.classList.add("rec");
+  shutter.setAttribute("aria-label", "Stop recording");
+}
+async function share() {
+  const m = make, media = [];
+  if (!m.out && !m.text.trim()) { m.note = "Write something first."; return drawMaker(); }
+  Object.assign(m, { busy: true, note: "" });
+  drawMaker();
+  const failed = async (r) => { Object.assign(m, { busy: false, note: r.status === 413 ? "That file is over 50 MB." : (await r.json()).error }); drawMaker(); };
+  if (m.out) {
+    const r = await call("media", m.out, kindOf(m.out));
+    if (!r.ok) return failed(r);
+    media.push((await r.json()).id);
+  }
+  const r = await call("post-create", { text: m.text, media });
+  if (!r.ok) return failed(r);
+  closeMaker(true);
+  last = ""; render();
+}
+function drawMaker() {
+  const m = make, back = (run) => round("back", "Back", () => m.busy || run(), "bare"), go = (label, run) => h("button", { type: "button", class: "do", disabled: m.busy, text: label, onclick: run });
+  const file = (label, cls, more = {}) => h("label", { class: `btn pick ${cls}` }, label, h("input", { type: "file", accept: KINDS.join(","), onchange: (e) => e.target.files[0] && take(e.target.files[0]), ...more }));
+  let bar, body;
+  if (m.step === "pick") {
+    bar = [round("close", "Close", () => closeMaker(), "bare"), "New post"];
+    body = h("div", { class: "drop", ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); } },
+      ico("photo", 56), h("p", { text: HERE ? "Drag a photo or video here" : "Choose a photo or video" }),
+      h("div", { class: "acts" }, file(HERE ? "Choose from this computer" : "Choose from this phone", "red"),
+        CAMERA ? h("button", { type: "button", class: "btn", onclick: startCamera }, ico("camera", 18), "Use the camera") : HERE ? null : [file("Take a photo", "", { accept: "image/*", capture: "environment" }), file("Record a video", "", { accept: "video/*", capture: "environment" })]),
+      h("p", { class: "tiny soft", text: "A post holds one photo or video of up to 50 MB." }),
+      h("button", { type: "button", class: "link", text: "Post text only", onclick: () => { Object.assign(m, { step: "text", note: "" }); drawMaker(); } }));
+  } else if (m.step === "camera") {
+    const view = h("video", { class: "live", autoplay: true, muted: true, playsInline: true }), time = h("span", { class: "small", role: "timer" });
+    view.srcObject = m.stream;
+    const shutter = h("button", { type: "button", class: `shutter ${m.mode}`, "aria-label": m.mode === "photo" ? "Take the photo" : "Start recording", onclick: () => (m.mode === "photo" ? snap(view) : m.recorder ? m.recorder.stop() : record(shutter, time)) });
+    const mode = (name, label) => h("button", { type: "button", "aria-pressed": String(m.mode === name), text: label, onclick: async () => { if (m.recorder || m.mode === name) return; m.mode = name; if (name === "video") await sound(m); if (make === m && m.step === "camera") drawMaker(); } });
+    bar = [back(() => { stopCamera(); m.step = "pick"; drawMaker(); }), "Camera"];
+    body = [h("div", { class: "stage" }, view), h("div", { class: "camrow" }, h("div", { class: "tools" }, mode("photo", "Photo"), mode("video", "Video")), shutter, time)];
+  } else if (m.step === "frame") {
+    bar = [back(() => { drop(); m.step = "pick"; drawMaker(); }), m.video ? "Preview" : "Crop", go("Next", async () => { m.out = await framed(m); m.outUrl = m.out === m.file ? m.url : URL.createObjectURL(m.out); m.step = "text"; if (make === m) drawMaker(); })];
+    if (m.video) body = h("div", { class: "stage" }, h("video", { src: m.url, controls: true, playsInline: true }));
+    else {
+      const pic = h("img", { src: m.url, alt: "", draggable: false }), frame = h("div", { class: "frame", tabIndex: 0, role: "img", "aria-label": "Your photo. Drag it, or press the arrow keys, to move it in the frame.", style: `--r:${region(m).r}` }, pic);
+      const place = () => { const { vw, x, y } = region(m), k = frame.clientWidth / vw; Object.assign(pic.style, { width: `${m.w * k}px`, height: `${m.h * k}px`, left: `${-x * k}px`, top: `${-y * k}px` }); };
+      let from = null;
+      frame.onpointerdown = (e) => { from = [e.clientX, e.clientY]; frame.setPointerCapture(e.pointerId); };
+      frame.onpointermove = (e) => { if (!from) return; const k = frame.clientWidth / region(m).vw; m.cx -= (e.clientX - from[0]) / k; m.cy -= (e.clientY - from[1]) / k; from = [e.clientX, e.clientY]; place(); };
+      frame.onpointerup = frame.onpointercancel = () => { from = null; };
+      frame.onkeydown = (e) => { const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!by) return; e.preventDefault(); m.cx += (by[0] * m.w) / 40; m.cy += (by[1] * m.h) / 40; place(); };
+      new ResizeObserver(place).observe(frame);
+      body = [h("div", { class: "stage" }, frame), h("div", { class: "tools" }, SHAPES.map(([label, r]) => h("button", { type: "button", "aria-pressed": String(m.shape === r), text: label, onclick: () => { m.shape = r; drawMaker(); } })),
+        h("input", { type: "range", min: 1, max: 3, step: 0.01, value: m.zoom, "aria-label": "Zoom", oninput: (e) => { m.zoom = Number(e.target.value); place(); } }))];
+    }
+  } else {
+    const counted = () => `${m.text.length.toLocaleString()} / ${TEXT_MAX.toLocaleString()}`, count = h("span", { class: "tiny soft", text: counted() });
+    bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), "New post", go(m.busy ? "Sharing…" : "Share", share)];
+    body = h("div", { class: `write ${m.out ? "" : "solo"}` }, m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
+      h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
+        h("textarea", { rows: 6, maxLength: TEXT_MAX, "data-first": "1", placeholder: m.out ? "Write a caption" : "Write a post", "aria-label": m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count));
+  }
+  maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
+    m.leaving ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard this post?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
+    m.note ? h("p", { class: "note", role: "status", text: m.note }) : null, body));
+  (maker.querySelector("[data-first]") ?? maker).focus();
+}
+const newPost = () => h("button", { type: "button", class: "btn red", onclick: openMaker }, ico("plus", 18), "New post");
 function feed() {
   const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Feed" }), note(), composer(),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Feed" }), newPost()), note(),
     all.length ? all.map(([p, who]) => post(p, who)) : h("p", { class: "small soft", text: "Your posts appear here, with posts from people who gave you access to theirs." })));
 }
-const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Your posts" }), note(), myPage(),
-  s.posts.length ? s.posts.map((p) => post(p, null)) : h("p", { class: "small soft", text: "You haven't posted yet. Write a post in your feed." }), shared()));
+const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), myPage(),
+  s.posts.length ? s.posts.map((p) => post(p, null)) : h("p", { class: "small soft", text: "You haven't posted yet." }), shared()));
 
 async function loadTheirs(key) {
   ui.theirs[key] = { loading: true }; render();
@@ -377,7 +497,7 @@ function render() {
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   const now = JSON.stringify([s, route, ui, lost, gate]);
   if (now === last) return;
-  const playing = [...app.querySelectorAll("video:not(.thumb video)")].find((v) => !v.paused && !v.ended);
+  const playing = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
   if (playing) return void playing.addEventListener("pause", render, { once: true });
   last = now;
   const kept = new Map([...app.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.value]));

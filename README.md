@@ -40,7 +40,7 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 3. While online and looking, the site leaves an encrypted profile on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It is signed with a throwaway key, so nobody else can change it, and it carries no name, photo or address.
 4. A request to meet is another sealed note, under a key only the two people can work out. Strangers never connect to each other. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. People who have met connect their computers directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
-6. Messages go over that connection. So do each person's name, a title, a few lines about them, one photo and their posts. A post holds text and up to 4 photos or videos of up to 50 MB each. Only the people a person gives access to can see them.
+6. Messages go over that connection. So do each person's name, a title, a few lines about them, one photo and their posts. A post holds text and one photo or video of up to 50 MB. Only the people a person gives access to can see them.
 7. Each of those people's computers keeps a copy of the owner's posts, so their feed shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers connect. A person running changed software could keep theirs.
 8. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 

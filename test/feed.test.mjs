@@ -27,31 +27,34 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   assert.equal((await call(b, "media", Buffer.from("x"), "text/html")).status, 400, "a web page is refused as media");
   const film = randomBytes(1_300_000), shot = randomBytes(40_000);
   const filmId = (await (await ok(b, "media", film, "video/mp4")).json()).id, shotId = (await (await ok(b, "media", shot, "image/jpeg")).json()).id;
-  await ok(b, "post-create", { text: "First light on the estuary", media: [filmId, shotId] });
-  assert.equal(b.view().posts.length, 1);
+  assert.equal((await call(b, "post-create", { text: "Two files", media: [filmId, shotId] })).status, 400, "a post with two files is refused");
+  await ok(b, "post-create", { text: "First light on the estuary", media: [filmId] });
+  await ok(b, "post-create", { text: "The same morning", media: [shotId] });
+  assert.deepEqual(b.view().posts.map((p) => p.media.length), [1, 1], "each post holds its one file");
   await new Promise((r) => setTimeout(r, 3000));
   assert.deepEqual(A().posts ?? [], [], "nothing reaches A before B lets them open the page");
 
   await ok(b, "share", { key: B().key, on: true });
-  await until(() => A().posts?.[0]?.media.every((m) => m.have), "once B shares, the post and both files reach A");
-  assert.equal(A().posts[0].text, "First light on the estuary");
+  await until(() => A().posts?.length === 2 && A().posts.every((p) => p.media.every((m) => m.have)), "once B shares, both posts and their files reach A");
+  assert.deepEqual(A().posts.map((p) => p.text), ["The same morning", "First light on the estuary"]);
   const got = async (id) => Buffer.from(await (await ok(a, "media-get", { key: A().key, id })).arrayBuffer());
   assert.ok((await got(filmId)).equals(film), "the 1.3 MB video arrived whole");
   assert.ok((await got(shotId)).equals(shot), "the photo arrived whole");
 
-  await ok(b, "post-create", { text: "Second post" });
-  await until(() => A().posts.length === 2 && A().posts[0].text === "Second post", "a new post reaches A without asking");
+  await ok(b, "post-create", { text: "Third post" });
+  await until(() => A().posts.length === 3 && A().posts[0].text === "Third post", "a new post reaches A without asking");
 
   await ok(b, "hide", { on: true });
   await until(() => !A().online, "B goes offline");
-  assert.equal(A().posts.length, 2, "A keeps B's posts while B is offline");
+  assert.equal(A().posts.length, 3, "A keeps B's posts while B is offline");
   assert.ok((await got(filmId)).equals(film), "and still plays the video from its own copy");
   await ok(b, "post-delete", { id: b.view().posts.find((p) => p.text === "First light on the estuary").id });
   await ok(b, "hide", { on: false });
-  await until(() => A().online && A().posts.length === 1, "when B returns, the post B deleted leaves A's copy");
+  await until(() => A().online && A().posts.length === 2, "when B returns, the post B deleted leaves A's copy");
   assert.equal((await call(a, "media-get", { key: A().key, id: filmId })).status, 404, "with its video");
   const kept = join(folders[0], "kept");
-  assert.deepEqual(readdirSync(kept).flatMap((d) => readdirSync(join(kept, d))), [], "and its files are deleted from A's computer");
+  assert.deepEqual(readdirSync(kept).flatMap((d) => readdirSync(join(kept, d))), [shotId], "and its video is deleted from A's computer, leaving the other post's photo");
+  assert.ok((await got(shotId)).equals(shot), "which still opens");
   assert.ok(!existsSync(join(folders[1], "media", filmId)), "and from B's");
 
   await ok(b, "share", { key: B().key, on: false });

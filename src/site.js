@@ -15,7 +15,7 @@ const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
-const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
+const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
@@ -412,7 +412,9 @@ export async function startSite({ folder, port, updates, restart }) {
         return { type: item.type, bytes: readFileSync(join(ask.key ? keptOf(ask.key) : mediaDir, item.id)) };
       }
       if (action === "post-create") {
-        const media = (Array.isArray(ask.media) ? ask.media : []).slice(0, MEDIA_EACH).map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
+        const ids = Array.isArray(ask.media) ? ask.media : [];
+        if (ids.length > MEDIA_NEW) throw new Refusal(400, "A post holds one photo or video");
+        const media = ids.map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
         if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
         for (const m of media) uploaded.delete(m.id);
         data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media });
