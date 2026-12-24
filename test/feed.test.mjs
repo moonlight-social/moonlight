@@ -1,0 +1,60 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startSite } from "../src/site.js";
+import { call, ok, openPage, step, until } from "./help.mjs";
+
+test("posts reach the people who may open a page, and stay with them", { timeout: 150_000 }, async (t) => {
+  const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
+  const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + i })));
+  t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
+  const [a, b] = sites, word = `test-${randomUUID()}`;
+  await ok(a, "name", { name: "Rowan" }); await ok(b, "name", { name: "Mirren" });
+  await Promise.all(sites.map(openPage));
+  await ok(a, "look", { words: word, text: "profile A" });
+  await ok(b, "look", { words: word, text: "profile B" });
+  await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other");
+  await ok(a, "ask", { pub: a.view().seen[0].pub });
+  await until(() => b.view().asking.length, "B is asked");
+  await ok(b, "accept", { pub: b.view().asking[0].pub });
+  const A = () => a.view().people[0], B = () => b.view().people[0];
+  await until(() => A()?.online && B()?.online, "they are connected");
+
+  assert.equal((await call(b, "post-create", { text: " " })).status, 400, "an empty post is refused");
+  assert.equal((await call(b, "media", Buffer.from("x"), "text/html")).status, 400, "a web page is refused as media");
+  const film = randomBytes(1_300_000), shot = randomBytes(40_000);
+  const filmId = (await (await ok(b, "media", film, "video/mp4")).json()).id, shotId = (await (await ok(b, "media", shot, "image/jpeg")).json()).id;
+  await ok(b, "post-create", { text: "First light on the estuary", media: [filmId, shotId] });
+  assert.equal(b.view().posts.length, 1);
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.deepEqual(A().posts ?? [], [], "nothing reaches A before B lets them open the page");
+
+  await ok(b, "share", { key: B().key, on: true });
+  await until(() => A().posts?.[0]?.media.every((m) => m.have), "once B shares, the post and both files reach A");
+  assert.equal(A().posts[0].text, "First light on the estuary");
+  const got = async (id) => Buffer.from(await (await ok(a, "media-get", { key: A().key, id })).arrayBuffer());
+  assert.ok((await got(filmId)).equals(film), "the 1.3 MB video arrived whole");
+  assert.ok((await got(shotId)).equals(shot), "the photo arrived whole");
+
+  await ok(b, "post-create", { text: "Second post" });
+  await until(() => A().posts.length === 2 && A().posts[0].text === "Second post", "a new post reaches A without asking");
+
+  await ok(b, "hide", { on: true });
+  await until(() => !A().online, "B goes offline");
+  assert.equal(A().posts.length, 2, "A keeps B's posts while B is offline");
+  assert.ok((await got(filmId)).equals(film), "and still plays the video from its own copy");
+  await ok(b, "post-delete", { id: b.view().posts.find((p) => p.text === "First light on the estuary").id });
+  await ok(b, "hide", { on: false });
+  await until(() => A().online && A().posts.length === 1, "when B returns, the post B deleted leaves A's copy");
+  assert.equal((await call(a, "media-get", { key: A().key, id: filmId })).status, 404, "with its video");
+  const kept = join(folders[0], "kept");
+  assert.deepEqual(readdirSync(kept).flatMap((d) => readdirSync(join(kept, d))), [], "and its files are deleted from A's computer");
+  assert.ok(!existsSync(join(folders[1], "media", filmId)), "and from B's");
+
+  await ok(b, "share", { key: B().key, on: false });
+  await until(() => !A().shares && !A().posts.length, "when B stops sharing, A's copies of B's posts go");
+  step("done");
+});

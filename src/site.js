@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
@@ -14,6 +14,15 @@ const QUIET = 30_000;
 const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
+const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
+const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000;
+const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const tidyPost = (post) => {
+  if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
+  const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
+  const text = clip(post.text, POST_TEXT);
+  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media } : null;
+};
 const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
 const PASSPHRASE_MIN = 12, WRONG_MAX = 10, WRONG_FOR = 60 * 60_000;
 const SIGNED_IN = 10;
@@ -46,6 +55,12 @@ export async function startSite({ folder, port }) {
   data.page ??= { title: "", text: "" };
   data.hidden ??= false;
   data.declined ??= {};
+  data.posts ??= [];
+  const mediaDir = join(folder, "media"), keptDir = join(folder, "kept");
+  mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
+  mkdirSync(keptDir, { recursive: true, mode: 0o700 });
+  const keptOf = (key) => join(keptDir, hashOf(key));
+  const uploaded = new Map();
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
   save();
 
@@ -57,7 +72,7 @@ export async function startSite({ folder, port }) {
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing;
 
   const view = () => ({
-    state, trouble, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden,
+    state, trouble, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts,
     looking: data.looking && { words: data.looking.words, text: data.looking.text },
     seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, text: o.text })),
@@ -199,6 +214,7 @@ export async function startSite({ folder, port }) {
   function block(key, forget) {
     const { text, name, messages } = data.people[key];
     delete data.people[key];
+    rmSync(keptOf(key), { recursive: true, force: true });
     data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
@@ -208,7 +224,7 @@ export async function startSite({ folder, port }) {
   function unblock(key) {
     const { text, name, messages } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, messages };
+    data.people[key] = { text, name, mayPhoto: false, messages, posts: [] };
     if (online?.net) linkTo(online, key);
   }
 
@@ -284,8 +300,24 @@ export async function startSite({ folder, port }) {
       reply = { ok: true };
     } else if (call.ask === "hello") {
       person.name = clip(call.name, 40); person.shares = call.shares === true;
+      if (!person.shares && person.posts?.length) { person.posts = []; rmSync(keptOf(key), { recursive: true, force: true }); }
       save(); show();
+      fetchPosts(key);
       reply = { ok: true };
+    } else if (call.ask === "news") {
+      fetchPosts(key);
+      reply = { ok: true };
+    } else if (call.ask === "posts" && person.mayPhoto) {
+      reply = { ok: true, posts: data.posts.slice(0, POSTS_SENT) };
+    } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
+      const item = data.posts.flatMap((post) => post.media).find((m) => m.id === call.media);
+      if (item && call.from < item.size) {
+        const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - call.from));
+        readSync(file, part, 0, part.length, call.from);
+        closeSync(file);
+        reply = { ok: true };
+        bytes = part;
+      }
     } else if (call.ask === "page" && person.mayPhoto) {
       reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType) };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
@@ -295,6 +327,40 @@ export async function startSite({ folder, port }) {
     socket.write(pack({ ...reply, type: "answer", id: call.id }, bytes));
   }
 
+  const fetching = new Set(), again = new Set();
+  async function fetchPosts(key) {
+    if (!isHere(key) || !data.people[key]?.shares) return;
+    if (fetching.has(key)) return void again.add(key);
+    fetching.add(key);
+    try {
+      const { ok, posts } = await callSite(key, { ask: "posts" });
+      const person = data.people[key];
+      if (!ok || !Array.isArray(posts) || !person) return;
+      const had = new Set((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
+      const now = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean).sort((a, b) => b.at - a.at);
+      const wanted = new Set(now.flatMap((post) => post.media).map((m) => m.id));
+      for (const id of had) if (!wanted.has(id)) rmSync(join(keptOf(key), id), { force: true });
+      for (const m of now.flatMap((post) => post.media)) m.have = had.has(m.id);
+      person.posts = now;
+      save(); show();
+      mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
+      for (const m of now.flatMap((post) => post.media)) {
+        if (m.have) continue;
+        const parts = [];
+        for (let got = 0; got < m.size; ) {
+          const part = await callSite(key, { ask: "media", media: m.id, from: got });
+          if (!part.ok || !part.bytes.length || got + part.bytes.length > m.size) throw new Error("stopped");
+          parts.push(part.bytes); got += part.bytes.length;
+        }
+        if (data.people[key]?.posts !== now) return;
+        writeFileSync(join(keptOf(key), m.id), Buffer.concat(parts), { mode: 0o600 });
+        m.have = true;
+        save(); show();
+      }
+    } catch {} finally { fetching.delete(key); if (again.delete(key)) fetchPosts(key); }
+  }
+  const tellNews = () => { for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
+
   async function theirPhoto(key) {
     const { ok, photoType, bytes } = await callSite(key, { ask: "photo" });
     if (!ok || !PHOTO_TYPES.includes(photoType) || !bytes.length || bytes.length > PHOTO_MAX) throw new Refusal(403, "They aren't sharing a photo with you");
@@ -303,16 +369,40 @@ export async function startSite({ folder, port }) {
 
   async function owner(action, body, type) {
     if (action === "photo") {
-      if (!PHOTO_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP of up to 1 MB");
+      if (!PHOTO_TYPES.includes(type) || !body.length || body.length > PHOTO_MAX) throw new Refusal(400, "Choose a JPEG, PNG or WebP of up to 1 MB");
       writeFileSync(photoFile, body, { mode: 0o600 });
       data.photoType = type;
+    } else if (action === "media") {
+      if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video, of up to 50 MB");
+      const id = randomUUID();
+      writeFileSync(join(mediaDir, id), body, { mode: 0o600 });
+      uploaded.set(id, { id, type, size: body.length });
+      return { type: "application/json", bytes: JSON.stringify({ id }) };
     } else {
       const ask = JSON.parse(body.toString() || "{}");
       if (action === "my-photo") {
         if (!data.photoType) throw new Refusal(404, "No photo yet");
         return { type: data.photoType, bytes: readFileSync(photoFile) };
       }
-      if (action === "look") {
+      if (action === "media-get") {
+        if (!isId(ask.id)) throw new Refusal(404, "No such file");
+        const from = ask.key ? data.people[ask.key]?.posts : data.posts, item = (from ?? []).flatMap((post) => post.media).find((m) => m.id === ask.id && (!ask.key || m.have));
+        if (!item) throw new Refusal(404, "No such file");
+        return { type: item.type, bytes: readFileSync(join(ask.key ? keptOf(ask.key) : mediaDir, item.id)) };
+      }
+      if (action === "post-create") {
+        const media = (Array.isArray(ask.media) ? ask.media : []).slice(0, MEDIA_EACH).map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
+        if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
+        for (const m of media) uploaded.delete(m.id);
+        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media });
+        tellNews();
+      } else if (action === "post-delete") {
+        const post = data.posts.find((x) => x.id === ask.id);
+        if (!post) throw new Refusal(404, "That post has gone");
+        data.posts = data.posts.filter((x) => x !== post);
+        for (const m of post.media) rmSync(join(mediaDir, m.id), { force: true });
+        tellNews();
+      } else if (action === "look") {
         const words = sameWords(clip(ask.words, 200)), text = clip(ask.text, 280);
         if (!words || !text) throw new Refusal(400, "Give your topic words and a short profile");
         const seed = randomBytes(32), pair = pairOfKeys(seed);
@@ -348,6 +438,7 @@ export async function startSite({ folder, port }) {
         const person = data.people[ask.key];
         if (!person) throw new Refusal(404, "No such person");
         if (action === "share") { person.mayPhoto = ask.on === true; hello(ask.key); }
+        else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") person.readAt = Date.now();
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto } = await callSite(ask.key, { ask: "page" });
@@ -458,7 +549,7 @@ export async function startSite({ folder, port }) {
       if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open the page with your own link" });
       if (request.method === "GET" && files[request.url]) {
         const [name, type] = files[request.url];
-        return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
+        return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
       }
       if (request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
@@ -478,7 +569,7 @@ export async function startSite({ folder, port }) {
         return settle();
       }
       if (request.method !== "POST" || !request.url.startsWith("/api/")) return json(404, { error: "Nothing here" });
-      const { type, bytes } = await owner(request.url.slice(5), await read(request, PHOTO_MAX), request.headers["content-type"]);
+      const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, action === "media" ? MEDIA_MAX : PHOTO_MAX), request.headers["content-type"]);
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
     } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work" }); }
   }
