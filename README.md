@@ -1,6 +1,6 @@
 # Moonlight
 
-Moonlight is a messaging app and a place for your own posts, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who uses the same topic words can read your profile, so leave your name out of it.
+Moonlight is a messaging app and a place for your own posts, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who searches one of your topics sees your name and description. Write there only what a stranger may read.
 
 ## Run it
 
@@ -14,7 +14,7 @@ The first start downloads the three libraries Moonlight uses. Then Moonlight ope
 
 Keep the window that opened while you use Moonlight. Closing it, or pressing Ctrl+C there, stops Moonlight.
 
-Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. For a second person on the same computer, run `node start.mjs <folder> <port>`.
+Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. To move to another computer, stop Moonlight, copy that folder to the new computer's home folder and start Moonlight there. Never run two copies of one folder at once. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
 `npm test` drives made-up people over Holepunch's live network, in about a minute and a half.
 
@@ -22,9 +22,9 @@ Your name, messages, posts and keys stay in the folder `.moonlight` in your home
 
 Your phone opens the same page through [Tor](https://www.torproject.org), at a private `.onion` address made on your computer. It needs no account, no domain and no change to your router. The traffic is encrypted all the way between your phone and your computer.
 
-1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Moonlight starts and stops it itself. Phone access is not tested on Windows.
+1. Install Tor on your computer: `brew install tor` on a Mac, or `sudo apt install tor` on Ubuntu or Debian. Settings shows the command while Tor is missing. Moonlight starts and stops Tor itself. Phone access is not tested on Windows.
 2. Install a Tor browser on your phone: Tor Browser on Android, or Onion Browser on iPhone.
-3. In Settings on your computer, turn on "Let my phone in" and press "Get a code".
+3. In Settings on your computer, turn on "Phone access" and press "Get a code".
 4. Scan the QR code to copy the address, open it in the Tor browser on your phone, and enter the code.
 
 A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers often forget your phone when they close, so you can also set a passphrase. A phone stays signed in until you remove it, or until its browser forgets. After 10 wrong passphrases in an hour, no more are taken until the hour passes. You can remove a phone on the computer's page.
@@ -37,14 +37,15 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 
 1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on phones they have added.
 2. The site is online only while the page is open, or while "Stay visible when the browser is closed" is ticked. While you are Hidden it is offline even with the page open, and choosing Hidden unticks that box. Otherwise it leaves the network, and nothing can reach it.
-3. While online and looking, the site leaves an encrypted profile on Holepunch's network, on about 20 computers near a topic made from the person's words. Anyone who types the same words can find and read it. It is signed with a throwaway key, so nobody else can change it, and it carries no name, photo or address.
+3. A person's profile holds their name, photo, background picture, title, description and topics. A person searches up to 10 topics at once, each on its own, and can pause or remove any of them. While online and searching, the site leaves an encrypted record on Holepunch's network for each topic, on about 20 computers near it. The record holds the person's name and description. Anyone who searches the same topic can find and read it. It is signed with a throwaway key, a new one for each topic, so nobody else can change it. It carries no photo or address. Search can also make a private code of 12 random digits, to give to someone another way. Only people who enter that code find each other under it.
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
-6. Messages go over that direct link, each with text, one photo or video of up to 50 MB, or both. The receiving computer keeps the file, and the same clean-up below applies to it. So do each person's name, a title, a few lines about them, one photo, one background picture and their posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. Only the people a person gives access to can see them.
+6. Messages go over that direct link, each with text, one photo or video of up to 50 MB, or both. The receiving computer keeps the file, and the same clean-up below applies to it. So do each person's name, title, description, photo, background picture and posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. Only the people a person gives access to can see them. Each of those people's computers keeps the photo, and shows it beside the person's name.
 7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers reach each other. A person running changed software could keep theirs.
 8. A person who may see a post can react to it with one of six emoji, comment on it, and react to a comment. Each goes to the computer of the person who posted, so that person must be online. Everyone who may see the post then sees it, with the commenter's name and nobody's key. The person who posted can delete any comment on it. A post holds up to 100 comments, 10 from each other person.
 9. A group is kept on the computer of the person who made it, from their own connections. Each member sends to that computer, which passes the message on to the others, so a group works only while it is online. A message sent while it is offline waits on the sender's computer, and one for an offline member waits on the group's. Members see each other's names and never each other's keys. A group message holds text only. A member can leave, and the person who made the group can change its members or delete it.
-10. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+10. Contacts lists everyone a person is connected to, and opens each one's posts. A note written on a contact stays on the writer's computer.
+11. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
 ## Limits
 
@@ -58,10 +59,10 @@ A phone counts as an open page only while its browser is showing it, so tick "St
 - If a computer loses its connection or sleeps, it shows as online for about 18 seconds more.
 - Two people must be online at the same time for a message to arrive. Until then it waits on the sender's computer, through restarts, and the sender's page says so.
 - The first contact with the network is through three public computers that Holepunch runs.
-- Anyone who guesses the topics can read the profiles under them.
+- Anyone who guesses a topic can read the names and descriptions under it.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - Video calls and writing posts with Claude aren't built.
-- You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topics. A follower can message the person they follow.
+- You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Alerts for new messages come only while the page is open in a browser on the computer.
 

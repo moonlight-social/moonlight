@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, who: false, editWords: false, editName: false, theirs: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body, type) {
   const r = await call(action, body, type);
@@ -20,7 +20,7 @@ async function act(action, body, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, who: false, editName: false, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null });
   history.pushState(route, "");
   render();
 }
@@ -43,6 +43,7 @@ const PATHS = {
   feed: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>', messages: '<path d="M4 5h16v11H9l-5 4z"/>', pages: '<path d="M6 3h9l4 4v14H6zM15 3v4h4"/>', find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -78,20 +79,32 @@ ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` :
 }
 
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });
-const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, onclick: run }, ico(name));
+const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, title: label, onclick: run }, ico(name));
 const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
 const COLOURS = ["#7a2740", "#4a4e57", "#35506e", "#5f5a52", "#5a3a6b"];
 const nameOf = (p) => p.name || "Someone";
-function avatar(p, small) {
-  const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0);
-  return h("span", { class: `av ${small ? "s" : ""}`, style: `background:${COLOURS[n % COLOURS.length]}` }, p.name ? p.name[0].toUpperCase() : "?", h("i", { class: p.online ? "on" : "" }));
+function faceOf(p) {
+  if (p.key === "me") { if (s.hasPhoto && !ui.mine) loadMine(); return ui.mine?.startsWith("blob:") ? ui.mine : null; }
+  const kept = ui.faces[p.key];
+  if (kept && kept.id === p.faceId) return kept.src;
+  if (kept?.src) URL.revokeObjectURL(kept.src);
+  if (!p.faceId) { delete ui.faces[p.key]; return null; }
+  const mine = (ui.faces[p.key] = { id: p.faceId, src: null });
+  call("their-face", { key: p.key }).then(async (r) => { if (r.ok && ui.faces[p.key] === mine) { mine.src = URL.createObjectURL(await r.blob()); render(); } }).catch(() => {});
+  return null;
 }
+function avatar(p, small) {
+  const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
+  return h("span", { class: `av ${small ? "s" : ""}`, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", h("i", { class: p.online ? "on" : "" }));
+}
+const copy = async (text) => { try { await navigator.clipboard.writeText(text); ui.note = "Copied"; } catch { ui.note = "Couldn't copy"; } render(); };
+const nameLine = (name, text) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), h("span", { class: "small soft one", text }));
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const dayOf = (at) => (sameDay(at, Date.now()) ? "Today" : sameDay(at, Date.now() - 864e5) ? "Yesterday" : new Date(at).toLocaleDateString([], { day: "numeric", month: "short" }));
 const when = (at) => (sameDay(at, Date.now()) ? clock(at) : dayOf(at));
 
-const mode = () => (s.hidden ? "hidden" : s.looking ? "open" : "met");
+const mode = () => (s.hidden ? "hidden" : s.topics.some((t) => t.on) ? "open" : "met");
 const MODES = { open: "Open to new people", met: "Connections only", hidden: "Hidden" };
 const stateLine = () => (s.hidden || s.state === "online" ? "" : `Going online…${s.trouble ? ` ${s.trouble}. Trying again.` : ""}`);
 const person = () => s.people.find((p) => p.key === route.key);
@@ -102,9 +115,9 @@ const SPLIT = ["messages", "chat", "newgroup", "members"];
 function nav() {
   const on = { chat: "messages", theirs: "feed" }[route.name] ?? route.name;
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
-  const settings = item("settings", "Settings", ico("gear"));
-  settings.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("photo")), item("find", "Search", ico("find"), s.asking.length), item("visibility", "Privacy", moon(mode())), settings);
+  const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group"));
+  for (const wide of [settings, contacts]) wide.classList.add("wide");
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), h("span", { text: "Moonlight" })), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("pages", "Posts", ico("photo")), item("find", "Search", ico("find"), s.asking.length), contacts, item("profile", "Profile", ico("person")), item("visibility", "Privacy", moon(mode())), settings);
 }
 const note = () => (ui.note ? h("p", { class: "note", role: "status", text: ui.note }) : null);
 const warn = () => h("button", { type: "button", class: "warn", role: "status", "aria-label": lost, "data-tip": lost, text: "!" });
@@ -115,7 +128,7 @@ function listPane() {
     .sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
   return h("div", { class: "list" },
     h("div", { class: "pad", style: "padding-bottom:14px;gap:14px" },
-      h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, s.people.length ? round("group", "New group", () => go("newgroup")) : null, round("plus", "Search for people", () => go("find"), "red"))),
+      h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, round("group", "Contacts", () => go("contacts")), round("find", "Search for people", () => go("find"), "red"))),
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
       h("input", { type: "search", "data-keep": "search", placeholder: "Search", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
@@ -207,28 +220,39 @@ async function loadMine(what = "mine") {
   ui[what] = r.ok ? URL.createObjectURL(await r.blob()) : "none";
   render();
 }
-function myPage() {
+const myTop = () => {
   if (s.hasPhoto && !ui.mine) loadMine();
   if (s.hasCover && !ui.back) loadMine("back");
-  const open = s.people.filter((p) => p.mayPhoto).length;
-  const face = s.hasPhoto && ui.mine?.startsWith("blob:") ? h("img", { class: "face", src: ui.mine, alt: "Your photo" }) : null, cover = h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
+  const face = s.hasPhoto && ui.mine?.startsWith("blob:") ? h("img", { class: "face", src: ui.mine, alt: "Your photo" }) : null;
+  return h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
+};
+const about = (...acts) => h("div", { class: "in" },
+  h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null),
+  s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a short description of yourself" }),
+  s.topics.length ? h("div", { class: "words" }, s.topics.map((t) => h("span", { class: "word", text: t.word }))) : null,
+  h("div", { class: "acts" }, acts));
+const myPage = () => h("section", { class: "card" }, myTop(), about(btn("Edit profile", () => { go("profile"); ui.editPage = true; render(); })));
+function profile() {
   const picture = (label, action, what, has) => field(label, h("div", { class: "acts" },
     h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", onchange: async (e) => { const f = e.target.files[0], clean = f && (await plain(f)); if (f && !clean) { ui.note = "That photo can't be opened."; return render(); } if (clean && (await act(action, clean, "image/jpeg"))) loadMine(what); } }),
     has ? btn("Remove", async () => { if (await act(`${action}-remove`, {})) { ui[what] = null; render(); } }) : null));
   const form = () => {
-    const title = h("input", { type: "text", "data-keep": "page-title", maxLength: 80, value: s.page.title }), text = h("textarea", { "data-keep": "page-text", rows: 6, maxLength: 5000, value: s.page.text });
-    return h("form", { class: "in", onsubmit: async (e) => { e.preventDefault(); if (await act("page-save", { title: title.value, text: text.value })) { ui.editPage = false; render(); } } },
-      field("Title", title), field("About you", text),
+    const name = h("input", { type: "text", "data-keep": "profile-name", maxLength: 40, required: true, value: s.name }), title = h("input", { type: "text", "data-keep": "page-title", maxLength: 80, value: s.page.title });
+    const text = h("textarea", { "data-keep": "page-text", rows: 3, maxLength: 280, value: s.page.text }), topics = h("input", { type: "text", "data-keep": "page-topics", maxLength: 600, placeholder: "film photography, leeds", value: s.topics.map((t) => t.word).join(", ") });
+    return h("form", { class: "in", onsubmit: async (e) => { e.preventDefault(); if (await act("page-save", { name: name.value, title: title.value, text: text.value, topics: topics.value, search: ui.wantOpen === true })) { ui.editPage = ui.wantOpen = false; render(); } } },
+      field("Name", name), field("Title", title), field("About you", text), field("Topics", topics, "Anyone searching these sees your name and description"),
       picture("Photo", "photo", "mine", s.hasPhoto), picture("Background", "cover", "back", s.hasCover),
-      h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = false; render(); })));
+      h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = ui.wantOpen = false; render(); })));
   };
-  const who = () => h("div", { class: "in" },
-    s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : h("p", { class: "small", text: "No connections yet" }),
-    h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); })));
-  return h("section", { class: "card" }, cover, ui.editPage ? form() : ui.who ? who() : h("div", { class: "in" },
-    h("div", {}, h("h2", { text: s.page.title || "About you" }), h("p", { class: "small soft", style: "margin-top:4px", text: `${open === 1 ? "1 person has" : `${open} people have`} access` })),
-    s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a short description of yourself" }),
-    h("div", { class: "acts" }, btn("Edit", () => { ui.editPage = true; render(); }, "red"), btn("Who has access", () => { ui.who = true; render(); }))));
+  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Profile" }), note(),
+    h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red")))));
+}
+function access() {
+  const open = s.people.filter((p) => p.mayPhoto).length;
+  return h("section", { class: "card" }, h("div", { class: "in" }, ui.who
+    ? [...(s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
+      h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); }))]
+    : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
 }
 function shared() {
   const list = s.people.filter((p) => p.shares);
@@ -453,7 +477,7 @@ function feed() {
   return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Home" }), newPost()), note(),
     posts(all)));
 }
-const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), myPage(),
+const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Your posts" }), newPost()), note(), access(),
   posts(s.posts.map((p) => [p, null])), shared()));
 
 async function loadTheirs(key) {
@@ -470,27 +494,49 @@ function theirs() {
   const p = person(), page = p && ui.theirs[p.key];
   if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to Home", () => go("feed"))));
   return h("div", { class: "main" }, h("div", { class: "pad" },
-    h("div", { class: "head left" }, round("back", "Back to Home", () => go("feed"), "bare"), h("h1", { text: `${nameOf(p)}'s posts`, style: "font-size:26px" })),
+    h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
-      : page.error ? h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })
+      : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })]
         : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
+function contacts() {
+  const people = [...s.people].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  return h("div", { class: "main" }, h("div", { class: "pad" },
+    h("div", { class: "head" }, h("h1", { text: "Contacts" }), people.length ? btn("New group", () => go("newgroup")) : null), note(),
+    people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => {
+      const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
+      return h("div", { class: "contact" }, h("div", { class: "plain" },
+        h("button", { type: "button", class: "who grow", "aria-label": `${nameOf(p)}'s posts`, onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text)),
+        round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => go("chat", p.key))),
+        ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
+          : p.note ? h("p", { class: "small memo", text: p.note }) : null);
+    }))
+      : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
+}
+
 function find() {
-  const form = () => h("form", { class: "sec", style: "gap:12px", onsubmit: async (e) => { e.preventDefault(); const d = new FormData(e.target); if (s.hidden) await call("hide", { on: false }); if (await act("look", { words: d.get("words"), text: d.get("text") })) { ui.editWords = false; render(); } } },
-    field("Topics", h("input", { type: "text", name: "words", "data-keep": "words", maxLength: 200, placeholder: "film photography, leeds", required: true, value: s.looking?.words ?? "" }), "Separate with commas"),
-    field("Your profile", h("textarea", { name: "text", "data-keep": "outline", rows: 3, placeholder: "A line or two about you", maxLength: 280, required: true, value: s.looking?.text ?? "" }), "Anyone searching these topics can read this"),
-    h("div", { class: "acts" }, s.looking ? h("button", { class: "btn red", text: "Save" }) : h("button", { class: "btn red" }, ico("find", 18), "Search"), s.looking ? btn("Cancel", () => { ui.editWords = false; render(); }) : null));
-  const looking = () => [h("div", { class: "words" }, s.looking.words.split(",").map((w) => h("span", { class: "word", text: w.trim() })), btn("Change", () => { ui.editWords = true; render(); }), btn("Stop searching", () => act("stop", {}))),
-    h("p", { class: "small soft any", text: `Your profile: ${s.looking.text}` })];
+  const start = async (run) => { if (s.hidden) await call("hide", { on: false }); return run(); };
+  const word = h("input", { type: "text", "data-keep": "topic", maxLength: 80, placeholder: "Add a topic", "aria-label": "Add a topic", required: true });
+  const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
+  const who = (o) => nameLine(o.name, o.text);
+  const code = () => { const digits = []; while (digits.length < 12) { const [byte] = crypto.getRandomValues(new Uint8Array(1)); if (byte < 250) digits.push(byte % 10); } return digits.join("").replace(/(\d{4})(?=\d)/g, "$1-"); };
+  const result = (o) => h("div", { class: "plain" }, who(o), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")));
+  const topic = (t) => {
+    const found = s.seen.filter((o) => o.word === t.word);
+    return h("section", { class: "topic" },
+      h("div", { class: "trow" }, h("span", { class: t.on ? "radar" : "radar off", "aria-hidden": "true", style: `--at:-${Date.now() % 2600}ms` }, h("i"), h("i")), h("strong", { class: "grow any", text: t.word }),
+        t.on ? round("pause", "Pause", () => act("topic", { word: t.word, on: false })) : round("play", "Search", () => start(() => act("topic", { word: t.word, on: true }))),
+        round("copy", "Copy", () => copy(t.word)), round("close", "Remove", () => act("topic-remove", { word: t.word }))),
+      t.on ? (found.length ? found.map(result) : h("p", { class: "small soft", text: stateLine() || "No one yet" })) : null);
+  };
   return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
     h("p", { class: "small soft", text: "People who enter the same topics find each other" }), note(),
     s.hidden ? h("p", { class: "small", text: "You're hidden. Searching makes you visible." }) : null,
-    h("div", { class: "cols" }, h("div", { class: "sec", style: "gap:12px" }, !s.looking || ui.editWords ? form() : looking()), h("div", { class: "sec", style: "gap:16px" },
-    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, h("p", { class: "grow any", text: o.text }), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
-    s.looking ? h("section", {}, h("div", { class: "searching" }, h("span", { class: "radar", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("h2", { text: "Searching these topics" })),
-      s.seen.length ? s.seen.map((o) => h("div", { class: "plain" }, h("p", { class: "grow any", text: o.text }), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")))) : h("p", { class: "small soft", text: stateLine() || "No one else is searching these topics" })) : null))));
+    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, who(o), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
+    h("form", { class: "adder", onsubmit: add }, word, round("dice", "Private code", () => start(() => act("topic-add", { word: code() }))), h("button", { class: "round red", "aria-label": "Search", title: "Search" }, ico("find", 20))),
+    s.topics.map(topic)));
 }
 
 function visibility() {
@@ -501,8 +547,13 @@ function visibility() {
     h("div", { class: "pad", style: "padding-top:14px;gap:8px" },
       h("div", {}, h("h1", { text: "Privacy" }), stateLine() ? h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() }) : null),
       note(),
-      opt("open", "Open to new people", "Anyone searching your topics can find you", async () => { await show(); if (!s.looking) { go("find"); ui.note = "Enter your topics first"; render(); } }),
-      opt("met", "Connections only", "Only your connections can reach you", async () => { await show(); if (s.looking) act("stop", {}); }),
+      opt("open", "Open to new people", "Anyone searching your topics can find you", async () => {
+        await show();
+        if (m === "open" || (s.topics.length && (await act("look", {})))) return;
+        const why = ui.note || "Add your topics first";
+        go("profile"); Object.assign(ui, { editPage: true, wantOpen: true, note: why }); render();
+      }),
+      opt("met", "Connections only", "Only your connections can reach you", async () => { await show(); if (s.topics.some((t) => t.on)) act("stop", {}); }),
       opt("hidden", "Hidden", "Nobody can find or reach you", () => act("hide", { on: true })),
       h("label", { class: s.hidden ? "check off" : "check" }, h("input", { type: "checkbox", checked: s.broadcast && !s.hidden, disabled: s.hidden, onchange: (e) => act("broadcast", { on: e.target.checked }) }), "Stay visible when the browser is closed")));
 }
@@ -510,13 +561,12 @@ function visibility() {
 function settings() {
   const sec = (title, ...rows) => { const all = rows.flat().filter(Boolean); return all.length ? h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, all)) : null; };
   const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
-  const you = ui.editName
-    ? h("form", { onsubmit: async (e) => { e.preventDefault(); if (await act("name", { name: e.target.name.value })) { ui.editName = false; render(); } } }, h("input", { type: "text", name: "name", "data-keep": "name", maxLength: 40, value: s.name, "aria-label": "Your name", required: true }), h("button", { class: "btn red", text: "Save" }))
-    : h("div", {}, two(s.name || "No name yet", "Shown to your connections"), btn("Change", () => { ui.editName = true; render(); }));
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
     phone = [h("label", {}, two("Phone access", link || "Through the Tor browser"), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
+    const install = { darwin: "brew install tor", linux: "sudo apt install tor" }[s.platform];
+    if (s.phonesOn && s.link?.missing) phone.push(install ? h("div", { class: "col" }, h("p", { class: "small soft", text: "Install it in a terminal" }), h("div", { class: "cmd" }, h("code", { text: install }), round("copy", "Copy", () => copy(install)))) : h("p", { class: "small soft", text: "Not tested on Windows" }));
     if (s.link?.address) {
       const NS = "http://www.w3.org/2000/svg", qr = document.createElementNS(NS, "svg"), dots = document.createElementNS(NS, "path");
       for (const [k, v] of Object.entries({ class: "qr", role: "img", "aria-label": "The address as a QR code", viewBox: `0 0 ${s.link.qr.size} ${s.link.qr.size}` })) qr.setAttribute(k, v);
@@ -547,8 +597,7 @@ function settings() {
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
-    h("div", { class: "cols" }, sec("You", you),
-    sec("Your phone", phone),
+    h("div", { class: "cols" }, sec("Your phone", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) }))),
     sec("Updates", updates()),
@@ -572,7 +621,7 @@ function signIn() {
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
-const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, find, visibility, settings };
+const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, find, profile, visibility, settings };
 function render() {
   const app = document.getElementById("app");
   if (!gate && !s) return;

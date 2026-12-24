@@ -19,9 +19,9 @@ const folder = process.argv[2] ?? home, site = await startSite({
 });
 console.log(`Moonlight is running. Open it with your private link: ${site.url}/#key=${site.key}`);
 if (process.env.MOONLIGHT_OPEN) {
-  const file = join(folder, "open.html"), link = `http://127.0.0.1:${port}/#key=${site.key}`;
-  writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>Moonlight</title><script>location.replace(${JSON.stringify(link)})</script>`, { mode: 0o600 });
-  const [command, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", file]] : process.platform === "darwin" ? ["open", [file]] : ["xdg-open", [file]];
+  const file = join(folder, "open.html"), link = `http://127.0.0.1:${port}/#key=${site.key}`, byFile = process.platform === "win32" || process.platform === "darwin";
+  if (byFile) writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>Moonlight</title><script>location.replace(${JSON.stringify(link)})</script>`, { mode: 0o600 });
+  const [command, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", file]] : process.platform === "darwin" ? ["open", [file]] : ["xdg-open", [`http://127.0.0.1:${port}/open/${site.ticket()}`]];
   spawn(command, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
   setTimeout(() => rmSync(file, { force: true }), 30_000).unref();
 }

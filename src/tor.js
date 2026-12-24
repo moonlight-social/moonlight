@@ -15,21 +15,23 @@ export function startTor({ folder, port, onChange }) {
     `__OwningControllerProcess ${process.pid}`, "Log notice stdout", "",
   ].join("\n"), { mode: 0o600 });
 
-  let tor, stopped = false, again;
+  let tor, stopped = false, again, missing = false;
+  const GONE = "Tor isn't installed on this computer";
   const run = () => {
-    let said = "", missing = false;
+    let said = "";
     const address = () => (existsSync(hostname) ? readFileSync(hostname, "utf8").trim() : null);
-    onChange({ state: "starting", address: address(), trouble: null });
+    onChange({ state: "starting", address: address(), trouble: missing ? GONE : null, missing });
     tor = spawn("tor", ["-f", join(home, "settings"), "--defaults-torrc", join(home, "defaults")], { stdio: ["ignore", "pipe", "ignore"] });
     tor.stdout.on("data", (part) => {
       const lines = (said + part).split("\n");
       said = lines.pop().slice(-1000);
-      if (!stopped && lines.some((line) => line.includes("Bootstrapped 100%"))) onChange({ state: "on", address: address(), trouble: null });
+      if (!stopped && lines.some((line) => line.includes("Bootstrapped 100%"))) onChange({ state: "on", address: address(), trouble: null, missing: false });
     });
     tor.on("error", (e) => { missing = e.code === "ENOENT"; });
+    tor.on("spawn", () => { if (missing && !stopped) { missing = false; onChange({ state: "starting", address: address(), trouble: null, missing }); } });
     tor.on("close", () => {
       if (stopped) return;
-      onChange({ state: "starting", address: address(), trouble: missing ? "Tor isn't installed on this computer. The README says how to install it." : "Tor stopped. Trying again." });
+      onChange({ state: "starting", address: address(), trouble: missing ? GONE : "Tor stopped. Trying again.", missing });
       again = setTimeout(run, AGAIN);
       again.unref();
     });

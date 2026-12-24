@@ -9,7 +9,8 @@ import { startTor } from "./tor.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
 
 const EVERY = 5_000;
-const GONE = 90_000;
+const GONE = 90_000, ABOUT = 280, TOPICS_MAX = 10, TOPIC_TEXT = 80, OUTLINE_MAX = 900, NOTE = 1000;
+const MAPS = ["asked", "asking", "accepted", "met", "declined", "follows", "followers"];
 const QUIET = 30_000;
 const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -188,7 +189,7 @@ export async function startSite({ folder, port, updates, restart }) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo"), coverFile = join(folder, "cover");
   const data = existsSync(file) ? JSON.parse(readFileSync(file)) : {
-    ownerKey: randomBytes(24).toString("base64url"), me: await newKeys(), broadcast: false, looking: null,
+    ownerKey: randomBytes(24).toString("base64url"), me: await newKeys(), broadcast: false, topics: [],
     asked: {}, asking: {}, accepted: {}, met: {}, people: {}, photoType: null,
   };
   data.blocked ??= {};
@@ -205,13 +206,25 @@ export async function startSite({ folder, port, updates, restart }) {
   data.groups ??= {};
   data.joined ??= {};
   data.left ??= {};
+  data.followers ??= {};
+  data.topics ??= [];
+  data.via ??= {};
+  for (const map of MAPS) data[map] ??= {};
+  if (data.looking) {
+    const { words, text, keys, seed } = data.looking, list = words.split(",").slice(0, TOPICS_MAX);
+    data.page.text ||= text;
+    data.topics = list.map((word) => (list.length === 1 ? { word, on: true, keys, seed } : { word, on: false }));
+    for (const map of MAPS) for (const pub of Object.keys(data[map])) if (list.length === 1) data.via[pub] = keys.pub; else delete data[map][pub];
+  }
+  delete data.looking;
+  for (const pub of Object.keys(data.via)) if (!MAPS.some((map) => data[map][pub])) delete data.via[pub];
   for (const [at, g] of Object.entries(data.joined)) if (!g.id) { delete data.joined[at]; data.joined[`${g.host}:${at}`] = { ...g, id: at }; }
   for (const [at, gone] of Object.entries(data.left)) if (typeof gone === "string") { delete data.left[at]; data.left[`${gone}:${at}`] = { host: gone, id: at }; }
   for (const person of [...Object.values(data.people ?? {}), ...Object.values(data.blocked)]) if (person.name) person.name = flat(person.name, 40);
-  data.followers ??= {};
-  const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said");
-  for (const dir of [mediaDir, keptDir, saidDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key));
+  if (data.photoType) data.photoId ??= randomBytes(6).toString("base64url");
+  const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said"), faceDir = join(folder, "faces");
+  for (const dir of [mediaDir, keptDir, saidDir, faceDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key)), faceOf = (key) => join(faceDir, hashOf(key));
   const partOf = (item, from) => { const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - from)); try { readSync(file, part, 0, part.length, from); } finally { closeSync(file); } return part; };
   const uploaded = new Map();
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
@@ -221,7 +234,7 @@ export async function startSite({ folder, port, updates, restart }) {
   const seen = {};
   let tor = null, link = null, door = null;
   let wrong = [];
-  let pairing = null;
+  let pairing = null, opening = null;
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing;
 
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? "");
@@ -233,11 +246,11 @@ export async function startSite({ folder, port, updates, restart }) {
   const shown = (post, viewer) => ({ id: post.id, at: post.at, text: post.text, media: post.media, ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
   const view = () => ({
-    state, trouble, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow,
-    looking: data.looking && { words: data.looking.words, text: data.looking.text },
-    seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
-    asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, text: o.text })),
-    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, messages: p.messages.map(({ mine, text, at, waiting: held, media }) => ({ mine, text, at, waiting: held, media: media && { ...media, have: mine || media.have === true } })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow,
+    topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
+    seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
+    asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
+    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, shares: p.shares === true, messages: p.messages.map(({ mine, text, at, waiting: held, media }) => ({ mine, text, at, waiting: held, media: media && { ...media, have: mine || media.have === true } })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
     phones: data.phones.map(({ id, at, byPassphrase }) => ({ id, at, byPassphrase })), code: pairing && Date.now() < pairing.until ? pairing.code : null,
@@ -260,7 +273,7 @@ export async function startSite({ folder, port, updates, restart }) {
 
   async function goOnline() {
     state = "connecting"; show();
-    const session = { net: null, links: new Map(), lines: new Map(), left: null };
+    const session = { net: null, links: new Map(), lines: new Map(), left: new Map() };
     online = session;
     (async () => {
       while (online === session) {
@@ -283,10 +296,10 @@ export async function startSite({ folder, port, updates, restart }) {
     await session.net?.stop().catch(() => {});
   }
 
-  async function takeDown(session) {
-    const { left } = session;
-    session.left = null;
-    if (left) await Promise.all([session.net.unannounce(left.topic, left.note), session.net.leave(left.note, Buffer.alloc(0))]);
+  async function takeDown(session, only) {
+    const gone = [...session.left].filter(([pub]) => !only || pub === only);
+    for (const [pub] of gone) session.left.delete(pub);
+    await Promise.all(gone.flatMap(([, left]) => [session.net.unannounce(left.topic, left.note), session.net.leave(left.note, Buffer.alloc(0))]));
   }
 
   function tick(session) {
@@ -296,20 +309,29 @@ export async function startSite({ folder, port, updates, restart }) {
         if (online !== session) return;
         for (const key of Object.keys(data.people)) linkTo(session, key);
         state = session.net.ready() ? "online" : "connecting"; trouble = null; show();
-        const { looking } = data;
-        if (session.left && session.left !== looking?.found) await takeDown(session);
-        if (looking) await look(session, looking);
+        const active = data.topics.filter((t) => t.on);
+        for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub)) await takeDown(session, pub);
+        await Promise.all(active.map((t) => look(session, t)));
       } catch (e) { state = "connecting"; trouble = e.message; }
       for (const [k, o] of Object.entries(seen)) if (Date.now() - o.at > GONE) delete seen[k];
+      for (const pub of Object.keys(data.via)) if (!seen[pub] && !MAPS.some((map) => data[map][pub])) delete data.via[pub];
       if (online === session) show();
     })());
   }
 
+  function outline() {
+    let text = clip(data.page.text, ABOUT);
+    const made = () => ({ name: data.name, text, at: Date.now(), open: data.openFollow });
+    while (text && Buffer.byteLength(JSON.stringify(made())) > OUTLINE_MAX) text = text.slice(0, -8);
+    return made();
+  }
   async function look(session, looking) {
-    const { net } = session;
-    looking.found ??= { topic: await wordsKey(looking.words, "topic"), note: pairOfKeys(unb64(looking.seed)), key: await wordsKey(looking.words, "outline") };
-    const { topic, note, key } = session.left = looking.found;
-    const mine = seal(key, { text: looking.text, at: Date.now(), open: data.openFollow }).then((bytes) => net.leave(note, bytes));
+    const { net } = session, { word, seed, keys } = looking;
+    const found = looking.found ?? { topic: await wordsKey(word, "topic"), note: pairOfKeys(unb64(seed)), key: await wordsKey(word, "outline") };
+    if (looking.seed !== seed || online !== session) return;
+    session.left.set(keys.pub, looking.found = found);
+    const { topic, note, key } = found;
+    const mine = seal(key, outline()).then((bytes) => net.leave(note, bytes));
     const [others] = await Promise.all([net.lookup(topic), net.announce(topic, note), mine]);
     const queue = others.filter((k) => !k.equals(note.publicKey)).slice(0, 100);
     await Promise.all(Array.from({ length: 10 }, async () => {
@@ -318,16 +340,18 @@ export async function startSite({ folder, port, updates, restart }) {
   }
 
   async function other(session, looking, noteKey) {
-    const { net } = session, current = () => online === session && looking === data.looking;
+    const { net } = session, { seed, keys, found } = looking, current = () => online === session && looking.seed === seed;
     const pub = b64(sealingPub(noteKey));
-    const { text, at, open } = await unseal(looking.found.key, (await net.read(noteKey)) ?? Buffer.alloc(0));
-    if (!current() || pub === looking.keys.pub || !(Math.abs(Date.now() - at) < GONE)) return;
-    seen[pub] = { text: clip(text, 280), at, open: open === true };
+    const { name, text, at, open } = await unseal(found.key, (await net.read(noteKey)) ?? Buffer.alloc(0));
+    if (!current() || data.topics.some((t) => t.keys?.pub === pub) || !(Math.abs(Date.now() - at) < GONE)) return;
+    const said = { name: flat(name, 40), text: clip(text, ABOUT) };
+    seen[pub] = { ...said, at, open: open === true, word: looking.word };
+    data.via[pub] = keys.pub;
     show();
     const { inbox } = await notes(looking, pub), bytes = await net.read(inbox.keys.publicKey);
     if (bytes?.length) {
-      const said = await unseal(inbox.key, bytes), proven = said.type === "ask" || said.type === "follow" || (await holds(looking, pub, said));
-      if (proven && current()) onNote(pub, clip(text, 280), said);
+      const note = await unseal(inbox.key, bytes), proven = note.type === "ask" || note.type === "follow" || (await holds(looking, pub, note));
+      if (proven && current()) onNote(pub, said, note);
     }
     if (current()) await leaveNote(session, pub);
   }
@@ -343,12 +367,13 @@ export async function startSite({ folder, port, updates, restart }) {
   }
   async function leaveNote(session, pub) {
     const type = data.met[pub] ? "met" : data.accepted[pub] ? "accept" : data.asked[pub] ? (data.follows[pub] ? "follow" : "ask") : null;
-    if (!type || data.blocked[data.met[pub]]) return;
-    const { looking } = data, { outbox } = await notes(looking, pub);
+    const looking = data.topics.find((t) => t.on && t.keys.pub === data.via[pub]);
+    if (!type || !looking || data.blocked[data.met[pub]]) return;
+    const { outbox } = await notes(looking, pub);
     await session.net.leave(outbox.keys, await seal(outbox.key, { type, ...(type !== "ask" && { key: data.me.pub, proof: await proof(data.me, pub, data.me.pub, looking.keys.pub, pub) }) }));
   }
 
-  function onNote(pub, text, { type, key }) {
+  function onNote(pub, { name, text }, { type, key }) {
     if (data.met[pub]) return;
     if (type === "follow") {
       type = "ask";
@@ -360,13 +385,13 @@ export async function startSite({ folder, port, updates, restart }) {
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
       delete data.followers[pub];
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
-      else data.asking[pub] = { text };
+      else data.asking[pub] = { name, text };
     } else if ((type === "accept" && data.asked[pub]) || (type !== "ask" && data.accepted[pub])) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
       const follower = data.openFollow && data.followers[pub] === true;
-      data.people[key] ??= { text, mayPhoto: follower, messages: [], ...(follower && { follower: true }), ...(data.follows[pub] && { following: true }) };
+      data.people[key] ??= { name, text, mayPhoto: follower, messages: [], ...(follower && { follower: true }), ...(data.follows[pub] && { following: true }) };
       delete data.followers[pub]; delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
@@ -387,6 +412,7 @@ export async function startSite({ folder, port, updates, restart }) {
     const { text, name, messages } = data.people[key];
     delete data.people[key];
     rmSync(keptOf(key), { recursive: true, force: true });
+    rmSync(faceOf(key), { force: true });
     for (const m of messages) if (m.mine && m.media && (forget || m.waiting)) rmSync(join(mediaDir, m.media.id), { force: true });
     if (forget) rmSync(saidOf(key), { recursive: true, force: true });
     for (const [id, g] of Object.entries(data.joined)) if (g.host === key) delete data.joined[id];
@@ -444,7 +470,29 @@ export async function startSite({ folder, port, updates, restart }) {
     tellGroups(key);
     sendGroups(key);
   }
-  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, shares: data.people[key].mayPhoto }).catch(() => {}); };
+  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, shares: data.people[key].mayPhoto, ...(data.people[key].mayPhoto && data.photoType && { photo: data.photoId }) }).catch(() => {}); };
+  const helloAll = () => { for (const key of Object.keys(data.people)) hello(key); };
+  const facing = new Map();
+  function dropFace(key) {
+    const person = data.people[key];
+    rmSync(faceOf(key), { force: true });
+    if (person) { delete person.faceId; delete person.faceType; }
+  }
+  async function fetchFace(key, id) {
+    const busy = facing.has(key);
+    facing.set(key, id);
+    if (busy) return;
+    try {
+      for (let want = id; ; want = facing.get(key)) {
+        const { type, bytes } = await theirPhoto(key), person = data.people[key];
+        if (!person?.shares) break;
+        writeFileSync(faceOf(key), bytes, { mode: 0o600 });
+        Object.assign(person, { faceId: want, faceType: type });
+        save(); show();
+        if (facing.get(key) === want) break;
+      }
+    } catch {} finally { facing.delete(key); }
+  }
 
   const delivering = new Set();
   async function deliver(key) {
@@ -523,6 +571,8 @@ export async function startSite({ folder, port, updates, restart }) {
     } else if (call.ask === "hello") {
       person.name = flat(call.name, 40); person.shares = call.shares === true;
       if (!person.shares && person.posts?.length) { person.posts = []; rmSync(keptOf(key), { recursive: true, force: true }); }
+      const photo = person.shares && typeof call.photo === "string" ? flat(call.photo, 40) : "";
+      if (!photo) dropFace(key); else if (photo !== person.faceId) fetchFace(key, photo);
       save(); show();
       fetchPosts(key);
       reply = { ok: true };
@@ -703,6 +753,7 @@ export async function startSite({ folder, port, updates, restart }) {
       if (!PHOTO_TYPES.includes(type) || !body.length || body.length > PHOTO_MAX) throw new Refusal(400, "Choose a JPEG, PNG or WebP of up to 1 MB");
       writeFileSync(action === "photo" ? photoFile : coverFile, body, { mode: 0o600 });
       data[action === "photo" ? "photoType" : "coverType"] = type;
+      if (action === "photo") { data.photoId = randomBytes(6).toString("base64url"); helloAll(); }
     } else if (action === "media") {
       if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
       const id = randomUUID();
@@ -772,22 +823,50 @@ export async function startSite({ folder, port, updates, restart }) {
         if (done === "full") throw new Refusal(400, "Comment limit reached");
         if (!done) throw new Refusal(404, "That post has gone");
       } else if (action === "look") {
-        const words = sameWords(clip(ask.words, 200)), text = clip(ask.text, 280);
-        if (!words || !text) throw new Refusal(400, "Give your topic words and a short profile");
-        const seed = randomBytes(32), pair = pairOfKeys(seed);
-        forget();
-        data.looking = { words, text, keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)), seed: b64(seed) };
+        const words = ask.words === undefined ? null : wordsOf(ask.words), text = ask.text === undefined ? data.page.text : clip(ask.text, ABOUT);
+        if (!(words ?? data.topics).length) throw new Refusal(400, "Add topics to your profile first");
+        if (!text) throw new Refusal(400, "Add a description to your profile first");
+        data.page.text = text;
+        if (words) { setTopics(words, false); data.topics.forEach(forget); }
+        for (const t of data.topics) if (!t.on) begin(t);
         hurry();
-      } else if (action === "stop") { forget(); hurry(); }
+      } else if (action === "stop") { data.topics.forEach(forget); hurry(); }
+      else if (action === "topic-add") {
+        const words = wordsOf(ask.word).filter((word) => !data.topics.some((t) => t.word === word && t.on));
+        if (!words.length) throw new Refusal(400, "Type a topic");
+        if (!data.page.text) throw new Refusal(400, "Add a description to your profile first");
+        if (data.topics.length + words.filter((word) => !data.topics.some((t) => t.word === word)).length > TOPICS_MAX) throw new Refusal(400, "Up to 10 topics");
+        for (const word of words) begin(data.topics.find((t) => t.word === word) ?? (data.topics.push({ word }), data.topics.at(-1)));
+        hurry();
+      } else if (action === "topic" || action === "topic-remove") {
+        const topic = data.topics.find((t) => t.word === ask.word);
+        if (!topic) throw new Refusal(404, "That topic has gone");
+        if (action === "topic" && ask.on === true) {
+          if (!data.page.text) throw new Refusal(400, "Add a description to your profile first");
+          if (!topic.on) begin(topic);
+        } else forget(topic);
+        if (action === "topic-remove") data.topics = data.topics.filter((t) => t !== topic);
+        hurry();
+      }
       else if (action === "broadcast") { if (ask.on === true && data.hidden) throw new Refusal(400, "You can't stay visible while you're hidden"); data.broadcast = ask.on === true; settle(); }
       else if (action === "hide") { data.hidden = ask.on === true; if (data.hidden) data.broadcast = false; updater?.serve(!data.hidden); settle(); }
       else if (action === "name") {
         if (!flat(ask.name, 40)) throw new Refusal(400, "Give a name");
         data.name = flat(ask.name, 40);
-        for (const key of Object.keys(data.people)) hello(key);
-      } else if (action === "photo-remove") { rmSync(photoFile, { force: true }); delete data.photoType; }
+        helloAll();
+      } else if (action === "photo-remove") { rmSync(photoFile, { force: true }); delete data.photoType; delete data.photoId; helloAll(); }
       else if (action === "cover-remove") { rmSync(coverFile, { force: true }); delete data.coverType; }
-      else if (action === "page-save") data.page = { title: flat(ask.title, 80), text: clip(ask.text, 5000) };
+      else if (action === "page-save") {
+        const text = clip(ask.text, ABOUT), words = ask.topics === undefined ? null : wordsOf(ask.topics), on = ask.search === true || data.topics.some((t) => t.on);
+        if (ask.name !== undefined && !flat(ask.name, 40)) throw new Refusal(400, "Give a name");
+        if (words?.length > TOPICS_MAX) throw new Refusal(400, "Up to 10 topics");
+        if (!text && on && (words ?? data.topics).length) throw new Refusal(400, "Searching needs a description");
+        data.page = { title: flat(ask.title, 80), text };
+        if (words) setTopics(words, on);
+        if (ask.search === true) for (const t of data.topics) if (!t.on) begin(t);
+        if (ask.name !== undefined && data.name !== flat(ask.name, 40)) { data.name = flat(ask.name, 40); helloAll(); }
+        hurry();
+      }
       else if (action === "decline") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
         delete data.asking[ask.pub];
@@ -827,6 +906,7 @@ export async function startSite({ folder, port, updates, restart }) {
         if (action === "share") { person.mayPhoto = ask.on === true; hello(ask.key); }
         else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") person.readAt = Date.now();
+        else if (action === "note") { if (clip(ask.text, NOTE)) person.note = clip(ask.text, NOTE); else delete person.note; }
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto, hasCover } = await callSite(ask.key, { ask: "page" });
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");
@@ -839,6 +919,9 @@ export async function startSite({ folder, port, updates, restart }) {
           if (media) uploaded.delete(media.id);
           person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, ...(media && { media }) });
           deliver(ask.key);
+        } else if (action === "their-face") {
+          if (!person.faceId) throw new Refusal(404, "No photo");
+          return { type: person.faceType, bytes: readFileSync(faceOf(ask.key)) };
         } else if (action === "their-photo" || action === "their-cover") {
           return theirPhoto(ask.key, action === "their-photo" ? "photo" : "cover");
         } else throw new Refusal(404, "No such action");
@@ -847,9 +930,22 @@ export async function startSite({ folder, port, updates, restart }) {
     save(); show();
     return { type: "application/json", bytes: '{"ok":true}' };
   }
-  function forget() {
-    for (const k of Object.keys(seen)) delete seen[k];
-    Object.assign(data, { looking: null, asked: {}, asking: {}, accepted: {}, met: {}, declined: {}, follows: {}, followers: {} });
+  const wordsOf = (text) => [...new Set(sameWords(clip(text, 600)).split(",").map((word) => flat(word, TOPIC_TEXT)).filter(Boolean))];
+  function begin(topic) {
+    const seed = randomBytes(32), pair = pairOfKeys(seed);
+    return Object.assign(topic, { on: true, seed: b64(seed), keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)) });
+  }
+  function forget(topic) {
+    for (const [pub, via] of Object.entries(data.via)) if (via === topic.keys?.pub) {
+      delete data.via[pub]; delete seen[pub];
+      for (const map of MAPS) delete data[map][pub];
+    }
+    delete topic.seed; delete topic.keys; delete topic.found;
+    topic.on = false;
+  }
+  function setTopics(words, on) {
+    for (const t of data.topics) if (!words.includes(t.word)) forget(t);
+    data.topics = [...data.topics.filter((t) => words.includes(t.word)), ...words.filter((word) => !data.topics.some((t) => t.word === word)).map((word) => (on ? begin({ word }) : { word, on: false }))];
   }
 
   async function openDoor() {
@@ -935,6 +1031,12 @@ export async function startSite({ folder, port, updates, restart }) {
     try {
       const names = here ? [`localhost:${port}`, `127.0.0.1:${port}`] : [link?.address];
       if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open Moonlight with your own link" });
+      if (here && request.method === "GET" && request.url.startsWith("/open/")) {
+        const id = Buffer.from(request.url.slice(6)), fits = opening && Date.now() < opening.until && id.length === opening.id.length && timingSafeEqual(id, opening.id);
+        if (!fits) return json(403, { error: "Open Moonlight with your own link" });
+        opening = null;
+        return response.writeHead(303, { location: `/#key=${data.ownerKey}`, "cache-control": "no-store" }).end();
+      }
       if (request.method === "GET" && files[request.url]) {
         const [name, type] = files[request.url];
         return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
@@ -970,6 +1072,7 @@ export async function startSite({ folder, port, updates, restart }) {
 
   return {
     url: `http://localhost:${port}`, key: data.ownerKey, view, phonePort: () => door?.address().port,
+    ticket() { opening = { id: Buffer.from(randomBytes(24).toString("base64url")), until: Date.now() + 60_000 }; return opening.id.toString(); },
     async stop() {
       clearTimeout(closing);
       await updater?.stop().catch(() => {});

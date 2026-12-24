@@ -19,12 +19,12 @@ test("people host themselves, meet, and are reachable only while online", { time
 
   assert.equal(a.view().state, "offline", "nothing is on before the page opens");
   const closeA = await openPage(a), closeB = await openPage(b); await openPage(c);
-  await ok(a, "look", { words: `Leeds, ${word}`, text: "outline A" });
-  await ok(b, "look", { words: `${word.toUpperCase()},  leeds`, text: "outline B" });
-  await ok(c, "look", { words: `${word}, york`, text: "outline C" });
+  await ok(a, "look", { words: `${word}-A, ${word}`, text: "outline A" });
+  await ok(b, "look", { words: `${word.toUpperCase()},  ${word}-b`, text: "outline B" });
+  await ok(c, "look", { words: `${word}-c, ${word}-d`, text: "outline C" });
   await until(() => sites.every((s) => s.view().state === "online"), "all three online");
   await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other's outlines");
-  assert.deepEqual([a.view().seen[0].text, b.view().seen[0].text], ["outline B", "outline A"]);
+  assert.deepEqual([a.view().seen.map((o) => [o.word, o.text]), b.view().seen.map((o) => [o.word, o.text])], [[[word, "outline B"]], [[word, "outline A"]]], "under the one topic they share, however it was typed");
 
   await ok(a, "ask", { pub: a.view().seen[0].pub });
   await until(() => b.view().asking.length, "B is asked");
@@ -44,6 +44,8 @@ test("people host themselves, meet, and are reachable only while online", { time
   await ok(b, "share", { key: inB, on: true });
   const began = Date.now();
   assert.deepEqual(new Uint8Array(await (await ok(a, "their-photo", { key: inA })).arrayBuffer()), photo);
+  await until(() => a.view().people[0].faceId, "A's computer keeps B's photo, to show beside B's name");
+  assert.deepEqual(new Uint8Array(await (await ok(a, "their-face", { key: inA })).arrayBuffer()), photo, "whole");
   step(`a 900 KB photo opened in ${Date.now() - began} ms`);
   const cover = new Uint8Array(50_000).map((_, i) => i * 3);
   await ok(b, "cover", cover, "image/jpeg");
@@ -53,6 +55,8 @@ test("people host themselves, meet, and are reachable only while online", { time
   assert.equal((await call(a, "their-cover", { key: inA })).status, 403, "a background B removed can't be opened");
   await ok(b, "share", { key: inB, on: false });
   assert.equal((await call(a, "their-photo", { key: inA })).status, 403, "withdrawn");
+  await until(() => !a.view().people[0].faceId, "and A's computer drops the photo it kept");
+  assert.equal((await call(a, "their-face", { key: inA })).status, 404);
   step("and refused before it was shared and after it was withdrawn");
 
   const meA = JSON.parse(readFileSync(join(folders[0], "data.json"))).me, secret = await shared(meA, inA);
@@ -60,7 +64,7 @@ test("people host themselves, meet, and are reachable only while online", { time
   const stranger = new HyperDHT({ ephemeral: true });
   const dial = (key, keyPair) => new Promise((r) => { const s = stranger.connect(key, { keyPair }); s.on("open", () => r(s)); s.on("error", (e) => r(e.code)); });
   const found = [];
-  for await (const { peers } of stranger.lookup(Buffer.from(await wordsKey(`leeds,${word}`, "topic")))) for (const p of peers) found.push(p);
+  for await (const { peers } of stranger.lookup(Buffer.from(await wordsKey(word, "topic")))) for (const p of peers) found.push(p);
   assert.ok(found.length, "a stranger with the words finds the notes");
   assert.ok(found.every((p) => p.relayAddresses.length === 0), "with no address in them");
   const refused = await Promise.all([dial((await line("listener")).publicKey), dial(found[0].publicKey)]);
@@ -101,6 +105,6 @@ test("people host themselves, meet, and are reachable only while online", { time
   await ok(b, "hide", { on: false });
   assert.equal(b.view().broadcast, false, "and it stays off once B is no longer hidden");
 
-  assert.deepEqual([c.view().seen, c.view().asking, c.view().people], [[], [], []], "C, under other words, saw nobody");
+  assert.deepEqual([c.view().seen, c.view().asking, c.view().people], [[], [], []], "C, who shares no topic with them, saw nobody");
   reopenedA();
 });

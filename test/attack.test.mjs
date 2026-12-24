@@ -29,13 +29,14 @@ test("a stranger can't crash a site, claim someone else's key or speak for their
     return me;
   };
   const people = await Promise.all(["honest", "nobody", "claims", "guesses"].map((name) => stranger(name)));
-  const spoof = await stranger("spoofed", { pub: people[0].keys.pub });
+  const spoof = await stranger("spoofed", { pub: people[0].keys.pub, name: "Ro\u202ewan" });
   const again = setInterval(() => [...people, spoof].forEach((p) => p.say().catch(() => {})), 20_000);
   t.after(() => clearInterval(again));
   await until(() => a.view().seen.length === 5, "A sees all five");
   assert.equal(a.view().seen.find((o) => o.pub === people[0].keys.pub).text, "honest", "an outline shows only its own writer's words");
+  assert.equal(a.view().seen.find((o) => o.text === "spoofed").name, "Ro wan", "and a name sent with a character that reverses text is shown without it");
 
-  const inA = JSON.parse(readFileSync(join(folder, "data.json"))).looking.keys.pub;
+  const inA = JSON.parse(readFileSync(join(folder, "data.json"))).topics[0].keys.pub;
   const tell = async (p, note) => {
     const secret = await shared(p.keys, inA), name = `${p.keys.pub} ${inA}`;
     await net.leave(pairOfKeys(await derive(secret, `note ${name}`)), await seal(await derive(secret, `seal ${name}`), note));
