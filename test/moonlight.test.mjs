@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { startSite } from "../src/site.js";
 import { call, ok, openPage, step, until } from "./help.mjs";
 
-test("names, pages, unread counts, declining and hiding", { timeout: 220_000 }, async (t) => {
+test("names, pages, unread counts, declining and hiding", { timeout: 660_000 }, async (t) => {
   const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8886) + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -55,7 +55,7 @@ test("names, pages, unread counts, declining and hiding", { timeout: 220_000 }, 
 
   assert.equal(b.view().page.text, "Twelve photographs.", "B has one description, on the profile");
   await ok(c, "look", { words: `${word}, ${word}-c`, text: "introduction C" });
-  await until(() => c.view().seen.some((o) => o.text === "Twelve photographs." && o.name === "Mirren K" && o.word === word), "C sees B under the topic they share, with the name and description B saved on the profile", 60);
+  await until(() => c.view().seen.some((o) => o.text === "Twelve photographs." && o.name === "Mirren K" && o.word === word), "C sees B under the topic they share, with the name and description B saved on the profile", 180);
   await ok(c, "ask", { pub: c.view().seen.find((o) => o.text === "Twelve photographs.").pub });
   await until(() => b.view().asking.length, "B is asked by C");
   const pub = b.view().asking[0].pub;
@@ -78,9 +78,9 @@ test("names, pages, unread counts, declining and hiding", { timeout: 220_000 }, 
   assert.equal((await call(c, "page-save", { title: "", text: "x", topics: Array.from({ length: 11 }, (_, i) => `${word}-${i}`).join(",") })).status, 400, "an eleventh topic is refused");
   await ok(c, "page-save", { name: "Isla", title: "", text: "Back again", topics: `${word}, ${word}-c`, search: true });
   assert.deepEqual([c.view().name, c.view().page.text, topics()], ["Isla", "Back again", [[word, true], [`${word}-c`, true]]], "saving the profile with search on starts every topic");
-  await until(() => b.view().seen.some((o) => o.name === "Isla" && o.text === "Back again"), "B sees C's new name and description", 60);
+  await until(() => b.view().seen.some((o) => o.name === "Isla" && o.text === "Back again"), "B sees C's new name and description", 180);
   await ok(c, "page-save", { title: "", text: "Changed once more", topics: `${word}, ${word}-c` });
-  await until(() => b.view().seen.some((o) => o.name === "Isla" && o.text === "Changed once more"), "and a later change, while C keeps searching", 60);
+  await until(() => b.view().seen.some((o) => o.name === "Isla" && o.text === "Changed once more"), "and a later change, while C keeps searching", 180);
 
   await ok(a, "hide", { on: true });
   await until(() => a.view().state === "offline", "A hides and goes offline with the page still open");
@@ -89,7 +89,7 @@ test("names, pages, unread counts, declining and hiding", { timeout: 220_000 }, 
   for (let i = 0; i < 60; i++) { assert.equal(a.view().state, "offline", "A stays offline while hidden"); await new Promise((r) => setTimeout(r, 100)); }
   assert.equal(B().messages.at(-1).waiting, true, "the message waits on B's computer");
   await ok(a, "hide", { on: false });
-  await until(() => A().messages.at(-1).text === "held", "A shows again and the message arrives", 60);
+  await until(() => A().messages.at(-1).text === "held", "A shows again and the message arrives", 180);
   assert.equal((await call(a, "my-photo")).status, 404, "no photo yet");
   await ok(a, "photo", new Uint8Array([1, 2, 3]), "image/png");
   assert.deepEqual(new Uint8Array(await (await ok(a, "my-photo")).arrayBuffer()), new Uint8Array([1, 2, 3]), "the owner's page gets its own photo back");

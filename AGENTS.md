@@ -8,4 +8,8 @@ This code holds no comments. Never add one. The only ones kept are a third party
 
 Each test file drives real sites over Holepunch's public network with made-up people. Run one with `PORT=<free port> node --test --test-force-exit test/<name>.test.mjs`. Give each file run side by side its own port.
 
-`test/look.test.mjs` opens the page in headless Chrome or Chromium and measures what it draws. Where the browser is installed somewhere unusual, set `CHROME` to its program.
+`test/look.test.mjs` and `test/check.test.mjs` open the page in headless Chrome or Chromium and measure what it draws. Where the browser is installed somewhere unusual, set `CHROME` to its program.
+
+A wait in a test is a ceiling, about three times what the step takes when the file runs alone. That leaves room for every file to run at once. To show that a site refused something, wait for a later thing the site can only have done afterwards. Never sleep for a fixed time and then look.
+
+`startSite` takes `limits`, so that a test can lower a limit it can't reach with made-up people. Only `test/limits.test.mjs` passes it.

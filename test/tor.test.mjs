@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { startSite } from "../src/site.js";
 import { ok, until } from "./help.mjs";
 
-test("a phone opens the page through Tor, at the same address after a restart", { timeout: 400_000 }, async (t) => {
+test("a phone opens the page through Tor, at the same address after a restart", { timeout: 1_200_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8896), socks = port + 1;
   writeFileSync(join(folder, "empty"), "");
   let phone, log, times = 0;
@@ -31,7 +31,7 @@ test("a phone opens the page through Tor, at the same address after a restart", 
   const opens = async (seconds = 180) => { const from = Date.now(); for (;;) { const r = await curl("/"); if (r.status === 200) { t.diagnostic(`opened ${Math.round((Date.now() - from) / 1000)} s after both joined Tor`); return r; } assert.ok(Date.now() - from < seconds * 1000, "never opened"); await new Promise((r) => setTimeout(r, 1000)); } };
 
   await ok(s, "phone-switch", { on: true });
-  await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are on Tor", 60);
+  await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are on Tor", 180);
   const address = s.view().link.address;
   assert.match((await opens()).text, /<title>Moonlight<\/title>/);
 
@@ -48,7 +48,7 @@ test("a phone opens the page through Tor, at the same address after a restart", 
   assert.notEqual((await curl("/")).status, 200, "stopped, nothing answers");
   s = await startSite({ folder, port });
   await closeBrowser(); openBrowser();
-  await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are back on Tor", 60);
+  await until(() => s.view().link?.state === "on" && log.includes("Bootstrapped 100%"), "both are back on Tor", 180);
   assert.equal(s.view().link.address, address, "the address stays the same");
   await opens();
   assert.equal((await curl("/api/broadcast", { key, body: { on: false } })).status, 200, "and the phone is still let in");

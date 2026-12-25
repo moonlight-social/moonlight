@@ -69,10 +69,10 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
-- Up to 100 requests to connect wait for an answer at once. A later one is taken once there is room.
-- Up to 500 people can follow one person, counting those who asked to follow and haven't connected yet. After that, someone who asks to follow shows as a request to connect.
-- On a topic anyone can search, one person can fill both of those lists with made-up requests, and real ones then wait. A private code avoids this.
-- Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held.
+- Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
+- Up to 500 people can follow one person. A place is taken only once the follower's computer has proved its lasting key. Each follower shows in Contacts, and Settings shows how many there are. After 500, someone who asks to follow shows as a request to connect.
+- On a topic anyone can search, one person can fill that topic's 100 places with made-up requests. Real requests on that topic then wait, and requests on other topics are still taken. Removing the topic clears its requests. The same person can take follower places with made-up followers. Each must prove a key of its own, and shows in Contacts, where it can be blocked. A private code avoids both.
+- Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - A photo or video that was uploaded but never posted or sent is deleted the next time Moonlight starts.
 - A security code is hard to fake, not impossible. Someone standing between two people would need about a million million tries to make both codes match. Each try is slow on purpose, so that is thousands of years of one processor's work. A group has no security code.
 - Alerts for new messages come only while the page is open in a browser on the computer.

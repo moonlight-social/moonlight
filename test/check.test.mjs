@@ -15,7 +15,7 @@ const seeded = (me, name, people) => {
 };
 const codeOf = async (site, key) => (await (await ok(site, "security-code", { key })).json()).code;
 
-test("two people who are connected see the same security code, and someone standing in for one of them shows another", { timeout: 120_000 }, async (t) => {
+test("two people who are connected see the same security code, and someone standing in for one of them shows another", { timeout: 360_000 }, async (t) => {
   const port = Number(process.env.PORT ?? 8930), [rowan, mirren, other] = [await newKeys(), await newKeys(), await newKeys()];
   const folders = [seeded(rowan, "Rowan", [[mirren.pub, "Mirren"], [other.pub, "Mirren"]]), seeded(mirren, "Mirren", [[rowan.pub, "Rowan"]]), seeded(other, "Mirren", [[rowan.pub, "Rowan"]])];
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: port + i })));
@@ -60,7 +60,7 @@ const openCode = async () => {
   return { ...seen, markAfter: document.querySelector(".chat-head .sure").getAttribute("aria-label") };
 };
 
-test("the page shows a person's security code and marks them once it is ticked", { timeout: 90_000 }, async (t) => {
+test("the page shows a person's security code and marks them once it is ticked", { timeout: 270_000 }, async (t) => {
   const port = Number(process.env.PORT ?? 8930) + 3, mirren = await newKeys(), folder = seeded(await newKeys(), "Rowan", [[mirren.pub, "Mirren"]]);
   const a = await startSite({ folder, port });
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });

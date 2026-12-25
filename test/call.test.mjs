@@ -24,7 +24,7 @@ const frame = (wide, tall) => [0xff, 0xc0, 0x00, 0x11, 0x08, tall >> 8, tall & 2
 const picture = (wide, tall, lead = []) => Buffer.from([0xff, 0xd8, ...lead, ...frame(wide, tall), 0xff, 0xd9]);
 const padded = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, ...frame(8000, 8000)]), Buffer.alloc(49156 - 22), Buffer.from(frame(320, 240)), Buffer.from([0xff, 0xd9])]);
 
-test("a call rings, is answered, carries sound and picture both ways, and ends", { timeout: 300_000 }, async (t) => {
+test("a call rings, is answered, carries sound and picture both ways, and ends", { timeout: 900_000 }, async (t) => {
   const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8930) + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -33,13 +33,13 @@ test("a call rings, is answered, carries sound and picture both ways, and ends",
   await Promise.all(sites.map(openPage));
   await ok(a, "open-follow", { on: true });
   for (const site of sites) await ok(site, "look", { words: word, text: "profile" });
-  await until(() => b.view().seen.length === 2 && c.view().seen.some((x) => x.open), "B sees A and C, and C sees that A may be followed", 90);
+  await until(() => b.view().seen.length === 2 && c.view().seen.some((x) => x.open), "B sees A and C, and C sees that A may be followed", 270);
   for (const seen of b.view().seen) await ok(b, "ask", { pub: seen.pub });
-  await until(() => a.view().asking.length && c.view().asking.length, "A and C are asked", 90);
+  await until(() => a.view().asking.length && c.view().asking.length, "A and C are asked", 270);
   await ok(a, "accept", { pub: a.view().asking[0].pub }); await ok(c, "accept", { pub: c.view().asking[0].pub });
   await ok(c, "follow", { pub: c.view().seen.find((x) => x.open).pub });
   const P = (site, name) => site.view().people.find((p) => p.name === name);
-  await until(() => P(a, "Mirren")?.online && P(b, "Rowan")?.online && P(b, "Isla")?.online && P(c, "Mirren")?.online && P(c, "Rowan")?.following && P(c, "Rowan").online && P(a, "Isla")?.follower, "A and B are connected, B and C are connected, and C follows A", 90);
+  await until(() => P(a, "Mirren")?.online && P(b, "Rowan")?.online && P(b, "Isla")?.online && P(c, "Mirren")?.online && P(c, "Rowan")?.following && P(c, "Rowan").online && P(a, "Isla")?.follower, "A and B are connected, B and C are connected, and C follows A", 270);
 
   assert.equal(a.view().call, null, "no call yet");
   assert.equal((await media(a)).status, 409, "no call to listen to yet");
@@ -106,7 +106,7 @@ test("a call rings, is answered, carries sound and picture both ways, and ends",
   writeFileSync(file, JSON.stringify(saved));
   const changed = (sites[2] = await startSite({ folder: folders[2], port: Number(process.env.PORT ?? 8930) + 2 }));
   await openPage(changed);
-  await until(() => P(changed, "Rowan")?.online && !P(changed, "Rowan").following, "a changed copy of C, which no longer holds that record, reaches A", 120);
+  await until(() => P(changed, "Rowan")?.online && !P(changed, "Rowan").following, "a changed copy of C, which no longer holds that record, reaches A", 360);
   const refused = await call(changed, "call-start", { key: P(changed, "Rowan").key });
   assert.deepEqual([refused.status, (await refused.json()).error, a.view().call, changed.view().call], [409, "They can't take calls yet", null, null], "A's computer refuses its ring, and nothing rings");
   const isla = P(a, "Isla").key;

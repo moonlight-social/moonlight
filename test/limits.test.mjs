@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "../src/holepunch.js";
-import { b64, derive, keysFrom, newKeys, seal, shared, wordsKey } from "../src/seal.js";
+import { b64, derive, keysFrom, newKeys, seal, shared, unseal, wordsKey } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { call, ok, openPage, step, until } from "./help.mjs";
 
@@ -13,25 +13,57 @@ const pack = (value) => { const head = Buffer.from(JSON.stringify(value)), size 
 
 async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) {
   const secret = await shared(mine, theirPub), keys = async (label) => pairOfKeys(await derive(secret, label)), waiting = new Map();
-  let socket = null;
+  let socket = null, closes = 0;
   const link = net.link({ listens: mine.pub < theirPub, listener: await keys("listener"), caller: await keys("caller") }, (opened) => {
     socket = opened;
+    opened.on("close", () => { closes++; if (socket === opened) socket = null; });
     opened.on("data", (frame) => {
       const end = 4 + frame.readUInt32BE(0), value = JSON.parse(frame.subarray(4, end));
       if (value.type === "call") { const [head, bytes = Buffer.alloc(0)] = reply(value); opened.write(Buffer.concat([pack({ type: "answer", id: value.id, ...head }), bytes])); }
-      else if (value.type === "answer") waiting.get(value.id)?.({ ...value, size: frame.length - end });
+      else if (value.type === "answer") waiting.get(value.id)?.({ ...value, size: frame.length - end, whole: frame.length });
     });
   });
   return {
     stop: () => link.stop(),
     open: () => Boolean(socket),
+    closes: () => closes,
     ask: (value) => new Promise((answered) => { const id = randomUUID(); waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
   };
 }
 
-test("a connection can't fill a site with unread messages or with answers it never collects", { timeout: 200_000 }, async (t) => {
+const topicOf = (word) => { const seed = randomBytes(32), pair = pairOfKeys(seed); return { word, on: true, seed: b64(seed), keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)) }; };
+
+async function meeting(t, net, { word, keys: { pub: host } }) {
+  const [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")], here = [];
+  const again = setInterval(() => here.forEach((p) => p.say().catch(() => {})), 20_000);
+  t.after(() => clearInterval(again));
+  return async (name) => {
+    const note = pairOfKeys(randomBytes(32)), keys = keysFrom(sealingPub(note.publicKey), sealingSecret(note.secretKey)), secret = await shared(keys, host);
+    const place = async (from, to) => ({ keys: pairOfKeys(await derive(secret, `note ${from} ${to}`)), key: await derive(secret, `seal ${from} ${to}`) });
+    const [toHost, fromHost] = [await place(keys.pub, host), await place(host, keys.pub)], me = { pub: keys.pub, name, text: `${name}'s profile` };
+    me.say = async (text = me.text) => { me.text = text; await net.leave(note, await seal(outline, { name, text, at: Date.now() })); await net.announce(topic, note); };
+    me.tell = async (value) => net.leave(toHost.keys, await seal(toHost.key, value));
+    me.told = async () => { const bytes = await net.read(fromHost.keys.publicKey); return bytes?.length ? unseal(fromHost.key, bytes) : null; };
+    me.prove = async (lasting) => ({ type: "met", key: lasting.pub, proof: b64(await derive(await shared(lasting, host), `holds ${lasting.pub} ${keys.pub} ${host}`)) });
+    await me.say();
+    here.push(me);
+    return me;
+  };
+}
+async function readTwiceMore(site, who) {
+  for (const text of [`${who.name}, read again`, `${who.name}, read a third time`]) {
+    await who.say(text);
+    await until(() => site.view().seen.some((o) => o.pub === who.pub && o.text === text), `Rowan's site reads "${text}"`, 360);
+  }
+}
+async function untilTold(check, what, seconds = 360) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) if (await check()) return step(what);
+  assert.fail(`never: ${what}`);
+}
+
+test("a connection can't fill a site with unread messages or with answers it never collects", { timeout: 600_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [rowan, mallory] = [await newKeys(), await newKeys()], group = randomUUID();
-  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", people: { [mallory.pub]: { name: "Mallory", text: "", mayPhoto: true, messages: [] } }, groups: { [group]: { name: "Allotment", members: [mallory.pub], messages: [], photoType: "image/jpeg", photoId: "allotment" } } }));
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", page: { title: "月".repeat(80), text: "月".repeat(280) }, people: { [mallory.pub]: { name: "Mallory", text: "", mayPhoto: true, messages: [] } }, groups: { [group]: { name: "Allotment", members: [mallory.pub], messages: [], photoType: "image/jpeg", photoId: "allotment" } } }));
   mkdirSync(join(folder, "groups"));
   writeFileSync(join(folder, "groups", createHash("sha256").update(group).digest("base64url")), randomBytes(1_000_000));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) }), net = await joinHolepunch();
@@ -39,7 +71,7 @@ test("a connection can't fill a site with unread messages or with answers it nev
   t.after(async () => { await line.stop(); await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   await ok(a, "photo", randomBytes(1_000_000), "image/jpeg");
-  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 90);
+  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 270);
 
   const said = await Promise.all(Array.from({ length: 520 }, (_, n) => line.ask({ ask: "message", text: `Message ${n + 1}` })));
   assert.deepEqual([said.filter((r) => r.ok).length, a.view().people[0].unread], [500, 500], "500 unread messages are kept from one person, and the rest are refused");
@@ -61,9 +93,17 @@ test("a connection can't fill a site with unread messages or with answers it nev
   step(`20 asks for a group's picture at once: ${drawn} answered with it, ${faces.filter((r) => r.busy === true).length} told to wait`);
   assert.ok(drawn >= 1 && drawn <= 4 && faces.every((r) => r.size === 1_000_000 || r.busy === true), `${drawn} of 20 asks for a group's picture sent at once were answered with it, which leaves room for a download running beside them`);
   assert.equal((await line.ask({ ask: "group-photo", group })).size, 1_000_000, "an ask for the picture made after those have gone is answered");
+
+  const flood = 40_000, got = { answers: 0, bytes: 0 }, closed = line.closes();
+  for (let n = 0; n < flood; n++) line.ask({ ask: "page" }).then((r) => { got.answers++; got.bytes += r.whole; });
+  await until(() => line.closes() > closed || got.answers === flood, "the 40,000 small asks sent at once are all answered, or the connection is closed", 360);
+  step(`40,000 asks for the profile's words at once: ${got.answers} answered with ${(got.bytes / 1e6).toFixed(1)} MB, connection closed ${line.closes() - closed} time(s)`);
+  assert.deepEqual([line.closes() - closed, got.answers < flood], [1, true], "a connection that leaves 16 MB of answers uncollected is closed, with the rest unanswered");
+  await until(() => line.open() && a.view().people[0].online, "the connection opens again", 360);
+  assert.equal((await line.ask({ ask: "page" })).ok, true, "and an ask made on it is answered");
 });
 
-test("downloads side by side are answered in full, and a site told to wait asks again", { timeout: 200_000 }, async (t) => {
+test("downloads side by side are answered in full, and a site told to wait asks again", { timeout: 600_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [rowan, mallory] = [await newKeys(), await newKeys()];
   let a, net, line;
   t.after(async () => { await line?.stop(); await Promise.all([a?.stop(), net?.stop()]); rmSync(folder, { recursive: true, force: true }); });
@@ -82,7 +122,7 @@ test("downloads side by side are answered in full, and a site told to wait asks 
   });
   await openPage(a);
   await ok(a, "photo", randomBytes(1_000_000), "image/jpeg");
-  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 90);
+  await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open at both ends", 270);
 
   const got = [];
   let next = 0;
@@ -92,56 +132,91 @@ test("downloads side by side are answered in full, and a site told to wait asks 
 
   const kept = () => JSON.parse(readFileSync(join(folder, "data.json"))).people[mallory.pub];
   assert.equal((await line.ask({ ask: "message", text: "Photo", bare: true, media: { id: ids.clip, type: "image/jpeg", size: clip.length } })).ok, true);
-  await until(() => kept().messages[0].media.have === true || kept().messages[0].media.gone === true, "Rowan's site has an answer about the photo Mallory sent", 60);
+  await until(() => kept().messages[0].media.have === true || kept().messages[0].media.gone === true, "Rowan's site has an answer about the photo Mallory sent", 180);
   assert.deepEqual([kept().messages[0].media.have, kept().messages[0].media.gone, told.said], [true, undefined, 3], "told to wait three times, Rowan's site asks again and gets the photo Mallory sent");
   step("a message's photo fetched after three waits");
 
   const theirs = await call(a, "their-photo", { key: mallory.pub });
   assert.deepEqual([theirs.status, Buffer.from(await theirs.arrayBuffer()).equals(face), told.photo], [200, true, 2], "told to wait twice, Rowan's site asks again and gets Mallory's profile photo");
   await line.ask({ ask: "hello", name: "Mallory", shares: true });
-  await until(() => kept().posts?.[0]?.media[0]?.have === true, "told to wait twice for the posts and twice for a post's photo, Rowan's site asks again and gets both", 60);
+  await until(() => kept().posts?.[0]?.media[0]?.have === true, "told to wait twice for the posts and twice for a post's photo, Rowan's site asks again and gets both", 180);
   assert.deepEqual([told.posts, told.media], [2, 2]);
   step("a profile photo, the posts and a post's photo fetched after waits");
 });
 
-test("strangers can't pile up requests to connect, or followers", { timeout: 200_000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), made = (n) => Array.from({ length: n }, () => b64(randomBytes(32)));
-  const asking = made(100), followers = made(500);
-  writeFileSync(join(folder, "data.json"), JSON.stringify({
-    ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", pausedForNames: true, openFollow: true, people: {},
-    asking: Object.fromEntries(asking.map((pub, n) => [pub, { name: `Guest ${n + 1}`, text: "" }])),
-    followers: Object.fromEntries(followers.map((pub) => [pub, true])), accepted: Object.fromEntries(followers.map((pub) => [pub, true])),
+test("made-up requests fill only their own topic's 100 places, and give way once their senders have been away a week", { timeout: 1_200_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), guests = Array.from({ length: 100 }, () => b64(randomBytes(32))), week = 7 * 86_400_000;
+  const [busy, quiet] = [topicOf(`test-${randomUUID()}`), topicOf(`test-${randomUUID()}`)], file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
+  writeFileSync(file, JSON.stringify({
+    ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", pausedForNames: true, people: {}, page: { title: "", text: "Rowan's profile" }, topics: [busy, quiet],
+    asking: Object.fromEntries(guests.map((pub, n) => [pub, { name: `Guest ${n + 1}`, text: "", away: n === 0 ? week : 0 }])),
+    via: Object.fromEntries(guests.map((pub) => [pub, busy.keys.pub])),
   }));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 1 }), net = await joinHolepunch();
   t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
-  const word = `test-${randomUUID()}`, [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")];
-  await ok(a, "look", { words: word, text: "Rowan's profile" });
-  await until(() => a.view().state === "online", "Rowan is online with 100 requests waiting and 500 followers");
+  await until(() => a.view().state === "online", "Rowan is online on two topics, with 100 requests waiting by one of them", 180);
+  const [onBusy, onQuiet] = [await meeting(t, net, busy), await meeting(t, net, quiet)], waiting = () => a.view().asking.map((o) => o.name);
 
-  const stranger = async (name) => {
-    const note = pairOfKeys(randomBytes(32)), me = { keys: keysFrom(sealingPub(note.publicKey), sealingSecret(note.secretKey)) };
-    me.say = async () => { await net.leave(note, await seal(outline, { name, text: `${name}'s profile`, at: Date.now() })); await net.announce(topic, note); };
-    await me.say();
-    return me;
-  };
-  const [asks, follows] = [await stranger("Mirren"), await stranger("Isla")];
-  const again = setInterval(() => [asks, follows].forEach((p) => p.say().catch(() => {})), 20_000);
-  t.after(() => clearInterval(again));
-  await until(() => a.view().seen.length === 2, "Rowan sees Mirren and Isla", 90);
-  const inA = JSON.parse(readFileSync(join(folder, "data.json"))).topics[0].keys.pub;
-  const tell = async (p, note) => {
-    const secret = await shared(p.keys, inA), name = `${p.keys.pub} ${inA}`;
-    await net.leave(pairOfKeys(await derive(secret, `note ${name}`)), await seal(await derive(secret, `seal ${name}`), note));
-  };
-  await tell(asks, { type: "ask" });
-  await tell(follows, { type: "follow" });
-  await new Promise((r) => setTimeout(r, 15_000));
-  const held = JSON.parse(readFileSync(join(folder, "data.json")));
-  assert.deepEqual([Object.keys(held.asking).length, Object.keys(held.followers).length, a.view().seen.map((o) => o.name).sort()], [100, 500, ["Isla", "Mirren"]], "with 100 requests waiting and 500 followers, a new request and a new follower wait their turn");
-  step("a full list takes no more");
+  const mirren = await onBusy("Mirren");
+  await mirren.tell({ type: "ask" });
+  await until(() => waiting().includes("Mirren"), "Mirren's request is taken", 360);
+  assert.deepEqual([waiting().length, waiting().includes("Guest 1")], [100, false], "it takes the place of the request whose sender had been away a week");
 
-  for (const pub of asking.slice(0, 2)) await ok(a, "decline", { pub });
-  await until(() => a.view().asking.length === 100 && [asks, follows].every((p) => a.view().asking.some((o) => o.pub === p.keys.pub)), "once Rowan declines two, Mirren's and Isla's requests are shown", 60);
-  assert.equal(Object.keys(JSON.parse(readFileSync(join(folder, "data.json"))).followers).length, 500, "and Isla, who asked to follow, waits for Rowan's answer like any request");
+  const [finn, isla] = [await onBusy("Finn"), await onQuiet("Isla")];
+  await Promise.all([finn.tell({ type: "ask" }), isla.tell({ type: "ask" })]);
+  await until(() => waiting().includes("Isla"), "Isla's request, which came by the other topic, is taken", 360);
+  await readTwiceMore(a, finn);
+  assert.deepEqual([waiting().length, waiting().includes("Finn"), a.view().seen.map((o) => o.name)], [101, false, ["Finn"]], "Rowan's site has read Finn's request and not taken it, since 100 wait by that topic and none of their senders has been away a week");
+
+  await ok(a, "decline", { pub: guests[1] });
+  await until(() => waiting().includes("Finn"), "once Rowan declines one, Finn's request is taken", 360);
+  const kept = saved().asking;
+  assert.deepEqual([waiting().length, kept[guests[2]].away > 0, kept[mirren.pub].away, kept[isla.pub].away], [101, true, 0, 0], "time away is counted for a sender who is not there, and not for one who is");
+  step(`a guest who is not there has been away ${kept[guests[2]].away} ms`);
+});
+
+test("a made-up follow note keeps nothing on a site, and followers stop at the limit", { timeout: 1_200_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), topic = topicOf(`test-${randomUUID()}`), rowan = await newKeys();
+  const file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
+  writeFileSync(file, JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", pausedForNames: true, openFollow: true, people: {}, page: { title: "", text: "Rowan's profile" }, topics: [topic] }));
+  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 3, limits: { followersMax: 2 } }), net = await joinHolepunch();
+  t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
+  await openPage(a);
+  await until(() => a.view().state === "online", "Rowan is online, and lets anyone follow", 180);
+  const arrive = await meeting(t, net, topic), followers = () => a.view().people.filter((p) => p.follower).map((p) => p.key);
+  const listed = (who) => a.view().seen.some((o) => o.pub === who.pub);
+  const unlistedButThere = async (who) => { await ok(a, "name", { name: "Rowan" }); return [listed(who), saved().via[who.pub]]; };
+
+  const ghosts = await Promise.all(Array.from({ length: 12 }, (_, n) => arrive(`Ghost ${n + 1}`)));
+  await Promise.all(ghosts.map((ghost) => ghost.tell({ type: "follow" })));
+  await untilTold(async () => (await Promise.all(ghosts.map((ghost) => ghost.told()))).every((note) => note?.type === "accept" && note.key === rowan.pub), "Rowan's site answers all 12 made-up follow notes");
+  await ok(a, "name", { name: "Rowan" });
+  assert.deepEqual([a.view().followers, a.view().people.length, a.view().asking.length, Object.keys(saved().accepted).length, saved().followers, a.view().seen.length], [0, 0, 0, 0, undefined, 0], "keeps nothing about any of them, and doesn't list them as people to ask");
+
+  const [first, second, third] = [await newKeys(), await newKeys(), await newKeys()];
+  await ghosts[0].tell(await ghosts[0].prove(first));
+  await until(() => followers().includes(first.pub), "the first to prove a key becomes a follower", 360);
+  const echo = await arrive("Echo");
+  await until(() => listed(echo), "Rowan's site lists Echo, who has proved nothing yet", 360);
+  await echo.tell(await echo.prove(first));
+  await until(() => !listed(echo), "once Echo proves the first follower's key, Rowan's site stops listing Echo", 360);
+  assert.deepEqual([await unlistedButThere(echo), followers(), Object.values(saved().met)], [[false, topic.keys.pub], [first.pub], [first.pub]], "the same key proven under another made-up name is known, takes no second place and leaves no record");
+
+  await ghosts[1].tell(await ghosts[1].prove(second));
+  await until(() => followers().length === 2, "the second to prove a key takes the last place", 360);
+  await until(() => a.view().asking.length === 10, "the other 10 follow notes now wait as requests, since no place is left", 360);
+  const wisp = await arrive("Wisp");
+  await wisp.tell(await wisp.prove(third));
+  await readTwiceMore(a, wisp);
+  assert.deepEqual([followers().sort(), a.view().followers, a.view().followersMax], [[first.pub, second.pub].sort(), 2, 2], "with every place taken, a third proven key is not made a follower");
+
+  await ok(a, "block", { key: first.pub });
+  await until(() => followers().includes(third.pub), "once Rowan blocks one follower, the third takes the place", 360);
+  assert.deepEqual(followers().sort(), [second.pub, third.pub].sort());
+  const shade = await arrive("Shade");
+  await until(() => listed(shade), "Rowan's site lists Shade, who has proved nothing yet", 360);
+  await shade.tell(await shade.prove(first));
+  await until(() => !listed(shade), "once Shade proves the blocked key, Rowan's site stops listing Shade", 360);
+  assert.deepEqual([await unlistedButThere(shade), followers().sort()], [[false, topic.keys.pub], [second.pub, third.pub].sort()], "a blocked key proven under another made-up name is known, and takes no place");
 });
