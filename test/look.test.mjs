@@ -18,7 +18,7 @@ const lookAtChat = async () => {
   (await find(() => [...document.querySelectorAll(".row")].find((row) => row.textContent.includes("Mirren")), "Mirren's row")).click();
   await find(() => document.querySelector(".bub.pic img")?.naturalHeight, "the photo");
   await wait(300);
-  const seen = { messages: document.querySelectorAll(".bub").length, plain: photo() };
+  const seen = { messages: document.querySelectorAll(".bub").length, timed: [...document.querySelectorAll(".bub")].filter((b) => /\d{1,2}:\d{2}/.test(b.querySelector("small")?.textContent) && b.querySelector("small").getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom).length, plain: photo() };
   (await labelled("Emoji")).click();
   await wait(300);
   seen.emoji = photo();
@@ -44,6 +44,7 @@ test("a photo in a long chat shows whole, also with the emoji pane or the menu o
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtChat);
   step(`in a chat of ${seen.messages} messages: ${JSON.stringify(seen)}`);
+  assert.equal(seen.timed, seen.messages, "every message shows its time inside its bubble");
   const whole = ({ bubble, picture, words }) => picture > 100 && bubble >= picture + words;
   assert.deepEqual({ plain: whole(seen.plain), emoji: whole(seen.emoji), menu: whole(seen.menu) }, { plain: true, emoji: true, menu: true });
 });

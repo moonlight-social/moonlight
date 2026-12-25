@@ -145,7 +145,7 @@ function alertNow(about, mark, body) {
 }
 const note = () => null;
 const updateCard = h("div", { class: "update" });
-const behind = h("button", { type: "button", class: "behind", hidden: true, onclick: () => { if (route.name !== "settings") go("settings"); updateCard.scrollIntoView({ block: "center" }); } }, own("star", STAR), h("span"));
+const behind = h("button", { type: "button", class: "behind", hidden: true, onclick: () => { if (route.name !== "settings") go("settings"); updateCard.scrollIntoView({ block: "center" }); if (updateCard.dataset.phase === "available") updateCard.querySelector(".act button")?.click(); } }, own("star", STAR), h("span"));
 let updating = "", drawnUpdate = "";
 function drawUpdate() {
   const u = s?.update;
@@ -244,10 +244,10 @@ function bubble(m, { at, messages, nameFor, shown, remove, forAll }) {
   const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
   const act = (icon, label, run) => round(icon, label, run, "bare");
   return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
-    h("div", { class: `bub ${m.mine ? "mine" : ""} ${shown ? "pic" : ""} ${m.gone ? "gone" : ""}`, title: clock(m.at) },
+    h("div", { class: `bub ${m.mine ? "mine" : ""} ${shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
       m.mine || !messages.group ? null : h("strong", { class: "from", text: m.name || "Someone" }),
       quoted ? h("div", { class: `quote ${quoted.mine ? "own" : ""}` }, h("strong", { text: quoted.mine ? "You" : nameFor(quoted) }), h("span", { class: "one", text: lineOf(quoted) })) : null,
-      shown, m.gone ? h("span", { text: "Deleted" }) : m.text ? h("span", { text: m.text }) : null, m.edited ? h("small", { class: "tiny", text: "Edited" }) : null),
+      shown, m.gone ? h("span", { text: "Deleted" }) : m.text ? h("span", { text: m.text }) : null, h("small", { class: "tiny", text: `${m.edited && !m.gone ? "Edited · " : ""}${clock(m.at)}` })),
     m.gone ? null : h("button", { type: "button", class: "round bare acts-key", "data-keep": `acts ${m.mine} ${m.id}`, "aria-label": "Message options", title: "Options", "aria-expanded": String(Boolean(open)), onclick: () => { ui.acting = open ? null : { id: m.id, mine: m.mine }; render(); } }, ico("more", 18)),
     open ? h("div", { class: "msg-acts" }, ui.acting.sure
       ? [btn(forAll(m) ? "Delete" : "Delete for me", () => { ui.acting = null; remove(m); }, "red"), kept(btn("Keep", () => { ui.acting = null; render(); document.querySelector(`[data-keep="acts ${m.mine} ${m.id}"]`)?.focus(); }), `sure ${m.mine} ${m.id}`)]

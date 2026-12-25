@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Moonlight: message people and share posts from your own computer, over Holepunch",
   "dependencies": {
     "corestore": "^7.16.1",

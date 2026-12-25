@@ -154,13 +154,14 @@ const lookAtCard = async () => {
     [...document.querySelectorAll("nav button")].find((b) => b.textContent === name).click();
     if (!marker.offsetParent) throw new Error(`no update marker on ${name}`);
   }
+  mark();
   marker.click();
   const card = await find(() => document.querySelector(".update button") && document.querySelector(".update"), "the update card"), seen = [];
   const look = () => { mark(); const bar = card.querySelector(".bar"); seen.push([card.dataset.phase, card.querySelector(".title").textContent, card.querySelector(".say").textContent, card.querySelector(".share").textContent, bar.offsetHeight > 0, card.querySelector(".act").textContent, getComputedStyle(card.querySelector(".orbit")).animationName, card.isConnected]); };
   const press = () => { card.querySelector("button").click(); look(); };
   const reach = async (phase, share = "") => { await find(() => card.dataset.phase === phase && card.querySelector(".share").textContent === share, `${phase} ${share}`); look(); };
   look();
-  press();
+  if (document.querySelector("nav [aria-current]")?.textContent !== "Settings") throw new Error("the update marker did not open Settings");
   await reach("installing", "40%");
   await reach("waiting", "40%");
   press();
@@ -170,7 +171,7 @@ const lookAtCard = async () => {
   return { seen, marked };
 };
 
-test("the update card answers each press at once, shows how far it has got, and restarts by itself", { timeout: 270_000 }, async (t) => {
+test("the update marker opens Settings and starts the update, and its card answers each press at once, shows how far it has got, and restarts by itself", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 2;
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), name: "Rowan", hidden: true, people: {} }));
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -194,7 +195,6 @@ test("the update card answers each press at once, shows how far it has got, and 
   const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
   assert.deepEqual(marked, ["Update", "Updating 0%", "Updating 40%", "Update", "Updating 0%", "Restarting"]);
   assert.deepEqual(seen, [
-    at("available", "Made-up notes.", "", false, "Install"),
     at("installing", "Downloading", "0%", true, "Cancel"),
     at("installing", "Downloading", "40%", true, "Cancel"),
     at("waiting", "Waiting for someone who has it", "40%", true, "Cancel"),
