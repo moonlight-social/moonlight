@@ -47,9 +47,12 @@ A device counts as an open page only while its browser is showing it, so tick "S
 10. Two connected people can call each other from a conversation. A call carries sound, and video once either person turns their camera on. It goes over the same direct link, and no other computer carries it. Someone who only follows a person can't call them. A call is made on the computer Moonlight runs on, not from another device.
 11. Contacts lists everyone a person is connected to, and opens each one's posts. A note written on a contact stays on the writer's computer.
 12. A sender can edit or delete a message, and anyone can reply to one. The change goes to the other computer, or waits until that computer is online. A deleted message shows "Deleted" on both sides, and its photo or video is removed from both computers. Deleting a message someone else sent you removes only your own copy. The person who made a group can delete any message in it. Someone running changed software could keep the original.
-13. The owner of a post can edit its text, and a paid post's title. Each copy then changes and shows "Edited". Someone who bought the post keeps the version they paid for.
-14. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
-15. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+13. Two connected people can have their messages disappear. Either one picks 5 minutes, 24 hours or 7 days in the conversation's menu, and it applies to both. Each message sent after that is deleted from both computers that long after the other person first sees it. A message no one has seen stays. Groups have no such timer.
+14. A photo or video of up to 50 MB can be sent to be viewed once. It opens a single time, and both computers then delete it, with its words. The sender sees "Opened".
+15. A story is a photo, a video or a short text that lasts 24 hours. Everyone who may see the person's posts gets it at the top of Home. Each computer deletes its copy when the 24 hours end, even while offline. A reply to a story arrives as a message. A person can have 20 stories at a time.
+16. The owner of a post can edit its text, and a paid post's title. Each copy then changes and shows "Edited". Someone who bought the post keeps the version they paid for.
+17. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
+18. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -100,6 +103,9 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - Moonlight keeps up to 500 MB of the photos and videos that arrive by themselves from one person's messages. After that, each new one waits for Download.
 - Moonlight takes no file that would leave less than 500 MB free on the disk.
+- Disappearing messages, view once and stories don't stop a screenshot, and someone running changed software could keep a copy.
+- Someone on a version before 0.7.0 gets no disappearing message, view-once photo or story. Those messages wait on the sender's computer until they update.
+- A disappearing message is deleted from a computer only while Moonlight runs there. One that is due while it is closed goes the next time it starts. The sender's copy counts from when their computer hears that the message was seen.
 - Someone on a version before 0.6.0 can't get a file that needs Download. It waits on the sender's computer until they update, and later messages still arrive.
 - A file that was uploaded but never posted or sent is deleted the next time Moonlight starts.
 - A security code is hard to fake, not impossible. Someone standing between two people would need about a million million tries to make both codes match. Each try is slow on purpose, so that is thousands of years of one processor's work. A group has no security code.

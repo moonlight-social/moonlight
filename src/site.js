@@ -198,6 +198,8 @@ const tidyName = (value) => {
 };
 const comesAlone = (m) => MEDIA_TYPES.includes(m.type) && m.size <= MEDIA_MAX;
 const tidyFile = (m) => (m && isId(m.id) && [...MEDIA_TYPES, FILE].includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0 && !comesAlone(m) ? { id: m.id, type: m.type, size: m.size, name: tidyName(m.name) } : null);
+const FADES = [5 * 60_000, 24 * 3_600_000, 7 * 24 * 3_600_000], RECEIPTS = 100, SWEEP = 5000;
+const STORY_LASTS = 24 * 3_600_000, STORIES_MAX = 20, STORY_TEXT = 500, STORIES_BYTES = 200_000_000;
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
 const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
@@ -220,6 +222,11 @@ const tidyPost = (post) => {
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
     .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
   return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(price && title && { price, title }), ...tidyLikes(post), comments } : null;
+};
+const tidyStory = (story) => {
+  if (!story || !isId(story.id) || !Number.isFinite(story.at)) return null;
+  const media = tidyMedia(Array.isArray(story.media) ? story.media[0] : null), text = clip(story.text, STORY_TEXT);
+  return text || media ? { id: story.id, at: Math.min(story.at, Date.now()), text, media: media ? [media] : [] } : null;
 };
 const isMessageId = (value) => typeof value === "string" && value.length > 0 && value.length <= 64;
 const isKept = (m) => !m.gone;
@@ -265,7 +272,7 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 
 export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
   const stripe = stripeAt(stripeBase);
-  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE } = limits;
+  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1 } = limits;
   const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -286,6 +293,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   data.openFollow ??= false;
   data.pay ??= null;
   data.owed ??= [];
+  data.stories ??= [];
   data.follows ??= {};
   data.groups ??= {};
   data.joined ??= {};
@@ -343,7 +351,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     setTimeout(() => links.delete(id), LINK_LASTS).unref();
     return `/file/${id}`;
   }
-  const ownMedia = new Set([...[...data.posts, ...data.owed].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
+  const ownMedia = new Set([...[...data.posts, ...data.owed, ...data.stories].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
   for (const name of readdirSync(mediaDir)) if (!ownMedia.has(name)) rmSync(join(mediaDir, name), { force: true });
   for (const g of Object.values(data.groups ?? {})) for (const m of g.messages) m.to ??= g.members.filter((k) => k !== m.by);
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
@@ -358,7 +366,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
 
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? "");
   const fresh = (messages, readAt = 0) => messages.filter((m) => !m.mine && m.by !== "me" && m.at > readAt).length;
-  const said = (m, mine) => ({ id: m.id, mine, text: m.text, at: m.at, ...(m.gone && { gone: true }), ...(m.edited && { edited: true }), ...(m.re && { re: m.re }) });
+  const said = (m, mine) => ({ id: m.id, mine, text: m.text, at: m.at, ...(m.gone && { gone: true }), ...(m.edited && { edited: true }), ...(m.re && { re: m.re }), ...(m.fade && { fade: m.fade }), ...(m.once && { once: true, kind: m.kind, opened: m.opened === true }), ...(m.story && { story: true }) });
   const groupsOf = () => [
     ...Object.entries(data.groups).map(([id, g]) => ({ id, name: g.name, mine: true, faceId: g.photoId, members: g.members, names: g.members.map(nameIn), online: true, unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.by === "me"), name: nameIn(m.by) })) })),
     ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, faceId: g.faceId, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.mine === true), name: m.host ? nameIn(g.host) : m.name, waiting: m.waiting || Boolean(m.changed), old: m.refused })) })),
@@ -370,11 +378,11 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const view = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow, followers: followers(), followersMax,
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, openFollow: data.openFollow, followers: followers(), followersMax,
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
-    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, shares: p.shares === true, messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key), unread: fresh(p.messages.filter(isKept), p.readAt) })),
+    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key), unread: fresh(p.messages.filter(isKept), p.readAt) })),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
     phones: data.phones.map(({ id, at, byPassphrase }) => ({ id, at, byPassphrase })), code: pairing && Date.now() < pairing.until ? pairing.code : null,
@@ -556,8 +564,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
 
   function block(key, forget) {
-    const { text, name, messages, follower, following, checked, unlocks, posts = [] } = data.people[key], bought = forget ? [] : posts.filter((post) => post.bought);
+    const { text, name, messages, follower, following, checked, unlocks, fading, posts = [] } = data.people[key], bought = forget ? [] : posts.filter((post) => post.bought);
     data.people[key].posts = bought;
+    data.people[key].stories = [];
     tidyKept(key);
     delete data.people[key];
     rmSync(faceOf(key), { force: true });
@@ -575,16 +584,16 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }) };
+    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
     online?.links.get(key)?.then((link) => link.stop());
     online?.links.delete(key);
   }
   function unblock(key) {
-    const { text, name, messages, follower, following, checked, unlocks, posts = [] } = data.blocked[key];
+    const { text, name, messages, follower, following, checked, unlocks, fading, posts = [] } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, withheld: true, messages, posts, ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    data.people[key] = { text, name, mayPhoto: false, withheld: true, messages, posts, ...(fading && { fading }), ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     if (online?.net) linkTo(online, key);
   }
 
@@ -703,7 +712,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     save(); show();
   }
   function change(m, text) {
-    if (text === null) { m.gone = true; m.text = ""; delete m.edited; delete m.re; delete m.media; }
+    if (text === null) { m.gone = true; m.text = ""; delete m.edited; delete m.re; delete m.media; delete m.once; delete m.story; }
     else { m.text = text; m.edited = true; }
   }
   const neverSent = (m) => m.waiting && m.tried === false;
@@ -721,22 +730,50 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     rmSync(join(m.mine ? mediaDir : saidOf(key), m.media.id), { force: true });
     if (!m.mine) { rmSync(partFile(key, m.media), { force: true }); shares.delete(m.media.id); }
   }
+  const isSeen = (m, readAt = 0) => (m.once ? m.opened === true : m.at <= readAt && (!m.media || m.media.have === true || m.media.gone === true));
+  const startFade = (m) => { m.fadeAt = Date.now() + m.fade * pace; };
+  function noteSeen(key, only) {
+    const person = data.people[key], seen = person?.messages.filter((m) => !m.mine && !m.told && (m.fade || m.once) && (!only || m === only) && isSeen(m, person.readAt)) ?? [];
+    if (!seen.length) return;
+    for (const m of seen) { m.told = true; if (m.fade) startFade(m); }
+    person.receipts = [...(person.receipts ?? []), ...seen.map((m) => m.id)];
+    save();
+    deliver(key);
+  }
+  function sweep() {
+    const now = Date.now(), ended = (story) => story.at + storyLasts <= now;
+    let any = false;
+    for (const [key, person] of [...Object.entries(data.people), ...Object.entries(data.blocked)]) {
+      for (const m of person.messages.filter((x) => x.fadeAt <= now)) { dropFile(key, m); forgetOne(person, m); any = true; }
+      if (person.stories?.some(ended)) { person.stories.splice(0, Infinity, ...person.stories.filter((story) => !ended(story))); tidyKept(key); any = true; }
+    }
+    const over = data.stories.filter(ended);
+    if (over.length) { data.stories = data.stories.filter((story) => !ended(story)); over.forEach(dropStory); any = true; }
+    if (any) { save(); show(); }
+  }
+  const dropStory = (story) => { for (const m of story.media) rmSync(join(mediaDir, m.id), { force: true }); };
   const delivering = new Set(), redeliver = new Set();
   async function deliver(key) {
     if (delivering.has(key)) return void redeliver.add(key);
     delivering.add(key);
-    const passed = new Set();
+    const passed = new Set(), fading = data.people[key]?.fading;
     try {
+      if (fading?.owed && isHere(key) && (await callSite(key, { ask: "fade", after: fading.after, at: fading.at })).ok) { delete fading.owed; save(); }
       for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => x.waiting && !passed.has(x.id))); ) {
-        const large = m.media && !comesAlone(m.media);
+        const large = m.media && !comesAlone(m.media), passing = m.fade || m.once, newer = large || passing;
         if (!m.tried) { m.tried = true; save(); }
-        const sent = await callSite(key, large ? { ask: "file", text: m.text, media: m.media, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) } : { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) }, m.id);
-        if (!sent.ok && large && sent.full !== true) { passed.add(m.id); m.refused = true; save(); show(); continue; }
+        const sent = await callSite(key, newer ? { ask: passing ? "passing" : "file", text: m.text, media: m.media, fade: m.fade, once: m.once, story: m.story, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) } : { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text, story: m.story, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) }, m.id);
+        if (!sent.ok && newer && sent.full !== true) { passed.add(m.id); m.refused = true; save(); show(); continue; }
         if (!sent.ok) break;
         delete m.waiting; delete m.tried; delete m.refused;
         save(); show();
       }
       for (const m of data.people[key]?.messages.filter((x) => x.mine && x.changed && !x.waiting) ?? []) if (isHere(key)) await sendChange(m, () => callSite(key, { ask: "revise", message: m.id, ...changeOf(m) }));
+      for (let ids; isHere(key) && (ids = data.people[key]?.receipts?.slice(0, RECEIPTS))?.length; ) {
+        await callSite(key, { ask: "seen", messages: ids });
+        if (data.people[key]) data.people[key].receipts = data.people[key].receipts.filter((id) => !ids.includes(id));
+        save();
+      }
     } catch {
       if (isHere(key)) setTimeout(() => deliver(key), 1000);
     } finally { delivering.delete(key); if (redeliver.delete(key)) deliver(key); }
@@ -790,18 +827,32 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     if (held > HELD_MAX) return socket.destroy();
     if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
     if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
-    else if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media))) {
-      const media = call.ask === "file" ? tidyFile(call.media) : tidyMedia(call.media), had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id);
+    else if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media)) || (call.ask === "passing" && (call.once === true ? tidyMedia(call.media) : clip(call.text, 2000) || tidyMedia(call.media) || tidyFile(call.media)))) {
+      const media = call.ask === "message" ? tidyMedia(call.media) : tidyFile(call.media) ?? tidyMedia(call.media), once = call.ask === "passing" && call.once === true, fade = call.ask === "passing" && FADES.includes(call.fade) && call.fade, had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id);
       if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
       else if (!had && !(media && person.messages.some((m) => !m.mine && m.media?.id === media.id))) {
-        person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
+        person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }), ...(fade && { fade }), ...(once && { once, kind: kindOf({ media: [media] }) }), ...(call.story === true && { story: true }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
         save(); show();
         if (media) fetchSaid(key);
         reply = { ok: true };
       } else if (had) reply = { ok: true };
+    } else if (call.ask === "fade" && (call.after === 0 || FADES.includes(call.after)) && Number.isFinite(call.at)) {
+      const at = Math.min(call.at, Date.now());
+      if (at > (person.fading?.at ?? 0)) { person.fading = { after: call.after, at }; save(); show(); }
+      reply = { ok: true };
+    } else if (call.ask === "seen" && Array.isArray(call.messages)) {
+      for (const id of call.messages.slice(0, RECEIPTS)) {
+        const m = person.messages.find((x) => x.mine && x.id === id && (x.fade || x.once) && !x.told);
+        if (!m) continue;
+        m.told = true;
+        if (m.once && !m.gone) { dropFile(key, m); Object.assign(m, { opened: true, text: "" }); delete m.media; }
+        if (m.fade) startFade(m);
+      }
+      save(); show();
+      reply = { ok: true };
     } else if (call.ask === "revise" && isMessageId(call.message)) {
       const m = person.messages.find((x) => !x.mine && x.id === call.message), text = clip(call.text, 2000);
-      if (m && !m.gone && (call.gone === true || text || m.media)) {
+      if (m && !m.gone && (call.gone === true || (!m.once && (text || m.media)))) {
         if (call.gone === true) dropFile(key, m);
         change(m, call.gone === true ? null : text);
         save(); show();
@@ -871,7 +922,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       reply = { ok: true };
     } else if (call.ask === "hello") {
       person.name = flat(call.name, 40); person.shares = call.shares === true;
-      if (!person.shares && person.posts?.length) { person.posts = person.posts.filter((post) => post.bought); tidyKept(key); }
+      if (!person.shares && (person.posts?.length || person.stories?.length)) { person.posts = (person.posts ?? []).filter((post) => post.bought); person.stories = []; tidyKept(key); }
       const photo = person.shares && typeof call.photo === "string" ? flat(call.photo, 40) : "";
       if (!photo) dropFace(key); else if (photo !== person.faceId) fetchFace(key, photo);
       save(); show();
@@ -881,7 +932,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       fetchPosts(key);
       reply = { ok: true };
     } else if (call.ask === "posts" && person.mayPhoto) {
-      reply = { ok: true, posts: postsFor(key) };
+      reply = { ok: true, posts: postsFor(key), ...(call.stories === true && { stories: data.stories.filter((story) => story.at + storyLasts > Date.now()) }) };
     } else if (call.ask === "buy" && person.mayPhoto && isId(call.post)) {
       return void buy(key, call.post).catch(() => ({ ok: false })).then((sale) => { if (!socket.destroying) socket.write(pack({ ...sale, type: "answer", id: call.id })); }).catch(() => {});
     } else if (call.ask === "react" && person.mayPhoto && (call.emoji === "" || REACTIONS.includes(call.emoji))) {
@@ -893,7 +944,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       reply = { ok: uncomment(key, call.post, call.comment) };
     } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
       const post = everyPost().find((x) => !locked(x, key) && x.media.some((m) => m.id === call.media)), item = post?.media.find((m) => m.id === call.media);
-      if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); if (call.from + bytes.length >= item.size) delivered(post, key); }
+      const told = item ?? data.stories.flatMap((story) => story.media).find((m) => m.id === call.media);
+      if (told && call.from < told.size) { reply = { ok: true }; bytes = partOf(told, call.from); if (item && call.from + bytes.length >= item.size) delivered(post, key); }
     } else if (call.ask === "page" && person.mayPhoto) {
       reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType) };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
@@ -908,7 +960,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
 
   function tidyKept(key) {
     if (!existsSync(keptOf(key))) return;
-    const keep = new Set((data.people[key]?.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
+    const keep = new Set([...(data.people[key]?.posts ?? []), ...(data.people[key]?.stories ?? [])].flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
     for (const name of readdirSync(keptOf(key))) if (!keep.has(name)) rmSync(join(keptOf(key), name), { force: true });
   }
   const fetching = new Set(), again = new Set();
@@ -917,10 +969,10 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     if (fetching.has(key)) return void again.add(key);
     fetching.add(key);
     try {
-      const { ok, posts } = await askSite(key, { ask: "posts" });
+      const { ok, posts, stories } = await askSite(key, { ask: "posts", stories: true });
       const person = data.people[key];
       if (!ok || !Array.isArray(posts) || !person) return;
-      const had = new Map((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
+      const had = new Map([...(person.posts ?? []), ...(person.stories ?? [])].flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
       const listed = new Set(), sent = posts.slice(0, POSTS_SENT).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
       const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
         const held = mine.get(post.id);
@@ -930,12 +982,18 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const once = new Set();
       let room = KEPT_MAX;
       for (const post of [...now].sort((a, b) => Boolean(b.bought) - Boolean(a.bought))) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (post.bought || (m.size <= room && (room -= m.size) >= 0)));
-      for (const m of now.flatMap((post) => post.media)) m.have = had.get(m.id) === m.size;
+      const before = new Map((person.stories ?? []).map((story) => [story.id, story.at])), told = new Set();
+      let space = STORIES_BYTES;
+      const live = (Array.isArray(stories) ? stories : []).slice(0, STORIES_MAX).map(tidyStory).filter((story) => story && !told.has(story.id) && told.add(story.id)).map((story) => ({ ...story, at: Math.min(story.at, before.get(story.id) ?? Infinity) }))
+        .filter((story) => story.at + storyLasts > Date.now() && story.media.every((m) => !once.has(m.id) && once.add(m.id) && (space -= m.size) >= 0)).sort((a, b) => a.at - b.at);
+      const files = () => [...live, ...now].flatMap((post) => post.media);
+      for (const m of files()) m.have = had.get(m.id) === m.size;
       person.posts = now;
+      person.stories = live;
       save(); show();
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
       tidyKept(key);
-      files: for (const m of now.flatMap((post) => post.media)) {
+      files: for (const m of files()) {
         if (m.have) continue;
         const part = join(keptOf(key), `${m.id}.part`);
         try {
@@ -951,6 +1009,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         m.have = true;
         save(); show();
       }
+      tidyKept(key);
     } catch {} finally { fetching.delete(key); if (again.delete(key)) fetchPosts(key); }
   }
   const saying = new Set();
@@ -998,6 +1057,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         }
         shares.delete(m.id);
         save(); show();
+        noteSeen(key);
       }
     } catch { if (isHere(key)) setTimeout(() => fetchSaid(key, pressed), 5000).unref(); } finally { saying.delete(lane); }
   }
@@ -1259,18 +1319,30 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         return { type: kind, bytes: readFileSync(mine ? groupFile(ask.group) : faceOf(ask.group)) };
       }
       if (action === "file-open") {
-        const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && (x.mine || x.media.have));
+        const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && !x.once && (x.mine || x.media.have));
         if (!m) throw new Refusal(404, "No such file");
         return { type: "application/json", bytes: JSON.stringify({ url: saveLink(join(m.mine ? mediaDir : saidOf(ask.key), m.media.id), m.media) }) };
+      }
+      if (action === "once-open") {
+        const m = data.people[ask.key]?.messages.find((x) => !x.mine && x.id === ask.id && x.once && !x.opened && x.media?.have);
+        if (!m) throw new Refusal(404, "Already opened");
+        const { type } = m.media, bytes = readFileSync(join(saidOf(ask.key), m.media.id));
+        dropFile(ask.key, m);
+        Object.assign(m, { opened: true, text: "" });
+        delete m.media;
+        save();
+        noteSeen(ask.key, m);
+        show();
+        return { type, bytes };
       }
       if (action === "media-get") {
         if (!isId(ask.id)) throw new Refusal(404, "No such file");
         if (ask.said === true) {
-          const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && (x.mine || x.media.have));
+          const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && !x.once && (x.mine || x.media.have));
           if (!m) throw new Refusal(404, "No such file");
           return { type: m.media.type, bytes: readFileSync(join(m.mine ? mediaDir : saidOf(ask.key), m.media.id)) };
         }
-        const from = ask.key ? data.people[ask.key]?.posts : data.posts, item = (from ?? []).flatMap((post) => post.media).find((m) => m.id === ask.id && (!ask.key || m.have));
+        const from = ask.key ? data.people[ask.key] : data, item = [...(from?.posts ?? []), ...(from?.stories ?? [])].flatMap((post) => post.media).find((m) => m.id === ask.id && (!ask.key || m.have));
         if (!item) throw new Refusal(404, "No such file");
         return { type: item.type, bytes: readFileSync(join(ask.key ? keptOf(ask.key) : mediaDir, item.id)) };
       }
@@ -1286,6 +1358,20 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (asked && !title) throw new Refusal(400, "Give it a title");
         for (const m of media) uploaded.delete(m.id);
         data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }) });
+        tellNews();
+      } else if (action === "story-create") {
+        const media = uploaded.get(ask.media), text = clip(ask.text, STORY_TEXT);
+        if (media && !comesAlone(media)) throw new Refusal(400, "A story holds a photo or video of up to 50 MB");
+        if (!text && !media) throw new Refusal(400, "Write something or add a photo or video");
+        if (data.stories.length >= STORIES_MAX) throw new Refusal(400, `Up to ${STORIES_MAX} stories at a time`);
+        if (media) uploaded.delete(media.id);
+        data.stories.push({ id: randomUUID(), at: Date.now(), text, media: media ? [media] : [] });
+        tellNews();
+      } else if (action === "story-delete") {
+        const story = data.stories.find((x) => x.id === ask.id);
+        if (!story) throw new Refusal(404, "That story has gone");
+        data.stories = data.stories.filter((x) => x !== story);
+        dropStory(story);
         tellNews();
       } else if (action === "post-edit") {
         const post = data.posts.find((x) => x.id === ask.id), text = clip(ask.text, POST_TEXT), title = flat(ask.title, TITLE);
@@ -1474,7 +1560,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
           return { type: "application/json", bytes: JSON.stringify(sale.paid === true ? { paid: true } : { url: sale.url }) };
         }
         else if (action === "fetch-posts") fetchPosts(ask.key);
-        else if (action === "read") person.readAt = Date.now();
+        else if (action === "read") { person.readAt = Date.now(); noteSeen(ask.key); }
+        else if (action === "fade") {
+          if (ask.after !== 0 && !FADES.includes(ask.after)) throw new Refusal(400, "Choose a time from the list");
+          person.fading = { after: ask.after, at: Date.now(), owed: true };
+          deliver(ask.key);
+        }
+        else if (action === "story-read") person.storyAt = Math.max(person.storyAt ?? 0, ...(person.stories ?? []).filter((story) => story.id === ask.id).map((story) => story.at));
         else if (action === "note") { if (clip(ask.text, NOTE)) person.note = clip(ask.text, NOTE); else delete person.note; }
         else if (action === "security-code") return { type: "application/json", bytes: JSON.stringify({ code: await securityCode(data.me.pub, ask.key) }) };
         else if (action === "checked") { if (ask.on === true) person.checked = true; else delete person.checked; }
@@ -1487,8 +1579,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         else if (action === "message") {
           const text = clip(ask.text, 2000), media = uploaded.get(ask.media);
           if (!text && !media) throw new Refusal(400, "Write a message");
+          if (ask.once === true && !(media && comesAlone(media))) throw new Refusal(400, "View once is for a photo or video of up to 50 MB");
           if (media) { uploaded.delete(media.id); if (!comesAlone(media)) media.name = tidyName(ask.name); }
-          person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, tried: false, ...(media && { media }), ...(isMessageId(ask.re?.id) && { re: { id: ask.re.id, mine: ask.re.mine === true } }) });
+          person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, tried: false, ...(media && { media }), ...(person.fading?.after && { fade: person.fading.after }), ...(ask.once === true && { once: true, kind: kindOf({ media: [media] }) }), ...(person.stories?.some((story) => story.id === ask.story) && { story: true }), ...(isMessageId(ask.re?.id) && { re: { id: ask.re.id, mine: ask.re.mine === true } }) });
           deliver(ask.key);
         } else if (action === "file-get" || action === "file-stop") {
           const media = person.messages.find((x) => !x.mine && x.id === ask.id)?.media;
@@ -1498,7 +1591,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
           else { delete media.asked; rmSync(partFile(ask.key, media), { force: true }); shares.delete(media.id); }
         } else if (action === "message-edit" || action === "message-delete") {
           const m = person.messages.find((x) => x.id === ask.id && x.mine === (ask.mine === true) && !x.gone), remove = action === "message-delete", text = clip(ask.text, 2000);
-          if (!m || (!remove && !m.mine)) throw new Refusal(404, "That message has gone");
+          if (!m || (!remove && (!m.mine || m.once))) throw new Refusal(404, "That message has gone");
           if (!remove && !text && !m.media) throw new Refusal(400, "Write a message");
           if (remove) dropFile(ask.key, m);
           if (remove && (!m.mine || neverSent(m))) forgetOne(person, m);
@@ -1676,6 +1769,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
   const page = createServer(patience, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
+  sweep();
+  const sweeping = setInterval(sweep, SWEEP);
+  sweeping.unref();
   if (data.broadcast) settle();
   if (data.phonesOn) settleDoor();
   if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
@@ -1686,6 +1782,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     async stop() {
       clearTimeout(closing);
       clearInterval(salesTimer);
+      clearInterval(sweeping);
       endCall(false);
       await updater?.stop().catch(() => {});
       for (const p of pages) p.end();
