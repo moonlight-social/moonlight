@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startSite } from "../src/site.js";
-import { call, ok, openPage, step, until } from "./help.mjs";
+import { joinHolepunch } from "../src/holepunch.js";
+import { call, ok, openPage, step, until, visitTo } from "./help.mjs";
 
 async function media(site) {
   const stop = new AbortController(), r = await fetch(`${site.url}/api/call-media`, { method: "POST", headers: { authorization: `Bearer ${site.key}` }, body: "{}", signal: stop.signal });
@@ -39,7 +40,8 @@ test("a call rings, is answered, carries sound and picture both ways, and ends",
   await ok(a, "accept", { pub: a.view().asking[0].pub }); await ok(c, "accept", { pub: c.view().asking[0].pub });
   await ok(c, "follow", { pub: c.view().seen.find((x) => x.open).pub });
   const P = (site, name) => site.view().people.find((p) => p.name === name);
-  await until(() => P(a, "Mirren")?.online && P(b, "Rowan")?.online && P(b, "Isla")?.online && P(c, "Mirren")?.online && P(c, "Rowan")?.following && P(c, "Rowan").online && P(a, "Isla")?.follower, "A and B are connected, B and C are connected, and C follows A", 270);
+  const isla = () => a.view().newest.find((p) => p.name === "Isla");
+  await until(() => P(a, "Mirren")?.online && P(b, "Rowan")?.online && P(b, "Isla")?.online && P(c, "Mirren")?.online && P(c, "Rowan")?.following && P(c, "Rowan").online && isla(), "A and B are connected, B and C are connected, and C follows A", 270);
 
   assert.equal(a.view().call, null, "no call yet");
   assert.equal((await media(a)).status, 409, "no call to listen to yet");
@@ -100,19 +102,18 @@ test("a call rings, is answered, carries sound and picture both ways, and ends",
 
   const rowan = P(c, "Rowan").key;
   await c.stop();
-  const file = join(folders[2], "data.json"), saved = JSON.parse(readFileSync(file, "utf8"));
+  const saved = JSON.parse(readFileSync(join(folders[2], "data.json"), "utf8")), net = await joinHolepunch();
   assert.equal(saved.people[rowan].following, true, "C's own record says it only follows A");
-  delete saved.people[rowan].following;
-  writeFileSync(file, JSON.stringify(saved));
-  const changed = (sites[2] = await startSite({ folder: folders[2], port: Number(process.env.PORT ?? 8930) + 2 }));
-  await openPage(changed);
-  await until(() => P(changed, "Rowan")?.online && !P(changed, "Rowan").following, "a changed copy of C, which no longer holds that record, reaches A", 360);
-  const refused = await call(changed, "call-start", { key: P(changed, "Rowan").key });
-  assert.deepEqual([refused.status, (await refused.json()).error, a.view().call, changed.view().call], [409, "They can't take calls yet", null, null], "A's computer refuses its ring, and nothing rings");
-  const isla = P(a, "Isla").key;
-  await ok(a, "block", { key: isla });
-  await ok(a, "unblock", { key: isla });
-  assert.equal(P(a, "Isla").follower, true, "blocked and unblocked, C is still someone who only follows");
+  t.after(() => net.stop());
+  const changed = await visitTo(net, saved.me, rowan, saved.people[rowan].visits);
+  step("a changed copy of C reaches A");
+  assert.deepEqual([(await changed.ask({ ask: "hello", name: "Isla" })).ok, (await changed.ask({ ask: "call-ring", call: randomUUID() })).ok, a.view().call], [true, false, null], "A's computer answers it and refuses its ring, and nothing rings");
+  changed.stop();
+  const { key } = isla();
+  await ok(a, "block", { key });
+  assert.equal(isla(), undefined);
+  await ok(a, "unblock", { key });
+  assert.deepEqual([isla().follower, isla().mayPhoto], [true, false], "blocked and unblocked, C is still someone who only follows");
 
   await ok(a, "call-start", { key: P(a, "Mirren").key });
   await until(() => b.view().call?.state === "in", "A calls once more");

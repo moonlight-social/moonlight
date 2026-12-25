@@ -78,7 +78,7 @@ test("Settings shows how many people follow, and Contacts marks who follows whom
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtFollowers);
   step(`on the page: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen, { count: "1 of 500 followers", settingsFit: true, contacts: [["Finn", ""], ["Isla", "Following"], ["Mirren", "Follower"]], contactsFit: true });
+  assert.deepEqual(seen, { count: "1 follower", settingsFit: true, contacts: [["Finn", ""], ["Isla", "Following"], ["Mirren", "Follower"]], contactsFit: true });
 });
 
 const lookAtLogo = async () => {

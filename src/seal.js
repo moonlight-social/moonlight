@@ -1,3 +1,5 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+
 const enc = new TextEncoder(), dec = new TextDecoder(), subtle = crypto.subtle;
 export const b64 = (bytes) => Buffer.from(bytes).toString("base64url");
 export const unb64 = (text) => new Uint8Array(Buffer.from(text, "base64url"));
@@ -28,3 +30,29 @@ export async function seal(key, value) {
   return Buffer.concat([iv, Buffer.from(await subtle.encrypt({ name: "AES-GCM", iv }, await aes(key), enc.encode(JSON.stringify(value))))]);
 }
 export const unseal = async (key, bytes) => JSON.parse(dec.decode(await subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, await aes(key), bytes.subarray(12))));
+
+const HEAD = 12, TAIL = 16;
+export const SEALED_MORE = HEAD + TAIL;
+export const newFileKey = () => b64(randomBytes(32));
+export const sealing = (key) => async function* (parts) {
+  const iv = randomBytes(HEAD), cipher = createCipheriv("aes-256-gcm", unb64(key), iv);
+  yield iv;
+  for await (const part of parts) yield cipher.update(part);
+  cipher.final();
+  yield cipher.getAuthTag();
+};
+export const opening = (key, size) => async function* (parts) {
+  const head = Buffer.alloc(HEAD), tail = Buffer.alloc(TAIL), end = size - TAIL;
+  let at = 0, decipher = null;
+  for await (const part of parts) {
+    const from = at;
+    at += part.length;
+    if (from < HEAD) part.copy(head, from, 0, HEAD - from);
+    if (at > end) part.copy(tail, Math.max(0, from - end), Math.max(0, end - from));
+    if (at >= HEAD) decipher ??= createDecipheriv("aes-256-gcm", unb64(key), head);
+    const body = part.subarray(Math.max(0, HEAD - from), Math.max(0, end - from));
+    if (body.length) yield decipher.update(body);
+  }
+  decipher.setAuthTag(tail);
+  decipher.final();
+};

@@ -121,7 +121,7 @@ test("a person who lets anyone follow them is followed without being asked", { t
   await ok(a, "follow", { pub: a.view().seen[0].pub });
   await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 270);
   assert.equal(b.view().asking.length, 0, "B was never asked");
-  assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto, a.view().people[0].mayPhoto], [true, true, true, false], "a follower sees the posts of the person they follow, who doesn't see theirs");
+  assert.deepEqual([a.view().people[0].following, b.view().newest[0].follower, b.view().newest[0].mayPhoto, a.view().people[0].mayPhoto], [true, true, true, false], "a follower sees the posts of the person they follow, who doesn't see theirs");
   step("done");
 });
 
