@@ -223,3 +223,40 @@ test("the page shows a locked post, its price and what happens after Unlock", { 
   line = await lineTo(net, them, mirren.pub, (value) => [value.ask === "posts" ? { ok: true, posts: [post] } : value.ask === "buy" ? { ok: true, url } : { ok: true }]);
   assert.deepEqual(await seeing, { title: "Estuary at dawn", offline: ["£3.50 when online", true], online: "Unlock £3.50", pressed: "Opening Stripe…", told: [url], waiting: "Waiting for payment", link: [url, "noopener noreferrer"], fits: true, talk: false });
 });
+
+test("Paywall without a Stripe key points to Settings, can be dismissed, and keeps the draft", { timeout: 60_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), fake = await fakeStripe(t);
+  made(folder, { me: await newKeys(), name: "Mirren", hidden: true });
+  const b = await startSite({ folder, port: PORT + 5, stripe: fake.url }), open = await openBrowser(t, 320, 700);
+  t.after(async () => { await b.stop(); rmSync(folder, { recursive: true }); });
+  const seen = await open(`${b.url}/#key=${b.key}`, async () => {
+    const find = async (ready) => { for (let i = 0; i < 200; i++) { const found = ready(); if (found) return found; await new Promise((r) => setTimeout(r, 50)); } throw new Error(`never: ${ready}`); };
+    const one = (css) => document.querySelector(css), press = (words) => [...document.querySelectorAll("button")].find((b) => b.textContent === words && b.offsetParent).click(), type = (box, words) => { box.value = words; box.dispatchEvent(new Event("input")); }, out = {};
+    await find(() => one(".head .btn.red"));
+    press("New post"); press("Post text only");
+    type(one(".maker textarea"), "Kept words");
+    one(".pricing input").click();
+    out.need = one(".need").textContent;
+    out.lines = one(".need span").getClientRects().length === 1 && one(".need span").offsetHeight < 30;
+    press("Share");
+    out.refused = one(".maker .note").textContent;
+    one(".need [aria-label=Dismiss]").click();
+    out.dismissed = [one(".need"), one(".maker .note"), one(".pricing input").checked, one(".maker textarea").value];
+    one(".pricing input").click();
+    press("Settings");
+    out.settings = [one(".maker").open, document.activeElement.name];
+    one("[name=stripe]").value = "rk_test_madeupforthistest01";
+    press("Save key");
+    await find(() => one(".maker").open);
+    out.back = [one(".maker textarea").value, one(".pricing input").checked, one(".need")];
+    press("Share");
+    out.priceless = one(".maker .note").textContent;
+    const [, price, title] = document.querySelectorAll(".pricing input");
+    type(price, "4.50"); type(title, "An essay");
+    press("Share");
+    out.shared = (await find(() => one(".priced h2"))).textContent;
+    return out;
+  });
+  assert.deepEqual(seen, { need: "Add Stripe key in Settings", lines: true, refused: "Paywall needs your Stripe key", dismissed: [null, null, false, "Kept words"], settings: [false, "stripe"], back: ["Kept words", true, null], priceless: "Enter a price like 3 or 3.50", shared: "An essay" });
+  assert.deepEqual(b.view().posts.map((p) => [p.text, p.price.amount]), [["Kept words", 450]]);
+});

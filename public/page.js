@@ -407,15 +407,25 @@ const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 /
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
 const kindOf = (file) => file.type.split(";")[0];
 const maker = h("dialog", { class: "maker", "aria-label": "New post", tabIndex: -1 });
-let make = null;
+let make = null, aside = null;
 document.body.append(maker);
 maker.addEventListener("cancel", (e) => { e.preventDefault(); if (!make?.busy) closeMaker(); });
 
 function openMaker(to) {
-  make = { step: "pick", text: "", note: "", zoom: 1, shape: 0, to: typeof to === "string" ? to : null };
+  make = (typeof to !== "string" && aside) || { step: "pick", text: "", note: "", zoom: 1, shape: 0, to: typeof to === "string" ? to : null };
+  if (make === aside) aside = null;
   drawMaker();
   maker.showModal();
   showCall();
+}
+function setAside() {
+  aside = make;
+  make = null;
+  maker.close();
+  maker.replaceChildren();
+  go("settings");
+  showCall();
+  document.querySelector("[data-keep=stripe]")?.focus();
 }
 function stopCamera() {
   clearInterval(make.tick);
@@ -535,10 +545,11 @@ async function tiny(m) {
 }
 const priceOf = (text) => (/^\d{1,6}([.,]\d{1,2})?$/.test(text) ? Math.round(Number(text.replace(",", ".")) * 100) : null);
 async function share() {
-  const m = make, media = [], price = m.to || !m.price?.trim() ? undefined : priceOf(m.price.trim());
+  const m = make, media = [], price = m.to || !m.paywall ? undefined : priceOf(m.price?.trim() ?? "");
   if (!m.out && !m.text.trim()) { m.note = "Write something first."; return drawMaker(); }
+  if (price !== undefined && !s.pay) { m.note = "Paywall needs your Stripe key"; return drawMaker(); }
   if (price === null) { m.note = "Enter a price like 3 or 3.50"; return drawMaker(); }
-  if (price !== undefined && s.pay && (price < s.pay.least || price > s.pay.most)) { m.note = `Set a price from ${money({ amount: s.pay.least, currency: s.pay.currency })} to ${money({ amount: s.pay.most, currency: s.pay.currency })}`; return drawMaker(); }
+  if (price !== undefined && (price < s.pay.least || price > s.pay.most)) { m.note = `Set a price from ${money({ amount: s.pay.least, currency: s.pay.currency })} to ${money({ amount: s.pay.most, currency: s.pay.currency })}`; return drawMaker(); }
   if (price !== undefined && !m.title?.trim()) { m.note = "Give it a title"; return drawMaker(); }
   Object.assign(m, { busy: true, leaving: false, note: "" });
   drawMaker();
@@ -559,10 +570,13 @@ async function share() {
   last = ""; render();
 }
 function pricing(m) {
-  if (!s.pay && !m.price?.trim()) return m.selling ? h("p", { class: "small soft", text: "Add your Stripe key in Settings first" }) : h("button", { type: "button", class: "link", text: "Set a price", onclick: () => { m.selling = true; drawMaker(); } });
-  const title = field("Title", h("input", { type: "text", maxLength: 80, value: m.title ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.title = e.target.value; } }), "Shown before they pay");
-  title.hidden = !m.price?.trim();
-  return h("div", { class: "pricing" }, field(s.pay ? `Price (${symbolOf(s.pay.currency)})` : "Price", h("input", { type: "text", inputMode: "decimal", maxLength: 9, placeholder: "Free", value: m.price ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.price = e.target.value; title.hidden = !m.price.trim(); } })), title);
+  const tick = h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
+  if (m.paywall && !s.pay) return h("div", { class: "pricing" }, tick, h("div", { class: "need", role: "status" },
+    s.phone ? h("span", { class: "grow", text: "Add Stripe key on your computer" }) : h("span", { class: "grow" }, "Add Stripe key in ", h("button", { type: "button", class: "link", text: "Settings", onclick: setAside })),
+    round("close", "Dismiss", () => { m.paywall = false; m.note = ""; drawMaker(); }, "bare")));
+  return h("div", { class: "pricing" }, tick, m.paywall ? [
+    field(`Price (${symbolOf(s.pay.currency)})`, h("input", { type: "text", inputMode: "decimal", maxLength: 9, placeholder: "3.00", value: m.price ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.price = e.target.value; } })),
+    field("Title", h("input", { type: "text", maxLength: 80, value: m.title ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.title = e.target.value; } }), "Shown before they pay")] : null);
 }
 function drawMaker() {
   const m = make, back = (run) => round("back", "Back", () => m.busy || run(), "bare"), go = (label, run) => h("button", { type: "button", class: "do", disabled: m.busy, text: label, onclick: run });
@@ -1017,7 +1031,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); syncCall(); render(); }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); syncCall(); render(); if (aside && s.pay && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (s?.call) { s.call = null; syncCall(); }

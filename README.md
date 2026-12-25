@@ -55,7 +55,7 @@ A post can have a price. Payment goes from the buyer to your own Stripe account,
 
 1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
 2. In Settings on your computer, under Paid posts, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
-3. In a new post, enter a price and a title.
+3. In a new post, tick Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
