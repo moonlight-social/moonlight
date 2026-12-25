@@ -41,13 +41,31 @@ A device counts as an open page only while its browser is showing it, so tick "S
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
 6. Messages go over that direct link, each with text, one photo or video of up to 50 MB, or both. The receiving computer keeps the file, and the same clean-up below applies to it. So do each person's name, title, description, photo, background picture and posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. Only the people a person gives access to can see them. Each of those people's computers keeps the photo, and shows it beside the person's name.
-7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers reach each other. A person running changed software could keep theirs.
+7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers reach each other. A post they paid for stays. A person running changed software could keep theirs.
 8. A person who may see a post can react to it with one of six emoji, comment on it, and react to a comment. Each goes to the computer of the person who posted, so that person must be online. Everyone who may see the post then sees it, with the commenter's name and nobody's key. The person who posted can delete any comment on it. A post holds up to 100 comments, 10 from each other person.
 9. A group is kept on the computer of the person who made it, from their own connections. Each member sends to that computer, which passes the message on to the others, so a group works only while it is online. A message sent while it is offline waits on the sender's computer, and one for an offline member waits on the group's. Members see each other's names and never each other's keys. A group message holds text only. A member can leave, and the person who made the group can change its members or delete it. That person can also give the group a picture, and each member's computer keeps a copy of it.
 10. Two connected people can call each other from a conversation. A call carries sound, and video once either person turns their camera on. It goes over the same direct link, and no other computer carries it. Someone who only follows a person can't call them. A call is made on the computer Moonlight runs on, not from another device.
 11. Contacts lists everyone a person is connected to, and opens each one's posts. A note written on a contact stays on the writer's computer.
 12. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
 13. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+
+## Sell a post
+
+A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
+
+1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
+2. In Settings on your computer, under Paid posts, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
+3. In a new post, enter a price and a title.
+
+Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
+
+Until someone pays, their computer gets only the title, the price and a preview at most 40 pixels wide. It also learns whether the post is a photo, a video or text.
+
+When they press the button on the post, your computer asks Stripe for a payment link for them. They pay on Stripe's own page by card. Your computer then asks Stripe whether that link was paid, and sends the post. It asks every 5 seconds at first, and every 10 minutes after a quarter of an hour. Your computer must be online for someone to buy a post and for it to reach them.
+
+A buyer keeps what they paid for, even after you delete the post or take their access away. Deleting a post takes it off sale at once. Your computer keeps the file until everyone who paid has it and every open payment link has run out, a day later. A payment link left unpaid for a day is turned off. Make refunds in Stripe.
+
+Stripe knows who you are, and sees the title and price of each sale and the buyer's card details. You see the buyer's payment details in Stripe. Moonlight sends Stripe no name, no key and nothing else from the post. Stripe's own rules say what may be sold, and they ban adult content.
 
 ## Limits
 
@@ -56,6 +74,8 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
+- Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
+- Paid posts have been tested against a stand-in for Stripe, not yet with a real Stripe account.
 - A message sent while a photo is on its way arrives after the photo.
 - A new person's profile, and a request to connect, take about 5 to 25 seconds to arrive.
 - If a computer loses its connection or sleeps, it shows as online for about 18 seconds more.
@@ -67,7 +87,7 @@ A device counts as an open page only while its browser is showing it, so tick "S
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
 - You get posts from your connections who ticked you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
-- Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos.
+- Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
 - Up to 500 people can follow one person. A place is taken only once the follower's computer has proved its lasting key. Each follower shows in Contacts, and Settings shows how many there are. After 500, someone who asks to follow shows as a request to connect.

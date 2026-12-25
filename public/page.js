@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, unpaying: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body = {}, type) {
   const r = await call(action, body, type);
@@ -46,6 +46,7 @@ const PATHS = {
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', call: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>', videooff: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M3 3l18 18"/>', shrink: '<path d="M6 9l6 6 6-6"/>', open: '<path d="M6 15l6-6 6 6"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -283,7 +284,7 @@ function chat() {
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
-      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
+      h("div", { class: "acts" }, p.shares || p.posts?.length ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
         h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.checked === true, onchange: (e) => act("checked", { key: p.key, on: e.target.checked }) }), `Same as ${them}'s`)) : null,
@@ -359,6 +360,31 @@ function likes(x, send, id) {
   return [...REACTIONS.filter((emoji) => x.likes?.[emoji]).map((emoji) => h("button", { type: "button", class: "rx", disabled: !send, "aria-pressed": String(x.liked === emoji), text: `${emoji} ${x.likes[emoji]}`, onclick: () => give(emoji) })),
     !send ? null : ui.pick === id ? h("span", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, onclick: () => give(emoji) }))) : h("button", { type: "button", class: "rx", "aria-label": "React", onclick: () => { ui.pick = id; render(); } }, ico("smile", 18))];
 }
+const money = ({ amount, currency }) => new Intl.NumberFormat(undefined, { style: "currency", currency, trailingZeroDisplay: "stripIfInteger" }).format(amount / 100);
+const symbolOf = (currency) => new Intl.NumberFormat(undefined, { style: "currency", currency }).formatToParts(0).find((part) => part.type === "currency").value;
+const saleOf = (p, who) => `${who.key} ${p.id}`;
+async function unlock(p, who) {
+  const at = saleOf(p, who);
+  if (ui.unlocking[at]?.step === "asking") return;
+  const tab = window.open("", "_blank");
+  for (const video of document.querySelectorAll("#app video")) video.pause();
+  ui.unlocking[at] = { step: "asking" }; ui.note = ""; render();
+  let answer;
+  try { const r = await call("unlock", { key: who.key, post: p.id }); answer = await r.json(); } catch { answer = { error: "Moonlight didn't answer" }; }
+  if (answer.url && tab) { tab.opener = null; tab.location.replace(answer.url); } else tab?.close();
+  if (answer.url) ui.unlocking[at] = { step: "paying", url: tab ? null : answer.url };
+  else if (answer.paid) { const paid = ui.unlocking[at] = { step: "paid" }; setTimeout(() => { if (ui.unlocking[at] === paid) { delete ui.unlocking[at]; render(); } }, 60_000); }
+  else { delete ui.unlocking[at]; ui.note = answer.error; }
+  render();
+}
+function lockedBody(p, who) {
+  const now = ui.unlocking[saleOf(p, who)], paying = now?.step === "paying", press = (label, cls) => h("button", { type: "button", class: `btn ${cls}`, disabled: !who.online, onclick: () => unlock(p, who), text: label });
+  return h("div", { class: p.preview ? "locked" : "locked bare" }, p.preview ? h("img", { src: `data:image/jpeg;base64,${p.preview}`, alt: "" }) : null,
+    h("div", { class: "front" }, ico("lock", 26), h("span", { class: "small", text: { photo: "Photo", video: "Video", text: "Text" }[p.kind] }),
+      paying ? [h("span", { class: "small", role: "status", text: "Waiting for payment" }), now.url ? h("a", { class: "btn", href: now.url, target: "_blank", rel: "noopener noreferrer", text: "Open Stripe" }) : press("Open Stripe", "")]
+        : now ? h("button", { type: "button", class: "btn red", disabled: true, text: now.step === "paid" ? "Unlocking…" : "Opening Stripe…" })
+          : press(who.online ? `Unlock ${money(p.price)}` : `${money(p.price)} when online`, "red")));
+}
 function post(p, who) {
   const by = who ?? { key: "me", name: s.name || "You" }, open = who ? () => go("theirs", who.key) : () => go("pages");
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
@@ -366,9 +392,11 @@ function post(p, who) {
   return h("article", { class: "post" },
     h("div", { class: "by" }, h("button", { type: "button", class: "who", onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: when(p.at) }))),
       who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : btn("Delete", () => { ui.deleting = p.id; render(); })),
+    p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
+    p.locked ? lockedBody(p, who) : null,
     p.text ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
-    h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
+    p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
     talk ? h("div", { class: "talk" },
       (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
@@ -485,12 +513,38 @@ function record(shutter, time) {
   shutter.classList.add("rec");
   shutter.setAttribute("aria-label", "Stop recording");
 }
+async function tiny(m) {
+  const video = m.video, seen = h(video ? "video" : "img", { ...(video && { muted: true, playsInline: true, preload: "auto" }) });
+  const ready = (name) => new Promise((done, failed) => { seen.addEventListener(name, done, { once: true }); seen.addEventListener("error", failed, { once: true }); setTimeout(failed, 5000); });
+  try {
+    if (video) {
+      const loaded = ready("loadeddata");
+      seen.src = m.outUrl;
+      seen.play().then(() => seen.pause(), () => {});
+      await loaded;
+      const moved = ready("seeked");
+      seen.currentTime = Number.isFinite(seen.duration) ? Math.min(1, seen.duration / 2) : 0.1;
+      await moved;
+    } else { seen.src = m.outUrl; await seen.decode(); }
+    const w = seen.videoWidth || seen.naturalWidth, high = seen.videoHeight || seen.naturalHeight, k = 24 / Math.max(w, high), canvas = h("canvas", { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(high * k)) }), ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(seen, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.6).split(",")[1];
+  } catch { return null; } finally { if (video) { seen.removeAttribute("src"); seen.load(); } }
+}
+const priceOf = (text) => (/^\d{1,6}([.,]\d{1,2})?$/.test(text) ? Math.round(Number(text.replace(",", ".")) * 100) : null);
 async function share() {
-  const m = make, media = [];
+  const m = make, media = [], price = m.to || !m.price?.trim() ? undefined : priceOf(m.price.trim());
   if (!m.out && !m.text.trim()) { m.note = "Write something first."; return drawMaker(); }
+  if (price === null) { m.note = "Enter a price like 3 or 3.50"; return drawMaker(); }
+  if (price !== undefined && s.pay && (price < s.pay.least || price > s.pay.most)) { m.note = `Set a price from ${money({ amount: s.pay.least, currency: s.pay.currency })} to ${money({ amount: s.pay.most, currency: s.pay.currency })}`; return drawMaker(); }
+  if (price !== undefined && !m.title?.trim()) { m.note = "Give it a title"; return drawMaker(); }
   Object.assign(m, { busy: true, leaving: false, note: "" });
   drawMaker();
   const failed = async (r) => { const note = r.status === 413 ? "Over the 50MB limit" : (await r.json()).error; if (make !== m) return; Object.assign(m, { busy: false, note }); drawMaker(); };
+  const preview = m.out && price !== undefined ? await tiny(m) : null;
+  if (make !== m) return;
   if (m.out) {
     const r = await call("media", m.out, kindOf(m.out));
     if (make !== m) return;
@@ -498,11 +552,17 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   closeMaker(true);
   last = ""; render();
+}
+function pricing(m) {
+  if (!s.pay && !m.price?.trim()) return m.selling ? h("p", { class: "small soft", text: "Add your Stripe key in Settings first" }) : h("button", { type: "button", class: "link", text: "Set a price", onclick: () => { m.selling = true; drawMaker(); } });
+  const title = field("Title", h("input", { type: "text", maxLength: 80, value: m.title ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.title = e.target.value; } }), "Shown before they pay");
+  title.hidden = !m.price?.trim();
+  return h("div", { class: "pricing" }, field(s.pay ? `Price (${symbolOf(s.pay.currency)})` : "Price", h("input", { type: "text", inputMode: "decimal", maxLength: 9, placeholder: "Free", value: m.price ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.price = e.target.value; title.hidden = !m.price.trim(); } })), title);
 }
 function drawMaker() {
   const m = make, back = (run) => round("back", "Back", () => m.busy || run(), "bare"), go = (label, run) => h("button", { type: "button", class: "do", disabled: m.busy, text: label, onclick: run });
@@ -544,7 +604,7 @@ function drawMaker() {
     bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
     body = h("div", { class: `write ${m.out ? "" : "solo"}` }, m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
       h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
-        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count));
+        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? null : pricing(m)));
   }
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
     m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
@@ -554,7 +614,7 @@ function drawMaker() {
 }
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: () => openMaker() }, ico("plus", 18), "New post");
 const seek = () => h("input", { type: "search", "data-keep": "query", placeholder: "Search", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
-const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
+const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.title ?? ""} ${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
 const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => post(p, who)) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
 const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
 const which = () => h("div", { class: "seg", role: "group", "aria-label": "Posts" }, [["feed", "All posts"], ["pages", "Your posts"]].map(([name, label]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: label, onclick: () => go(name) })));
@@ -667,6 +727,12 @@ function settings() {
     }
     ui.hadCode ||= Boolean(s.code);
   }
+  const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.note = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => {}); ui.keying = false; render(); } },
+    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read."),
+    field("Currency", h("select", { name: "currency", "data-keep": "currency" }, ["gbp", "eur", "usd", "aud", "cad"].map((c) => h("option", { value: c, text: c.toUpperCase() })))),
+    h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), h("a", { class: "btn", href: "https://dashboard.stripe.com/apikeys", target: "_blank", rel: "noopener noreferrer", text: "Get a key" })));
+  const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
+    : ui.unpaying ? h("span", { class: "acts" }, btn("Remove", async () => { ui.unpaying = "now"; render(); await act("pay-remove"); ui.unpaying = null; render(); }, "red"), btn("Keep", () => { ui.unpaying = null; render(); })) : btn("Remove", () => { ui.unpaying = "ask"; render(); })) : s.phone ? h("div", {}, two("Stripe", "Add it on your computer")) : stripeForm();
   const canAlert = "Notification" in window;
   const alerts = async (e) => {
     ui.alerts = e.target.checked && (await Notification.requestPermission()) === "granted";
@@ -680,6 +746,7 @@ function settings() {
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
+    sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));

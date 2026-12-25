@@ -7,6 +7,7 @@ import { endianness } from "node:os";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
 import { startTor } from "./tor.js";
+import { CURRENCIES, isPayPage, PRICE_MAX, stripeAt, StripeTrouble } from "./stripe.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
 
 const EVERY = 5_000;
@@ -160,15 +161,25 @@ const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Num
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
 const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
+const GONE_FROM_STRIPE = [400, 404], SALE_LOOK = 5_000, SALE_FRESH = 15 * 60_000, SALE_SLOW = 10 * 60_000, SALE_OPEN = 24 * 3_600_000, SALE_ENDS = 25 * 3_600_000, SALES_QUICK = 5, KEY_REFUSED = [401, 403], TITLE = 80, PREVIEW_MAX = 4000, PREVIEW_SIDE = 40, BOUGHT_FIRST = 10, KINDS = ["photo", "video", "text"];
 const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
 const tally = (likes = {}, viewer) => ({ likes: Object.values(likes).reduce((sum, emoji) => ({ ...sum, [emoji]: (sum[emoji] ?? 0) + 1 }), {}), liked: likes[viewer] ?? null });
 const tidyLikes = (from) => ({ likes: Object.fromEntries(REACTIONS.filter((emoji) => Number.isInteger(from?.likes?.[emoji]) && from.likes[emoji] > 0).map((emoji) => [emoji, Math.min(from.likes[emoji], 9999)])), liked: REACTIONS.includes(from?.liked) ? from.liked : null });
+const tidyPreview = (value) => {
+  if (typeof value !== "string" || value.length > PREVIEW_MAX) return null;
+  const bytes = Buffer.from(value, "base64");
+  return bytes.toString("base64") === value && jpegSize(bytes)?.every((side) => side > 0 && side <= PREVIEW_SIDE) ? value : null;
+};
+const tidyPrice = (price) => (Object.hasOwn(CURRENCIES, price?.currency) && Number.isInteger(price.amount) && price.amount >= CURRENCIES[price.currency] && price.amount <= PRICE_MAX ? { amount: price.amount, currency: price.currency } : null);
+const kindOf = (post) => (!post.media.length ? "text" : post.media[0].type.startsWith("video/") ? "video" : "photo");
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
+  const price = tidyPrice(post.price), title = flat(post.title, TITLE);
+  if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, preview: tidyPreview(post.preview), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
     .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
-  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...tidyLikes(post), comments } : null;
+  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(price && title && { price, title }), ...tidyLikes(post), comments } : null;
 };
 const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
 const PASSPHRASE_MIN = 12, WRONG_MAX = 10, WRONG_FOR = 60 * 60_000;
@@ -210,7 +221,8 @@ const jpegSize = (b) => {
 };
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function startSite({ folder, port, updates, restart, limits = {} }) {
+export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
+  const stripe = stripeAt(stripeBase);
   const { followersMax = FOLLOWERS_MAX } = limits;
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -229,6 +241,8 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
   data.declined ??= {};
   data.posts ??= [];
   data.openFollow ??= false;
+  data.pay ??= null;
+  data.owed ??= [];
   data.follows ??= {};
   data.groups ??= {};
   data.joined ??= {};
@@ -258,7 +272,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
   const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key)), faceOf = (key) => join(faceDir, hashOf(key)), groupFile = (id) => join(groupDir, hashOf(id));
   const partOf = (item, from) => { const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - from)); try { readSync(file, part, 0, part.length, from); } finally { closeSync(file); } return part; };
   const uploaded = new Map();
-  const ownMedia = new Set([...data.posts.flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
+  const ownMedia = new Set([...[...data.posts, ...data.owed].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
   for (const name of readdirSync(mediaDir)) if (!ownMedia.has(name)) rmSync(join(mediaDir, name), { force: true });
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
   save();
@@ -276,12 +290,13 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     ...Object.entries(data.groups).map(([id, g]) => ({ id, name: g.name, mine: true, faceId: g.photoId, members: g.members, names: g.members.map(nameIn), online: true, unread: fresh(g.messages, g.readAt), messages: g.messages.map((m) => ({ name: nameIn(m.by), mine: m.by === "me", text: m.text, at: m.at })) })),
     ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, faceId: g.faceId, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages, g.readAt), messages: g.messages.map(({ name, host, mine, text, at, waiting: held }) => ({ name: host ? nameIn(g.host) : name, mine: mine === true, text, at, waiting: held })) })),
   ];
-  const shown = (post, viewer) => ({ id: post.id, at: post.at, text: post.text, media: post.media, ...tally(post.likes, viewer),
+  const locked = (post, viewer) => Boolean(post.price && viewer !== "me" && !post.sold?.[viewer]);
+  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview } : { id: post.id, at: post.at, text: post.text, media: post.media, ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
   const followers = () => Object.values(data.people).filter((person) => person.follower).length;
   const view = () => ({
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow, followers: followers(), followersMax,
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow, followers: followers(), followersMax,
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
@@ -467,9 +482,10 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
   }
 
   function block(key, forget) {
-    const { text, name, messages, follower, following, checked } = data.people[key];
+    const { text, name, messages, follower, following, checked, unlocks, posts = [] } = data.people[key], bought = forget ? [] : posts.filter((post) => post.bought);
+    data.people[key].posts = bought;
+    tidyKept(key);
     delete data.people[key];
-    rmSync(keptOf(key), { recursive: true, force: true });
     rmSync(faceOf(key), { force: true });
     for (const m of messages) if (m.mine && m.media && (forget || m.waiting)) rmSync(join(mediaDir, m.media.id), { force: true });
     if (forget) rmSync(saidOf(key), { recursive: true, force: true });
@@ -485,16 +501,16 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
     online?.links.get(key)?.then((link) => link.stop());
     online?.links.delete(key);
   }
   function unblock(key) {
-    const { text, name, messages, follower, following, checked } = data.blocked[key];
+    const { text, name, messages, follower, following, checked, unlocks, posts = [] } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, messages, posts: [], ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    data.people[key] = { text, name, mayPhoto: false, messages, posts, ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     if (online?.net) linkTo(online, key);
   }
 
@@ -721,7 +737,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       reply = { ok: true };
     } else if (call.ask === "hello") {
       person.name = flat(call.name, 40); person.shares = call.shares === true;
-      if (!person.shares && person.posts?.length) { person.posts = []; rmSync(keptOf(key), { recursive: true, force: true }); }
+      if (!person.shares && person.posts?.length) { person.posts = person.posts.filter((post) => post.bought); tidyKept(key); }
       const photo = person.shares && typeof call.photo === "string" ? flat(call.photo, 40) : "";
       if (!photo) dropFace(key); else if (photo !== person.faceId) fetchFace(key, photo);
       save(); show();
@@ -732,6 +748,8 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       reply = { ok: true };
     } else if (call.ask === "posts" && person.mayPhoto) {
       reply = { ok: true, posts: postsFor(key) };
+    } else if (call.ask === "buy" && person.mayPhoto && isId(call.post)) {
+      return void buy(key, call.post).catch(() => ({ ok: false })).then((sale) => { if (!socket.destroying) socket.write(pack({ ...sale, type: "answer", id: call.id })); }).catch(() => {});
     } else if (call.ask === "react" && person.mayPhoto && (call.emoji === "" || REACTIONS.includes(call.emoji))) {
       reply = { ok: react(key, call.post, call.comment, call.emoji) };
     } else if (call.ask === "comment" && person.mayPhoto && isId(call.id) && flat(call.text, COMMENT_TEXT)) {
@@ -740,8 +758,8 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     } else if (call.ask === "uncomment" && person.mayPhoto) {
       reply = { ok: uncomment(key, call.post, call.comment) };
     } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
-      const item = data.posts.flatMap((post) => post.media).find((m) => m.id === call.media);
-      if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
+      const post = everyPost().find((x) => !locked(x, key) && x.media.some((m) => m.id === call.media)), item = post?.media.find((m) => m.id === call.media);
+      if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); if (call.from + bytes.length >= item.size) delivered(post, key); }
     } else if (call.ask === "page" && person.mayPhoto) {
       reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType) };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
@@ -754,6 +772,11 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     socket.write(pack({ ...reply, type: "answer", id: call.id }, bytes));
   }
 
+  function tidyKept(key) {
+    if (!existsSync(keptOf(key))) return;
+    const keep = new Set((data.people[key]?.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
+    for (const name of readdirSync(keptOf(key))) if (!keep.has(name)) rmSync(join(keptOf(key), name), { force: true });
+  }
   const fetching = new Set(), again = new Set();
   async function fetchPosts(key) {
     if (!isHere(key) || !data.people[key]?.shares) return;
@@ -764,24 +787,29 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       const person = data.people[key];
       if (!ok || !Array.isArray(posts) || !person) return;
       const had = new Map((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
-      const now = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean).sort((a, b) => b.at - a.at);
+      const sent = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean), listed = new Set(sent.map((post) => post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
+      const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
+        const held = mine.get(post.id);
+        if (held && (post.locked || held.media.every((m) => m.have))) return post.locked ? held : { ...held, likes: post.likes, liked: post.liked, comments: post.comments };
+        return held || (!post.locked && person.unlocks?.[post.id]) ? { ...post, bought: true } : post;
+      })].sort((a, b) => b.at - a.at);
       const once = new Set();
       let room = KEPT_MAX;
-      for (const post of now) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (room -= m.size) >= 0);
+      for (const post of [...now].sort((a, b) => Boolean(b.bought) - Boolean(a.bought))) post.media = post.media.filter((m) => !once.has(m.id) && once.add(m.id) && (post.bought || (m.size <= room && (room -= m.size) >= 0)));
       for (const m of now.flatMap((post) => post.media)) m.have = had.get(m.id) === m.size;
       person.posts = now;
       save(); show();
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
-      const keep = new Set(now.flatMap((post) => post.media).filter((m) => m.have).map((m) => m.id));
-      for (const name of readdirSync(keptOf(key))) if (!keep.has(name)) rmSync(join(keptOf(key), name), { force: true });
-      for (const m of now.flatMap((post) => post.media)) {
+      tidyKept(key);
+      files: for (const m of now.flatMap((post) => post.media)) {
         if (m.have) continue;
         const part = join(keptOf(key), `${m.id}.part`);
         try {
           writeFileSync(part, "", { mode: 0o600 });
           for (let got = 0; got < m.size; ) {
             const sent = await askSite(key, { ask: "media", media: m.id, from: got });
-            if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got) || data.people[key]?.posts !== now) throw new Error("stopped");
+            if (data.people[key]?.posts !== now) throw new Error("stopped");
+            if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) continue files;
             appendFileSync(part, sent.bytes); got += sent.bytes.length;
           }
           renameSync(part, join(keptOf(key), m.id));
@@ -859,26 +887,28 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
   function postsFor(key) {
     const list = [];
     let room = POSTS_BYTES;
-    for (const post of data.posts.slice(0, POSTS_SENT)) {
-      const one = shown(post, key), all = one.comments;
-      one.comments = [];
+    const bought = everyPost().filter((post) => post.sold?.[key]).sort((a, b) => Boolean(a.got?.[key]) - Boolean(b.got?.[key]) || b.sold[key] - a.sold[key]).slice(0, BOUGHT_FIRST);
+    for (const post of [...new Set([...bought, ...data.posts])].slice(0, POSTS_SENT)) {
+      const one = shown(post, key), all = one.comments ?? [];
+      if (!one.locked) one.comments = [];
       if ((room -= Buffer.byteLength(JSON.stringify(one))) < 0) break;
       list.push([one, all]);
     }
     for (const [one, all] of list) for (let i = all.length - 1; i >= 0 && (room -= Buffer.byteLength(JSON.stringify(all[i])) + 1) >= 0; i--) one.comments.unshift(all[i]);
+    for (const [one] of list) if (one.price && !one.locked && !one.media.length) delivered(everyPost().find((post) => post.id === one.id), key);
     return list.map(([one]) => one);
   }
   const changed = () => { save(); show(); tellNews(); return true; };
   function react(who, postId, commentId, emoji) {
     const post = data.posts.find((x) => x.id === postId), on = commentId ? post?.comments?.find((c) => c.id === commentId) : post;
-    if (!on) return false;
+    if (!on || locked(post, who)) return false;
     on.likes ??= {};
     if (emoji) on.likes[who] = emoji; else delete on.likes[who];
     return changed();
   }
   function comment(who, postId, id, text) {
     const post = data.posts.find((x) => x.id === postId);
-    if (!post) return false;
+    if (!post || locked(post, who)) return false;
     post.comments ??= [];
     if (post.comments.some((c) => c.id === id)) return true;
     if (post.comments.length >= COMMENTS_MAX || (who !== "me" && post.comments.filter((c) => c.by === who).length >= COMMENTS_EACH)) return "full";
@@ -892,6 +922,120 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     return changed();
   }
   const tellNews = () => { for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
+
+  const selling = new Map(), queues = new Map();
+  let removing = false;
+  const everyPost = () => [...data.posts, ...data.owed];
+  function settleOwed() {
+    const done = data.owed.filter((post) => !Object.values(post.sales ?? {}).some((sale) => sale.link) && Object.keys(post.sold ?? {}).every((key) => post.got?.[key] || !data.people[key]));
+    if (!done.length) return;
+    data.owed = data.owed.filter((post) => !done.includes(post));
+    for (const m of done.flatMap((post) => post.media)) rmSync(join(mediaDir, m.id), { force: true });
+    save();
+  }
+  function delivered(post, key) {
+    if (!post.sold?.[key] || post.got?.[key]) return;
+    (post.got ??= {})[key] = Date.now();
+    save();
+    settleOwed();
+  }
+  function sold(post, key) {
+    (post.sold ??= {})[key] = Date.now();
+    delete post.sales[key];
+    save(); show();
+    if (isHere(key)) callSite(key, { ask: "news" }).catch(() => {});
+  }
+  async function looked(pay, post, key, sale) {
+    const paid = await stripe.paid(pay.key, sale.link);
+    sale.looked = Date.now();
+    if (pay.trouble) { delete pay.trouble; show(); }
+    if (!paid) return false;
+    if (post.sales?.[key] === sale) sold(post, key);
+    return true;
+  }
+  function buy(key, id) {
+    const at = `${id}:${key}`;
+    if (!selling.has(at)) {
+      const mine = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(() => sell(key, id));
+      queues.set(key, mine);
+      selling.set(at, mine.finally(() => { selling.delete(at); if (queues.get(key) === mine) queues.delete(key); }));
+    }
+    return selling.get(at);
+  }
+  async function sell(key, id) {
+    const post = data.posts.find((x) => x.id === id), pay = data.pay;
+    if (!post?.price || !data.people[key]?.mayPhoto) return { ok: false };
+    if (!locked(post, key)) return { ok: true, paid: true };
+    if (!pay || removing) return { ok: false, closed: true };
+    const sale = ((post.sales ??= {})[key] ??= { once: randomUUID(), at: Date.now() });
+    if (sale.link && !sale.off && Date.now() - (sale.looked ?? 0) < SALE_LOOK) return { ok: true, url: sale.url };
+    try {
+      if (sale.link) {
+        if (await looked(pay, post, key, sale)) return { ok: true, paid: true };
+        if (sale.off) { await stripe.turn(pay.key, sale.link, true); sale.off = 0; }
+      } else {
+        const made = await stripe.link(pay.key, { ...post.price, title: post.title }, sale.once);
+        Object.assign(sale, { link: made.id, url: made.url, looked: Date.now() });
+      }
+      sale.at = Date.now();
+      delete pay.trouble;
+    } catch (e) {
+      if (e.status && post.sales?.[key] === sale && (!sale.link || GONE_FROM_STRIPE.includes(e.status))) delete post.sales[key];
+      if (KEY_REFUSED.includes(e.status)) pay.trouble = e.message;
+      save(); show();
+      return { ok: false, closed: true };
+    }
+    const still = data.posts.includes(post) && data.people[key]?.mayPhoto && data.pay === pay;
+    if (!still) sale.at = Date.now() - SALE_OPEN;
+    save(); show();
+    return still ? { ok: true, url: sale.url } : { ok: false, closed: true };
+  }
+  const stopSale = (sale) => { sale.at = Math.min(sale.at, Date.now() - SALE_OPEN); };
+  const stopSales = (key) => { for (const post of data.posts) if (post.sales?.[key]) stopSale(post.sales[key]); };
+  async function closeSale(pay, post, key, sale) {
+    if (!sale.off) { await stripe.turn(pay.key, sale.link, false); sale.off = Date.now(); }
+    return looked(pay, post, key, sale);
+  }
+  const openSales = () => everyPost().flatMap((post) => Object.entries(post.sales ?? {}).map(([key, sale]) => ({ post, key, sale }))).sort((a, b) => b.sale.at - a.sale.at);
+  let watching = false;
+  async function watchSales() {
+    if (watching || removing || !data.pay) return;
+    watching = true;
+    const pay = data.pay, newest = new Map();
+    try {
+      for (const { post, key, sale } of openSales()) {
+        const now = Date.now(), age = now - sale.at, rank = newest.get(key) ?? 0, closes = age >= SALE_OPEN && !sale.off;
+        newest.set(key, rank + 1);
+        if (data.pay !== pay || removing) return;
+        if (post.sales?.[key] !== sale || selling.has(`${post.id}:${key}`) || (!closes && now - (sale.looked ?? 0) < (now - Math.max(sale.at, sale.off || 0) < SALE_FRESH && rank < SALES_QUICK ? SALE_LOOK - 500 : SALE_SLOW))) continue;
+        if (!sale.link) { if (age >= SALE_OPEN) delete post.sales[key]; continue; }
+        try {
+          const paid = closes ? await closeSale(pay, post, key, sale) : await looked(pay, post, key, sale);
+          if (!paid && sale.off && Date.now() - sale.off >= SALE_ENDS && post.sales?.[key] === sale && !selling.has(`${post.id}:${key}`)) delete post.sales[key];
+        } catch (e) {
+          if (GONE_FROM_STRIPE.includes(e.status)) delete post.sales?.[key];
+          else if (e.status > 429) sale.looked = Date.now();
+          else throw e;
+        }
+        save();
+      }
+    } catch (e) { if (KEY_REFUSED.includes(e.status) && data.pay === pay && pay.trouble !== e.message) { pay.trouble = e.message; save(); show(); } }
+    finally { watching = false; settleOwed(); }
+  }
+  async function removeKey() {
+    const pay = data.pay;
+    if (!pay || removing) return;
+    removing = true;
+    try {
+      await Promise.allSettled([...selling.values()]);
+      const ends = await Promise.allSettled(openSales().filter(({ sale }) => sale.link).map(({ post, key, sale }) => closeSale(pay, post, key, sale).catch((e) => { if (GONE_FROM_STRIPE.includes(e.status)) delete post.sales?.[key]; else if (!KEY_REFUSED.includes(e.status)) throw e; })));
+      const failed = ends.find((end) => end.status === "rejected");
+      if (failed) throw new Refusal(502, "Stripe didn't answer. Try again.");
+      data.pay = null;
+    } finally { removing = false; save(); settleOwed(); }
+  }
+  const salesTimer = setInterval(watchSales, SALE_LOOK);
+  salesTimer.unref();
 
   async function theirPhoto(key, ask = "photo") {
     const { ok, photoType, bytes } = await askSite(key, { ask });
@@ -956,15 +1100,31 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
         if (ids.length > MEDIA_NEW) throw new Refusal(400, "A post holds one photo or video");
         const media = ids.map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
         if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
+        const asked = ask.price !== undefined && ask.price !== null, title = flat(ask.title, TITLE), price = asked && data.pay ? tidyPrice({ amount: ask.price, currency: data.pay.currency }) : null;
+        if (asked && !data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
+        if (asked && !price) throw new Refusal(400, `Set a price from ${(CURRENCIES[data.pay.currency] / 100).toFixed(2)} to ${PRICE_MAX / 100}`);
+        if (asked && !title) throw new Refusal(400, "Give it a title");
         for (const m of media) uploaded.delete(m.id);
-        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media });
+        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }) });
         tellNews();
       } else if (action === "post-delete") {
         const post = data.posts.find((x) => x.id === ask.id);
         if (!post) throw new Refusal(404, "That post has gone");
         data.posts = data.posts.filter((x) => x !== post);
-        for (const m of post.media) rmSync(join(mediaDir, m.id), { force: true });
+        Object.values(post.sales ?? {}).forEach(stopSale);
+        data.owed.push(post);
+        settleOwed();
+        watchSales();
         tellNews();
+      } else if (action === "pay-key") {
+        const key = clip(ask.key, 300), currency = Object.hasOwn(CURRENCIES, ask.currency) ? ask.currency : null;
+        if (!/^rk_(test|live)_[A-Za-z0-9]{10,280}$/.test(key)) throw new Refusal(400, "Use a restricted key. It starts with rk_");
+        if (!currency) throw new Refusal(400, "Choose a currency");
+        if (data.pay) throw new Refusal(409, "Remove the key you have first");
+        try { await stripe.check(key, currency); } catch (e) { throw e instanceof StripeTrouble ? new Refusal(400, e.message) : e; }
+        data.pay = { key, currency, test: key.startsWith("rk_test_") };
+      } else if (action === "pay-remove") {
+        await removeKey();
       } else if (action === "group-create" || action === "group-members") {
         const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key)), name = flat(ask.name, 40);
         if (!members.length || members.length > GROUP_SIZE || (action === "group-create" && !name)) throw new Refusal(400, "Give a name and choose up to 20 people");
@@ -1100,7 +1260,18 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       } else {
         const person = data.people[ask.key];
         if (!person) throw new Refusal(404, "No such person");
-        if (action === "share") { person.mayPhoto = ask.on === true; hello(ask.key); }
+        if (action === "share") { person.mayPhoto = ask.on === true; if (!person.mayPhoto) stopSales(ask.key); hello(ask.key); }
+        else if (action === "unlock") {
+          const post = person.posts?.find((x) => x.id === ask.post);
+          if (!post) throw new Refusal(404, "That post has gone");
+          if (!post.locked) return { type: "application/json", bytes: '{"paid":true}' };
+          const sale = await callSite(ask.key, { ask: "buy", post: post.id });
+          if (!sale.ok || (sale.paid !== true && !isPayPage(sale.url))) throw new Refusal(409, "Not on sale right now");
+          (person.unlocks ??= {})[post.id] = Date.now();
+          save();
+          if (sale.paid === true) fetchPosts(ask.key);
+          return { type: "application/json", bytes: JSON.stringify(sale.paid === true ? { paid: true } : { url: sale.url }) };
+        }
         else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") person.readAt = Date.now();
         else if (action === "note") { if (clip(ask.text, NOTE)) person.note = clip(ask.text, NOTE); else delete person.note; }
@@ -1111,7 +1282,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");
           return { type: "application/json", bytes: JSON.stringify({ title: flat(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true, hasCover: hasCover === true }) };
         }
-        else if (action === "block") { block(ask.key, ask.forget === true); tellNews(); }
+        else if (action === "block") { stopSales(ask.key); block(ask.key, ask.forget === true); tellNews(); }
         else if (action === "message") {
           const text = clip(ask.text, 2000), media = uploaded.get(ask.media);
           if (!text && !media) throw new Refusal(400, "Write a message");
@@ -1230,6 +1401,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     response.setHeader("cross-origin-resource-policy", "same-origin");
     response.setHeader("x-content-type-options", "nosniff");
+    response.setHeader("referrer-policy", "no-referrer");
     try {
       const names = here ? [`localhost:${port}`, `127.0.0.1:${port}`] : [link?.address];
       if (!request.headers.host || !names.includes(request.headers.host)) return json(403, { error: "Open Moonlight with your own link" });
@@ -1241,13 +1413,13 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       }
       if (request.method === "GET" && files[request.url]) {
         const [name, type] = files[request.url];
-        return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
+        return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
       }
       if (!here && request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
-      if (phone && request.method === "POST" && /^\/api\/(update-(install|restart)|call-(start|answer|audio|video|media))$/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (phone && request.method === "POST" && /^\/api\/(pay-(key|remove)|update-(install|restart)|call-(start|answer|audio|video|media))$/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && request.url === "/api/call-media") {
         const mine = calling;
         if (!mine || mine.page) return json(409, { error: "That call has ended" });
@@ -1285,6 +1457,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     ticket() { opening = { id: Buffer.from(randomBytes(24).toString("base64url")), until: Date.now() + 60_000 }; return opening.id.toString(); },
     async stop() {
       clearTimeout(closing);
+      clearInterval(salesTimer);
       endCall(false);
       await updater?.stop().catch(() => {});
       for (const p of pages) p.end();

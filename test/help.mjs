@@ -3,6 +3,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { pairOfKeys } from "../src/holepunch.js";
+import { derive, shared } from "../src/seal.js";
 
 const t0 = Date.now();
 export const step = (what) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${what}`);
@@ -52,5 +55,27 @@ export async function openBrowser(t, width, height) {
     const ran = await send("Runtime.evaluate", { expression: `(${inPage})()`, awaitPromise: true, returnByValue: true }, sessionId);
     assert.equal(ran.exceptionDetails, undefined, ran.exceptionDetails?.exception?.description);
     return ran.result.value;
+  };
+}
+
+const pack = (value) => { const head = Buffer.from(JSON.stringify(value)), size = Buffer.alloc(4); size.writeUInt32BE(head.length); return Buffer.concat([size, head]); };
+
+export async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) {
+  const secret = await shared(mine, theirPub), keys = async (label) => pairOfKeys(await derive(secret, label)), waiting = new Map();
+  let socket = null, closes = 0;
+  const link = net.link({ listens: mine.pub < theirPub, listener: await keys("listener"), caller: await keys("caller") }, (opened) => {
+    socket = opened;
+    opened.on("close", () => { closes++; if (socket === opened) socket = null; });
+    opened.on("data", (frame) => {
+      const end = 4 + frame.readUInt32BE(0), value = JSON.parse(frame.subarray(4, end));
+      if (value.type === "call") { const [head, bytes = Buffer.alloc(0)] = reply(value); opened.write(Buffer.concat([pack({ type: "answer", id: value.id, ...head }), bytes])); }
+      else if (value.type === "answer") waiting.get(value.id)?.({ ...value, bytes: frame.subarray(end), size: frame.length - end, whole: frame.length });
+    });
+  });
+  return {
+    stop: () => link.stop(),
+    open: () => Boolean(socket),
+    closes: () => closes,
+    ask: (value) => new Promise((answered) => { const id = randomUUID(); waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
   };
 }

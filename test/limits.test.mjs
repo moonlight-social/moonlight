@@ -7,29 +7,7 @@ import { join } from "node:path";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "../src/holepunch.js";
 import { b64, derive, keysFrom, newKeys, seal, shared, unseal, wordsKey } from "../src/seal.js";
 import { startSite } from "../src/site.js";
-import { call, ok, openPage, step, until } from "./help.mjs";
-
-const pack = (value) => { const head = Buffer.from(JSON.stringify(value)), size = Buffer.alloc(4); size.writeUInt32BE(head.length); return Buffer.concat([size, head]); };
-
-async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) {
-  const secret = await shared(mine, theirPub), keys = async (label) => pairOfKeys(await derive(secret, label)), waiting = new Map();
-  let socket = null, closes = 0;
-  const link = net.link({ listens: mine.pub < theirPub, listener: await keys("listener"), caller: await keys("caller") }, (opened) => {
-    socket = opened;
-    opened.on("close", () => { closes++; if (socket === opened) socket = null; });
-    opened.on("data", (frame) => {
-      const end = 4 + frame.readUInt32BE(0), value = JSON.parse(frame.subarray(4, end));
-      if (value.type === "call") { const [head, bytes = Buffer.alloc(0)] = reply(value); opened.write(Buffer.concat([pack({ type: "answer", id: value.id, ...head }), bytes])); }
-      else if (value.type === "answer") waiting.get(value.id)?.({ ...value, size: frame.length - end, whole: frame.length });
-    });
-  });
-  return {
-    stop: () => link.stop(),
-    open: () => Boolean(socket),
-    closes: () => closes,
-    ask: (value) => new Promise((answered) => { const id = randomUUID(); waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
-  };
-}
+import { call, lineTo, ok, openPage, step, until } from "./help.mjs";
 
 const keysOf = (seed) => { const pair = pairOfKeys(seed); return keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)); };
 const topicOf = (word) => { const seed = randomBytes(32); return { word, on: true, seed: b64(seed), keys: keysOf(seed) }; };
