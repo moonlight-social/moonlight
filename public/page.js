@@ -337,7 +337,7 @@ function profile() {
 function access() {
   const open = s.people.filter((p) => p.mayPhoto).length;
   return h("section", { class: "card" }, h("div", { class: "in" }, ui.who
-    ? [...(s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
+    ? [...(s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), avatar(p, true), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
       h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); }))]
     : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
 }
