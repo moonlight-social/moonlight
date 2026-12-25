@@ -81,3 +81,34 @@ test("Settings shows how many people follow, and Contacts marks who follows whom
   step(`on the page: ${JSON.stringify(seen)}`);
   assert.deepEqual(seen, { count: "1 of 500 followers", settingsFit: true, contacts: [["Finn", ""], ["Isla", "Following"], ["Mirren", "Follower"]], contactsFit: true });
 });
+
+const lookAtLogo = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const name = (await find(() => document.querySelector("nav .wm"), "the name beside the menu")).cloneNode(true);
+  await document.fonts.ready;
+  const splash = document.body.appendChild(Object.assign(document.createElement("div"), { className: "splash" }));
+  splash.append(name);
+  for (const moving of splash.getAnimations({ subtree: true })) { moving.pause(); moving.currentTime = 1850; }
+  const style = getComputedStyle(name), box = name.getBoundingClientRect(), brush = document.createElement("canvas").getContext("2d");
+  const [over, , under] = style.clipPath.match(/-?[\d.]+(?=%|px)/g).map(Number);
+  const line = name.appendChild(Object.assign(document.createElement("span"), { style: "display:inline-block" })).getBoundingClientRect().bottom;
+  brush.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const ink = brush.measureText("Moonlight");
+  return {
+    clip: style.clipPath,
+    above: Math.round(line - ink.actualBoundingBoxAscent - box.top - box.height * over / 100),
+    below: Math.round(box.bottom - box.height * under / 100 - line - ink.actualBoundingBoxDescent),
+  };
+};
+
+test("the loading screen shows every letter of the name whole", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 2;
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", people: {} }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const open = await openBrowser(t, 1440, 900);
+  const seen = await open(`${a.url}/#key=${a.key}`, lookAtLogo);
+  step(`room round the letters, in pixels: ${JSON.stringify(seen)}`);
+  assert.ok(seen.above >= 0 && seen.below >= 0, JSON.stringify(seen));
+});
