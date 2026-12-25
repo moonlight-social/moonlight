@@ -100,7 +100,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - A photo or video that was uploaded but never posted or sent is deleted the next time Moonlight starts.
 - A security code is hard to fake, not impossible. Someone standing between two people would need about a million million tries to make both codes match. Each try is slow on purpose, so that is thousands of years of one processor's work. A group has no security code.
-- Alerts for new messages come only while the page is open in a browser on the computer.
+- Alerts for new messages come only while the page is open in a browser on the computer. The computer must also allow notifications from that browser, in its own notification settings.
 
 ## Updates
 

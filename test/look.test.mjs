@@ -150,6 +150,33 @@ test("Light and Dark change the page, and its words stay readable in both", { ti
   assert.deepEqual(seen, { Light: { page: true, faint: [] }, Dark: { page: false, faint: [] } });
 });
 
+const lookAtAlerts = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const told = [];
+  window.Notification = class { static permission = "default"; static answer = "denied"; static async requestPermission() { return (this.permission = this.answer); } constructor(title, { body }) { told.push(`${title}: ${body}`); } };
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent === "Settings"), "the Settings button")).click();
+  const row = () => [...document.querySelectorAll("label")].find((l) => l.textContent.includes("Message alerts")), look = () => [row().querySelector(".soft").textContent, row().querySelector("input").checked, told.length];
+  await find(row, "the alerts row");
+  const seen = [look()];
+  for (const answer of ["denied", "granted"]) { Notification.answer = answer; row().querySelector("input").click(); await wait(300); seen.push(look()); }
+  row().querySelector("input").click();
+  await wait(300);
+  return { seen: [...seen, look()], told };
+};
+
+test("turning on alerts sends one at once and says where the computer allows them", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 5;
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), name: "Rowan", hidden: true, people: {} }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const { seen, told } = await (await openBrowser(t, 1280, 900))(`${a.url}/#key=${a.key}`, lookAtAlerts), off = "Only while Moonlight is open in your browser";
+  for (const line of seen) step(JSON.stringify(line));
+  assert.deepEqual([seen[0], seen[1], seen[3]], [[off, false, 0], [off, false, 0], [off, false, 1]]);
+  assert.match(seen[2][0], /^Allow your browser in /);
+  assert.deepEqual([seen[2].slice(1), told], [[true, 1], ["Moonlight: Alerts are on"]]);
+});
+
 const lookAtEditing = async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };

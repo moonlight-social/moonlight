@@ -802,11 +802,13 @@ function settings() {
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), h("a", { class: "btn", href: "https://dashboard.stripe.com/apikeys", target: "_blank", rel: "noopener noreferrer", text: "Get a key" })));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
     : ui.unpaying ? h("span", { class: "acts" }, btn("Remove", async () => { ui.unpaying = "now"; render(); await act("pay-remove"); ui.unpaying = null; render(); }, "red"), btn("Keep", () => { ui.unpaying = null; render(); })) : btn("Remove", () => { ui.unpaying = "ask"; render(); })) : s.phone ? h("div", {}, two("Stripe", "Add it on your computer")) : stripeForm();
-  const canAlert = "Notification" in window;
+  const canAlert = "Notification" in window, alerting = canAlert && ui.alerts && Notification.permission === "granted";
+  const allow = /Mac/.test(navigator.userAgent) ? "Allow your browser in System Settings > Notifications" : /Windows/.test(navigator.userAgent) ? "Allow your browser in Settings > System > Notifications" : "Allow your browser in your computer's notification settings";
   const alerts = async (e) => {
     ui.alerts = e.target.checked && (await Notification.requestPermission()) === "granted";
     localStorage.setItem("alerts", ui.alerts ? "1" : "0");
     ui.note = e.target.checked && !ui.alerts ? "Alerts are blocked in your browser" : "";
+    if (ui.alerts) try { new Notification("Moonlight", { body: "Alerts are on", tag: "alerts" }); } catch {}
     last = ""; render();
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
@@ -818,7 +820,7 @@ function settings() {
     sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
-    sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
+    sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }
 
