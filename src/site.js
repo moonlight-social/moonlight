@@ -1029,7 +1029,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         const has = existsSync(part) ? statSync(part).size : 0;
         if (has !== had) { had = has; since = Date.now(); } else if (Date.now() - since > STALLED) stalled.abort();
       }, 1000);
-      try { await flock.followed.bring(key, m.id, part, post?.price && person.keys?.[post.id], AbortSignal.any([stop, stalled.signal])); }
+      try { await flock.followed.bring(key, m.id, m.size, part, post?.price && person.keys?.[post.id], AbortSignal.any([stop, stalled.signal])); }
       catch { if (stop.aborted) throw new Error("stopped"); return false; }
       finally { clearInterval(timer); }
       if (statSync(part).size !== m.size) return false;

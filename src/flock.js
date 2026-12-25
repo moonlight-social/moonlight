@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { join } from "node:path";
-import { followedFeeds, ownFeeds } from "./feed.js";
+import { followedFeeds, isClaimed, ownFeeds } from "./feed.js";
 import { addOnline, dealPlaces, followerBook } from "./followers.js";
 import { pairOfKeys } from "./holepunch.js";
 import { onBattery } from "./power.js";
@@ -44,7 +44,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   }
   for (const [key, one] of book.entries()) if (one.old) old.add(key);
 
-  const own = ownFeeds({ folder: join(folder, "feed"), held: data.feeds, save });
+  const own = ownFeeds({ folder: join(folder, "feed"), who: data.me.pub, held: data.feeds, save });
   let onPower = false, spentTimer = null;
   const uploaded = () => (data.passed.day === today() ? data.passed.bytes : 0);
   const mayPass = () => !onPower && !data.hidden && uploaded() < data.sharing.upload * GB;
@@ -236,7 +236,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have));
     const told = await site.callSite(key, { ask: "feed", peer: followed.peer(), helps: before.helps === true, lacks, got }), person = data.people[key];
     if (!told.ok || !Array.isArray(told.feeds) || !person?.visits) return;
-    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret)).map(({ name, key: at, secret: opens }) => ({ name: name.slice(0, 40), key: at, secret: opens }));
+    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens }) => ({ name: name.slice(0, 40), key: at, secret: opens }));
     const known = JSON.stringify([person.feeds, person.keys, person.marks, person.supporters, person.every]);
     person.every = Math.min(VISIT_SLOWEST, Math.max(Math.min(visitEvery, VISIT_EVERY), Number(told.every) || visitEvery));
     person.supporters = Number.isInteger(told.supporters) && told.supporters > 0 ? Math.min(told.supporters, 1e6) : 0;

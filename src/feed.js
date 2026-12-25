@@ -2,17 +2,39 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import Corestore from "corestore";
+import Hypercore from "hypercore";
 import Hyperdrive from "hyperdrive";
 import Hyperswarm from "hyperswarm";
-import { opening, seal, sealing } from "./seal.js";
+import sodium from "sodium-universal";
+import { opening, seal, SEALED_MORE, sealing } from "./seal.js";
 
 const LIST_WITHIN = 20_000, LOOK_AGAIN = 5_000, LOOK_SLOWEST = 60_000, REDIAL = 5_000, REDIALS = 5, SHORT_AFTER = 10_000, NEWEST = 500, READERS = 256, NOT_HERE = 1;
+const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 100, LIST_MOST = 200_000_000;
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const storeIn = (folder) => { mkdirSync(folder, { recursive: true, mode: 0o700 }); chmodSync(folder, 0o700); return new Corestore(folder); };
 const oneAtATime = () => { let last = Promise.resolve(); return (work) => (last = last.catch(() => {}).then(work)); };
-async function listed(drive, opts) {
+const claimOf = (who) => Buffer.from(`moonlight feed ${who}`);
+function claim(who, { publicKey, secretKey }) {
+  const proof = Buffer.alloc(sodium.crypto_sign_BYTES);
+  sodium.crypto_sign_detached(proof, claimOf(who), secretKey);
+  return { by: hex(publicKey), proof: hex(proof) };
+}
+export function isClaimed(who, { key, by, proof }) {
+  if (![[by, 64], [proof, 128]].every(([text, size]) => typeof text === "string" && text.length === size && /^[0-9a-f]+$/.test(text))) return false;
+  const signer = Buffer.from(by, "hex");
+  return hex(Hypercore.key(signer)) === key && sodium.crypto_sign_verify_detached(Buffer.from(proof, "hex"), claimOf(who), signer);
+}
+function isSound(path, blob) {
+  if (!blob || ![blob.byteOffset, blob.blockOffset, blob.blockLength, blob.byteLength].every((n) => Number.isSafeInteger(n) && n >= 0)) return false;
+  const fewest = Math.ceil(blob.byteLength / PIECE);
+  return blob.byteLength > 0 && blob.byteLength <= (path.endsWith(".json") ? NOTE_MOST : FILE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
+}
+async function listed(drive, opts, most = Infinity) {
   const found = new Map();
-  for await (const { key, value } of drive.list("/", opts)) found.set(key, value);
+  for await (const { key, value } of drive.list("/", opts)) {
+    if (found.size === most) throw new Error("too many entries");
+    found.set(key, value);
+  }
   return found;
 }
 const rangesOf = (entries) => [...entries.values()].filter((entry) => entry.blob?.blockLength).map(({ blob }) => [blob.blockOffset, blob.blockOffset + blob.blockLength]).sort((a, b) => a[0] - b[0]);
@@ -25,7 +47,7 @@ async function clearOutside(core, ranges) {
 }
 const rawBlock = (core, index) => core.get(index, { wait: false, decrypt: false }).catch(() => null);
 
-export function ownFeeds({ folder, held, save }) {
+export function ownFeeds({ folder, who, held, save }) {
   const store = storeIn(folder), feeds = new Map(), inTurn = oneAtATime(), places = new Set(), callers = new Map();
   let server = null, sent = 0;
   const open = (name) => {
@@ -39,10 +61,18 @@ export function ownFeeds({ folder, held, save }) {
     })());
     return feeds.get(name);
   };
+  async function startAgain(name) {
+    const { drive } = await open(name);
+    feeds.delete(name);
+    held[name] = { turn: held[name].turn + 1, secret: hex(randomBytes(32)) };
+    save();
+    await drive.purge();
+  }
   return {
     has: (name) => Object.hasOwn(held, name),
-    keyOf: async (name) => ({ name, key: hex((await open(name)).drive.key), secret: held[name].secret }),
+    keyOf: async (name) => { const { drive } = await open(name); return { name, key: hex(drive.key), secret: held[name].secret, ...claim(who, drive.core.keyPair) }; },
     write: (name, { notes, files }) => inTurn(async () => {
+      if ((await open(name)).drive.core.byteLength > LIST_MOST / 2) await startAgain(name);
       const feed = await open(name), { drive, core } = feed, had = await listed(drive);
       for (const [path, { from, key }] of files) {
         if (had.has(path) || !existsSync(from)) continue;
@@ -57,14 +87,7 @@ export function ownFeeds({ folder, held, save }) {
       feed.ranges = rangesOf(await listed(drive));
       await clearOutside(core, feed.ranges);
     }),
-    renew: (name) => inTurn(async () => {
-      if (!Object.hasOwn(held, name)) return;
-      const { drive } = await open(name);
-      feeds.delete(name);
-      held[name] = { turn: held[name].turn + 1, secret: hex(randomBytes(32)) };
-      save();
-      await drive.purge();
-    }),
+    renew: (name) => inTurn(async () => { if (Object.hasOwn(held, name)) await startAgain(name); }),
     async pick(name) {
       const { core, ranges } = await open(name), blocks = ranges.reduce((sum, [from, to]) => sum + to - from, 0);
       if (!blocks) return null;
@@ -111,6 +134,8 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     core.on("peer-add", (peer) => {
       const take = peer.onrequest.bind(peer);
       peer.onrequest = async (msg) => (passes(feed) ? take(msg) : void peer.wireNoData.send({ request: msg.id, reason: NOT_HERE }));
+      const keep = peer.ondata.bind(peer);
+      peer.ondata = async (msg) => (msg.block?.value?.byteLength > PIECE + PADDING ? void peer.stream.destroy() : keep(msg));
     });
   }
   function join(feed) {
@@ -121,12 +146,22 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     swarm.flush().then(feed.found, feed.found);
   }
   const refresh = (feed) => { feed.announced = passes(feed); return feed.session?.refresh({ server: feed.announced, client: true }).catch(() => {}); };
+  async function blobsOf(feed) {
+    const { core } = await feed.drive.getBlobs(), expected = feed.drive._generateBlobsManifest();
+    if (!expected || !core.key.equals(Hypercore.key(expected))) throw new Error("another feed's files");
+    feed.sound = true;
+    return core;
+  }
+  const isLong = ({ drive }) => drive.core.byteLength > LIST_MOST;
   async function look(feed) {
+    if (isLong(feed)) return void feed.newest?.destroy();
     if (feed.looking) return void (feed.stale = true);
     feed.looking = true;
     try {
-      const now = await listed(feed.drive, { timeout: LIST_WITHIN }), notes = new Map(), { core } = await feed.drive.getBlobs();
-      await Promise.all([...now].filter(([path]) => path.endsWith(".json")).map(async ([path, entry]) => {
+      const core = await blobsOf(feed), notes = new Map(), now = new Map([...(await listed(feed.drive, { timeout: LIST_WITHIN }, ENTRIES_MOST))].filter(([path, entry]) => isSound(path, entry.blob)));
+      const told = [...now].filter(([path]) => path.endsWith(".json"));
+      if (told.length > NOTES_MOST) throw new Error("too many notes");
+      await Promise.all(told.map(async ([path, entry]) => {
         const had = feed.notes.get(path), at = entry.blob.blockOffset;
         notes.set(path, had?.at === at ? had : { at, value: JSON.parse(await feed.drive.blobs.get(entry.blob, { timeout: LIST_WITHIN })) });
       }));
@@ -154,9 +189,10 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     if (!feed.helps || !feed.core) return;
     let room = diskMax() - [...feeds.values()].reduce((sum, other) => sum + (other === feed ? 0 : other.carried), 0);
     for (const [, { blob }] of files(feed)) {
-      if (blob.byteLength > room) { feed.core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength).catch(() => {}); continue; }
-      room -= blob.byteLength;
-      feed.carried += blob.byteLength;
+      const takes = blob.blockLength * PIECE;
+      if (takes > room) { feed.core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength).catch(() => {}); continue; }
+      room -= takes;
+      feed.carried += takes;
       load(feed, blob);
     }
   }
@@ -168,8 +204,8 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     gate(feed, drive.core);
     drive.core.on("append", () => look(feed));
     drive.core.on("peer-add", () => { drive.update({ wait: true }).then(() => feed.behind && look(feed), () => {}); });
-    drive.getBlobs().then(({ core }) => { gate(feed, core); core.on("upload", (_, bytes) => { spent(bytes); }); core.on("download", () => { feed.got = Date.now(); }); }, () => {});
-    drive.core.download({ start: Math.max(0, drive.core.length - NEWEST), end: -1 });
+    blobsOf(feed).then((core) => { gate(feed, core); core.on("upload", (_, bytes) => { spent(bytes); }); core.on("download", () => { feed.got = Date.now(); }); }, () => {});
+    feed.newest = drive.core.download({ start: Math.max(0, drive.core.length - NEWEST), end: -1 });
     join(feed);
     if (drive.core.length) look(feed);
   }
@@ -178,7 +214,7 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     feeds.delete(feed.key);
     for (const load of feed.loads) load.destroy();
     await feed.session?.destroy().catch(() => {});
-    await feed.drive.purge().catch(() => {});
+    await (feed.sound ? feed.drive : feed.drive.core).purge().catch(() => {});
   }
   function dial(who) {
     const line = direct.get(who);
@@ -224,8 +260,9 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     known: (who) => { const mine = of(who); return mine.length > 0 && mine.every((feed) => feed.core); },
     notes: (who) => of(who).flatMap((feed) => [...feed.notes].map(([path, { value }]) => ({ feed: feed.name, path, value }))),
     file: (who, id) => of(who).some((feed) => feed.entries.has(`/media/${id}`)),
-    async bring(who, id, to, key, signal) {
+    async bring(who, id, size, to, key, signal) {
       const feed = of(who).find((one) => one.entries.has(`/media/${id}`)), { blob } = feed.entries.get(`/media/${id}`);
+      if (blob.byteLength !== size + (key ? SEALED_MORE : 0)) throw new Error("another size");
       feed.bringing = (feed.bringing ?? 0) + 1;
       feed.asked = Date.now();
       try { await pipeline([feed.drive.blobs.createReadStream(blob), ...(key ? [opening(key, blob.byteLength)] : []), createWriteStream(to, { mode: 0o600 })], { signal }); }

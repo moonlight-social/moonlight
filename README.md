@@ -110,7 +110,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - A feed has been tried with 13 followers on one computer, not with thousands of real ones. Moonlight has been started with 100,000 made-up follower records.
 - A follower gets a new post from a supporter within seconds, but learns of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
 - A new or unticked follower may wait for a supporter they can reach. Where none is online, they wait for one of the creator's own places.
-- Taking a follower's access away sends the 50 newest posts to every other follower again, in the new feed.
+- Taking a follower's access away sends the 50 newest posts to every other follower again, in the new feed. The same happens once the list of what a feed held passes 100 MB.
 - The creator's posts take up twice the space on the creator's computer once someone follows, and a supporter's copies do on theirs.
 - Someone running changed software could keep a feed's key and give it to others, who could then read that feed until a new one starts.
 - A follower on a version before this one is served over a link of their own. It takes one of the same places, in turns of 10 minutes. They can't help share.
