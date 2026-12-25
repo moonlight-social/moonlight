@@ -110,3 +110,71 @@ test("the loading screen shows every letter of the name whole", { timeout: 270_0
   step(`room round the letters, in pixels: ${JSON.stringify(seen)}`);
   assert.ok(seen.above >= 0 && seen.below >= 0, JSON.stringify(seen));
 });
+
+const lookAtThemes = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const paint = (color) => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = color; pen.fillRect(0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data]; };
+  const light = (rgb) => rgb.slice(0, 3).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+  const faint = () => [...document.querySelectorAll("#app *")].filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).flatMap((e) => {
+    let under = e;
+    while (under && paint(getComputedStyle(under).backgroundColor)[3] < 250) under = under.parentElement;
+    const [low, high] = [light(paint(getComputedStyle(e).color)), light(paint(getComputedStyle(under ?? document.body).backgroundColor))].sort((a, b) => a - b), ratio = (high + 0.05) / (low + 0.05);
+    return ratio < 4.5 ? [`${e.textContent.slice(0, 30)} ${ratio.toFixed(1)}`] : [];
+  });
+  const press = async (pick, what) => { (await find(pick, what)).click(); await wait(300); };
+  const seen = {};
+  for (const look of ["Light", "Dark"]) {
+    await press(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Privacy")), "Privacy");
+    await press(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Settings"), "Settings");
+    await press(() => [...document.querySelectorAll(".seg button")].find((b) => b.textContent === look), look);
+    seen[look] = { page: light(paint(getComputedStyle(document.body).backgroundColor)) > 0.5, faint: faint() };
+    await press(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Messages")), "Messages");
+    await press(() => [...document.querySelectorAll(".row")].find((row) => row.textContent.includes("Mirren")), "Mirren's row");
+    seen[look].faint.push(...faint());
+    await press(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label")?.startsWith("Back")), "Back");
+  }
+  return seen;
+};
+
+test("Light and Dark change the page, and its words stay readable in both", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 2, id = randomUUID();
+  writeFileSync(join(folder, "data.json"), JSON.stringify({
+    ownerKey: randomUUID(), me: await newKeys(), name: "Rowan",
+    people: { [(await newKeys()).pub]: { name: "Mirren", text: "", mayPhoto: true, messages: [{ mine: false, id, text: "Saturday at ten?", at: Date.now() - 60_000 }, { mine: true, id: randomUUID(), text: "Ten works", at: Date.now(), edited: true, re: { id, mine: false } }, { mine: false, id: randomUUID(), text: "", gone: true, at: Date.now() }] } },
+  }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const seen = await (await openBrowser(t, 390, 844))(`${a.url}/#key=${a.key}`, lookAtThemes);
+  assert.deepEqual(seen, { Light: { page: true, faint: [] }, Dark: { page: false, faint: [] } });
+});
+
+const lookAtEditing = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const labelled = (label) => find(() => [...document.querySelectorAll(".main button")].filter((b) => (b.getAttribute("aria-label") ?? b.textContent) === label).at(-1), label);
+  const box = () => document.querySelector(".composer [data-keep]"), focused = () => document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent, seen = {};
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Messages")), "Messages")).click();
+  (await find(() => [...document.querySelectorAll(".row")].find((row) => row.textContent.includes("Mirren")), "Mirren's row")).click();
+  await find(box, "the message box");
+  box().value = "Half a thought";
+  const press = async (label) => { const button = await labelled(label); button.focus(); button.click(); await wait(200); };
+  await press("Message options"); seen.options = focused();
+  await press("Delete"); seen.sure = focused();
+  await press("Keep"); seen.kept = focused();
+  await press("Message options"); await press("Edit"); seen.edit = [box().value, document.activeElement === box()];
+  box().value = "Eleven works"; await press("Save");
+  await find(() => [...document.querySelectorAll(".bub")].at(-1).textContent.includes("Eleven works"), "the edited message");
+  await find(() => box().value === "Half a thought", "the message being written before");
+  return seen;
+};
+
+test("editing a message keeps the one being written, and the keyboard keeps its place", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 3;
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", people: { [(await newKeys()).pub]: { name: "Mirren", text: "", mayPhoto: true, messages: [{ mine: true, id: randomUUID(), text: "Ten works", at: Date.now() }] } } }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const seen = await (await openBrowser(t, 390, 844))(`${a.url}/#key=${a.key}`, lookAtEditing);
+  assert.deepEqual(seen, { options: "Message options", sure: "Keep", kept: "Message options", edit: ["Ten works", true] });
+});

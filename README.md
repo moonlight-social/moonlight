@@ -46,8 +46,12 @@ A device counts as an open page only while its browser is showing it, so tick "S
 9. A group is kept on the computer of the person who made it, from their own connections. Each member sends to that computer, which passes the message on to the others, so a group works only while it is online. A message sent while it is offline waits on the sender's computer, and one for an offline member waits on the group's. Members see each other's names and never each other's keys. A group message holds text only. A member can leave, and the person who made the group can change its members or delete it. That person can also give the group a picture, and each member's computer keeps a copy of it.
 10. Two connected people can call each other from a conversation. A call carries sound, and video once either person turns their camera on. It goes over the same direct link, and no other computer carries it. Someone who only follows a person can't call them. A call is made on the computer Moonlight runs on, not from another device.
 11. Contacts lists everyone a person is connected to, and opens each one's posts. A note written on a contact stays on the writer's computer.
-12. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
-13. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+12. A sender can edit or delete a message, and anyone can reply to one. The change goes to the other computer, or waits until that computer is online. A deleted message shows "Deleted" on both sides, and its photo or video is removed from both computers. Deleting a message someone else sent you removes only your own copy. The person who made a group can delete any message in it. Someone running changed software could keep the original.
+13. The owner of a post can edit its text, and a paid post's title. Each copy then changes and shows "Edited". Someone who bought the post keeps the version they paid for.
+14. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
+15. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+
+Settings has a light and a dark appearance. Auto follows the device.
 
 ## Sell a post
 
@@ -77,6 +81,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
 - A message sent while a photo is on its way arrives after the photo.
+- Someone on a version before 0.5.0 sees the original of an edited or deleted message until they update. The change is sent once they do.
 - A new person's profile, and a request to connect, take about 5 to 25 seconds to arrive.
 - If a computer loses its connection or sleeps, it shows as online for about 18 seconds more.
 - Two people must be online at the same time for a message to arrive. Until then it waits on the sender's computer, through restarts, and the sender's page says so.

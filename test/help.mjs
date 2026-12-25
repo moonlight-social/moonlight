@@ -76,6 +76,6 @@ export async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) 
     stop: () => link.stop(),
     open: () => Boolean(socket),
     closes: () => closes,
-    ask: (value) => new Promise((answered) => { const id = randomUUID(); waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
+    ask: (value, id = randomUUID()) => new Promise((answered) => { waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
   };
 }

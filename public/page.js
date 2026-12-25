@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, unpaying: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, acting: null, writing: null, rewriting: null, unpaying: null, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body = {}, type) {
   const r = await call(action, body, type);
@@ -46,14 +46,15 @@ const PATHS = {
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', call: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>', videooff: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M3 3l18 18"/>', shrink: '<path d="M6 9l6 6 6-6"/>', open: '<path d="M6 15l6-6 6 6"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
+  reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
 const MOONS = {
-  open: '<circle cx="12" cy="12" r="9" fill="#ecedef"/>',
-  met: '<circle cx="12" cy="12" r="9" fill="none" stroke="#ecedef" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#ecedef"/>',
-  hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="#a3a7b0" stroke-width="1.5"/>',
+  open: '<circle cx="12" cy="12" r="9" fill="var(--ink)"/>',
+  met: '<circle cx="12" cy="12" r="9" fill="none" stroke="var(--ink)" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18z" fill="var(--ink)"/>',
+  hidden: '<circle cx="12" cy="12" r="9" fill="none" stroke="var(--soft)" stroke-width="1.5"/>',
 };
 const moon = (kind, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24">${MOONS[kind]}</svg>`);
 const MARK = `<svg viewBox="0 0 1000 1000" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M479 20L461 21L431 25L384 34L355 42L332 50L317 56L291 68L250 90L232 101L206 120L174 147L155 166L140 183L127 197L109 222L92 247L83 262L69 289L60 307L44 350L36 377L31 399L24 437L21 477L20 504L21 528L25 571L30 597L36 624L43 647L51 669L61 694L69 712L90 750L102 769L117 789L147 826L176 854L194 870L213 885L234 900L251 911L290 932L311 942L335 951L354 957L383 966L403 970L430 975L476 980L526 979L570 975L596 971L617 966L647 958L667 950L708 933L749 911L768 899L789 884L824 855L854 825L884 788L899 767L911 750L932 711L950 667L958 646L965 620L970 600L975 572L979 529L980 493L978 481L977 480L977 481L974 490L968 528L963 547L958 565L945 602L937 619L920 651L909 668L894 688L875 711L861 727L837 749L816 766L796 780L770 796L734 814L708 824L684 832L658 838L634 843L613 845L581 847L554 846L532 845L493 839L471 834L442 825L422 817L401 808L379 796L353 780L336 768L333 765L333 764L337 764L376 778L401 785L424 790L452 795L473 797L500 798L530 797L537 796L541 794L539 792L536 791L499 785L470 778L441 768L414 756L387 741L359 722L342 709L317 687L291 658L271 632L252 601L241 580L230 553L222 529L215 499L209 465L207 460L205 462L204 466L202 497L203 528L206 550L210 579L215 601L223 627L237 664L237 666L236 667L232 664L223 653L211 634L202 619L188 591L176 559L166 529L163 513L156 471L153 430L154 406L155 384L161 346L166 325L177 290L186 266L202 233L220 204L232 186L249 166L266 147L294 120L318 101L349 81L382 63L406 52L437 41L470 32L510 26L520 23L520 22L517 21L510 20ZM562 85L521 90L490 98L461 108L440 117L419 128L404 138L388 151L391 150L411 139L435 127L458 118L486 109L511 103L531 100L553 98L578 98L594 98L616 100L655 108L687 118L709 128L731 138L760 155L766 157L772 157L776 155L778 152L777 148L774 144L751 129L732 119L714 110L685 100L655 92L628 87L591 84ZM825 198L822 200L820 203L820 206L821 210L836 229L855 257L872 289L882 312L890 337L895 356L900 385L902 407L903 432L901 458L897 487L892 511L883 540L876 559L863 587L852 607L852 609L862 596L873 579L882 562L893 537L902 512L911 476L914 452L916 419L915 389L910 355L904 327L894 297L885 275L872 251L855 225L843 208L835 200L830 198Z"/><path fill="#d81f4a" d="M799 109L797 112L796 119L790 163L788 167L783 169L738 174L730 177L732 179L736 180L783 185L788 188L791 193L796 240L799 246L800 244L801 239L807 192L809 188L814 186L862 180L866 179L868 177L864 175L860 174L815 169L809 167L807 162L801 115L801 111ZM555 289L553 291L551 298L540 397L539 402L538 405L535 407L532 407L432 419L423 420L421 422L424 424L431 425L532 437L535 437L538 439L540 445L550 541L553 551L554 554L555 554L556 551L558 541L569 444L571 439L574 437L578 436L679 425L685 424L688 422L686 420L678 419L578 407L573 406L571 405L570 402L568 393L558 301L556 292Z"/></svg>`;
@@ -208,22 +209,63 @@ function listPane() {
       const m = p.messages.at(-1), key = p.id ?? p.key, from = !m ? "" : m.mine ? "You: " : p.id ? `${m.name || "Someone"}: ` : "";
       return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online, faceId: p.faceId, group: true } : p),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: p.id ? p.name : nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
-          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${m.text || (m.media?.type.startsWith("video/") ? "Video" : "Photo")}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
+          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${lineOf(m)}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
     })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No conversations yet" }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
 const EMOJI = "😀 😂 🥰 😍 😊 😉 😎 🤔 😅 😭 😡 😴 👍 👎 👏 🙏 💪 🙌 👋 🤝 ❤️ 🔥 ✨ 🎉 💯 🌙 ⭐ ☀️ 🌧️ 🌸 🍂 ☕ 🍷 🍕 🎂 🎵 📷 🎬 ✈️ 🏠 💼 ✅ ❌ ❓ 💬 👀 🤣 😇".split(" ");
 const emojis = (input) => (ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null);
 const emojiKey = () => h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile"));
+const kindIn = (media) => (media?.type.startsWith("video/") ? "Video" : "Photo");
+const lineOf = (m) => (m.gone ? "Deleted" : m.text || kindIn(m.media));
+const sameMessage = (x, m) => x?.id === m.id && x.mine === m.mine;
+const picking = (m) => ui.acting && sameMessage(ui.acting, m);
+const drafts = new Map();
+const kept = (element, name) => { element.dataset.keep = name; return element; };
+const still = () => { for (const video of document.querySelectorAll("#app video")) video.pause(); };
+const write = (kind, at, m) => { still(); const box = document.querySelector('.composer [data-keep^="say "]'); if (box) drafts.set(box.dataset.keep, box.value); ui.acting = null; ui.writing = { kind, at, id: m.id, mine: m.mine }; render(); document.querySelector(".composer [data-keep]")?.focus(); };
+const stopWriting = () => { still(); ui.writing = null; render(); document.querySelector(".composer [data-keep]")?.focus(); };
+function writingIn(at, messages) {
+  const m = ui.writing?.at === at && messages.find((x) => sameMessage(ui.writing, x) && !x.gone);
+  if (!m) ui.writing = null;
+  return m ? { ...ui.writing, m } : null;
+}
+function bubble(m, { at, messages, nameFor, shown, remove, forAll }) {
+  const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
+  const act = (icon, label, run) => round(icon, label, run, "bare");
+  return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
+    h("div", { class: `bub ${m.mine ? "mine" : ""} ${shown ? "pic" : ""} ${m.gone ? "gone" : ""}`, title: clock(m.at) },
+      m.mine || !messages.group ? null : h("strong", { class: "from", text: m.name || "Someone" }),
+      quoted ? h("div", { class: `quote ${quoted.mine ? "own" : ""}` }, h("strong", { text: quoted.mine ? "You" : nameFor(quoted) }), h("span", { class: "one", text: lineOf(quoted) })) : null,
+      shown, m.gone ? h("span", { text: "Deleted" }) : m.text ? h("span", { text: m.text }) : null, m.edited ? h("small", { class: "tiny", text: "Edited" }) : null),
+    m.gone ? null : h("button", { type: "button", class: "round bare acts-key", "data-keep": `acts ${m.mine} ${m.id}`, "aria-label": "Message options", title: "Options", "aria-expanded": String(Boolean(open)), onclick: () => { ui.acting = open ? null : { id: m.id, mine: m.mine }; render(); } }, ico("more", 18)),
+    open ? h("div", { class: "msg-acts" }, ui.acting.sure
+      ? [btn(forAll(m) ? "Delete" : "Delete for me", () => { ui.acting = null; remove(m); }, "red"), kept(btn("Keep", () => { ui.acting = null; render(); document.querySelector(`[data-keep="acts ${m.mine} ${m.id}"]`)?.focus(); }), `sure ${m.mine} ${m.id}`)]
+      : [act("reply", "Reply", () => write("reply", at, m)), m.mine ? act("edit", "Edit", () => write("edit", at, m)) : null, kept(act("trash", "Delete", () => { ui.acting.sure = true; render(); }), `sure ${m.mine} ${m.id}`)]) : null);
+}
+function composer({ at, to, messages, nameFor, send, edit, extra }) {
+  const now = writingIn(at, messages), editing = now?.kind === "edit", long = editing && now.m.text.includes("\n"), common = { "data-keep": editing ? `edit ${now.id}` : `say ${at}`, maxLength: 2000, "aria-label": editing ? "Edit message" : "Message", autocomplete: "off", onkeydown: (e) => { if (e.key === "Escape" && ui.writing) stopWriting(); }, value: editing ? now.m.text : drafts.get(`say ${at}`) ?? "", oninput: () => drafts.delete(`say ${at}`) };
+  const input = long ? h("textarea", { ...common, rows: Math.min(6, now.m.text.split("\n").length) }) : h("input", { ...common, type: "text", placeholder: editing ? "Edit message" : `Message ${to}` });
+  const submit = async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text && !(editing && now.m.media)) return;
+    if (editing) { if (await edit(now.m, text)) stopWriting(); return; }
+    input.value = ""; drafts.delete(`say ${at}`);
+    if (await send(text, now?.m)) { if (now) { still(); ui.writing = null; } render(); } else input.value = text;
+    document.querySelector(".composer [data-keep]")?.focus();
+  };
+  return [emojis(input),
+    now ? h("div", { class: "writing" }, ico(editing ? "edit" : "reply", 18), h("span", { class: "grow" }, h("strong", { text: editing ? "Edit" : now.m.mine ? "You" : nameFor(now.m) }), h("span", { class: "one small soft", text: lineOf(now.m) })), round("close", "Cancel", stopWriting, "bare")) : null,
+    h("form", { class: "composer", onsubmit: submit }, editing ? null : extra, emojiKey(), input, h("button", { class: "round red", "aria-label": editing ? "Save" : "Send" }, ico(editing ? "tick" : "send", 20)))];
+}
+const heldLine = (m, online, them) => (m.waiting ? h("span", { class: "held", text: !online ? `Sends when ${them} is online` : m.old ? `Sends when ${them} updates Moonlight` : "Sending" }) : null);
 function groupChat(g) {
-  const kids = [];
+  const kids = [], messages = Object.assign([...g.messages], { group: true }), nameFor = (m) => m.name || "Someone";
   g.messages.forEach((m, i) => {
     if (!i || !sameDay(m.at, g.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
-    kids.push(h("div", { class: `bub ${m.mine ? "mine" : ""}`, title: clock(m.at) }, m.mine ? null : h("strong", { class: "from", text: m.name || "Someone" }), h("span", { text: m.text })));
-    if (m.waiting) kids.push(h("span", { class: "held", text: g.online ? "Sending" : "Sends when the group is online" }));
+    kids.push(bubble(m, { at: g.id, messages, nameFor, forAll: (x) => g.mine || x.mine, remove: (x) => act("group-message-delete", { group: g.id, id: x.id }) }), heldLine(m, g.online, "the group"));
   });
-  const input = h("input", { type: "text", "data-keep": `say ${g.id}`, maxLength: 2000, placeholder: `Message ${g.name}`, "aria-label": "Message", autocomplete: "off" });
-  const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("group-message", { group: g.id, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const end = async () => { if (await act(g.mine ? "group-delete" : "group-leave", { group: g.id })) go("messages"); };
   return h("div", { class: "main" },
     h("header", { class: "chat-head" }, h("span", { class: "narrow" }, round("back", "Back to messages", () => go("messages"), "bare")), avatar({ key: g.id, name: g.name, online: g.online, faceId: g.faceId, group: true }, true),
@@ -233,8 +275,7 @@ function groupChat(g) {
       : h("div", { class: "acts" }, g.mine ? btn("Members", () => go("members", g.id)) : null, btn(g.mine ? "Delete group" : "Leave group", () => { ui.blocking = true; render(); }))) : null,
     note(),
     h("div", { class: "thread", "data-thread": g.id }, kids),
-    emojis(input),
-    h("form", { class: "composer", onsubmit: say }, emojiKey(), input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))));
+    composer({ at: g.id, to: g.name, messages, nameFor, send: (text, re) => act("group-message", { group: g.id, text, re: re?.id }), edit: (m, text) => act("group-message-edit", { group: g.id, id: m.id, text }) }));
 }
 function groupForm() {
   const g = route.name === "members" ? group() : null;
@@ -266,12 +307,9 @@ function chat() {
     if (!i || !sameDay(m.at, p.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
     const shown = m.media ? mediaOf(p.key, m.media, true) : null;
     if (shown) shown.onload = shown.onloadedmetadata = () => { const t = shown.closest(".thread"); if (t && t.scrollHeight - t.scrollTop - t.clientHeight < shown.clientHeight + 80) t.scrollTop = t.scrollHeight; };
-    kids.push(h("div", { class: `bub ${m.mine ? "mine" : ""} ${shown ? "pic" : ""}`, title: clock(m.at) }, shown, m.text ? h("span", { text: m.text }) : null));
-    if (m.waiting) kids.push(h("span", { class: "held", text: p.online ? "Sending" : `Sends when ${them} is online` }));
+    kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), heldLine(m, p.online, them));
   });
   if (!kids.length) kids.push(h("span", { class: "day", text: `Their profile: ${p.text}` }));
-  const input = h("input", { type: "text", "data-keep": `say ${p.key}`, maxLength: 2000, placeholder: `Message ${them}`, "aria-label": "Message", autocomplete: "off" });
-  const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("message", { key: p.key, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
   const showCode = async () => {
     if (ui.code?.key === p.key && ui.code.groups.length) { ui.code = null; return render(); }
@@ -297,8 +335,8 @@ function chat() {
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
-    emojis(input),
-    h("form", { class: "composer", onsubmit: say }, round("photo", "Photo or video", () => openMaker(p.key), "bare"), emojiKey(), input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))));
+    composer({ at: p.key, to: them, messages: p.messages, nameFor: () => them, send: (text, re) => act("message", { key: p.key, text, re: re && { id: re.id, mine: re.mine } }), edit: (m, text) => act("message-edit", { key: p.key, id: m.id, mine: true, text }),
+      extra: round("photo", "Photo or video", () => openMaker(p.key), "bare") }));
 }
 
 async function loadMine(what = "mine") {
@@ -390,16 +428,23 @@ function lockedBody(p, who) {
         : now ? h("button", { type: "button", class: "btn red", disabled: true, text: now.step === "paid" ? "Unlocking…" : "Opening Stripe…" })
           : press(who.online ? `Unlock ${money(p.price)}` : `${money(p.price)} when online`, "red")));
 }
+function rewrite(p) {
+  const text = h("textarea", { "data-keep": `rewrite ${p.id}`, rows: Math.min(12, Math.max(3, p.text.split("\n").length)), maxLength: 5000, "aria-label": "Post text", value: p.text }), title = p.price ? h("input", { type: "text", "data-keep": `retitle ${p.id}`, maxLength: 80, value: p.title }) : null;
+  const done = () => { ui.rewriting = null; render(); };
+  return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value })) done(); } },
+    title ? field("Title", title) : null, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
+}
 function post(p, who) {
   const by = who ?? { key: "me", name: s.name || "You" }, open = who ? () => go("theirs", who.key) : () => go("pages");
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
   const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
-    h("div", { class: "by" }, h("button", { type: "button", class: "who", onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: when(p.at) }))),
-      who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : btn("Delete", () => { ui.deleting = p.id; render(); })),
+    h("div", { class: "by" }, h("button", { type: "button", class: "who", onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}` }))),
+      who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
+    !who && ui.rewriting === p.id ? rewrite(p) : null,
     p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
     p.locked ? lockedBody(p, who) : null,
-    p.text ? h("p", { class: "body", text: p.text }) : null,
+    p.text && (who || ui.rewriting !== p.id) ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
     p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
     talk ? h("div", { class: "talk" },
@@ -417,7 +462,7 @@ document.body.append(maker);
 maker.addEventListener("cancel", (e) => { e.preventDefault(); if (!make?.busy) closeMaker(); });
 
 function openMaker(to) {
-  make = (typeof to !== "string" && aside) || { step: "pick", text: "", note: "", zoom: 1, shape: 0, to: typeof to === "string" ? to : null };
+  make = (typeof to !== "string" && aside) || { step: "pick", text: "", note: "", zoom: 1, shape: 0, to: typeof to === "string" ? to : null, re: typeof to === "string" && ui.writing?.kind === "reply" && ui.writing.at === to ? { id: ui.writing.id, mine: ui.writing.mine } : null };
   if (make === aside) aside = null;
   drawMaker();
   maker.showModal();
@@ -568,9 +613,10 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.re && { re: m.re }) }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
+  if (m.re) ui.writing = null;
   closeMaker(true);
   last = ""; render();
 }
@@ -767,6 +813,7 @@ function settings() {
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
     sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
+    sec("Appearance", BOTH && h("div", {}, h("div", { class: "seg", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), text: label, onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }
