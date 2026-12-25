@@ -1,3 +1,5 @@
+import { tipsOn } from "/tip.js";
+
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
 const given = new URLSearchParams(location.hash.slice(1)).get("key");
@@ -54,6 +56,7 @@ const PATHS = {
   reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
   once: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.4"/><path d="M10.5 9.5L12.5 8v8"/>', timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  tip: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5l-3.7-3.6a2.3 2.3 0 0 1 3.3-3.3l.4.4.4-.4a2.3 2.3 0 0 1 3.3 3.3z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -221,7 +224,7 @@ function listPane() {
       const m = p.messages.at(-1), key = p.id ?? p.key, from = !m ? "" : m.mine ? "You: " : p.id ? `${m.name || "Someone"}: ` : "";
       return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online, faceId: p.faceId, group: true } : p, false, p.id ? null : (e) => { e.stopPropagation(); toContact(key); }),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: p.id ? p.name : nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
-          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${lineOf(m)}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
+          h("span", { class: "line" }, h("span", { class: m?.tip ? "last tipped" : "last" }, m?.tip ? ico("tip", 16) : null, m ? `${from}${lineOf(m)}` : p.id ? p.names.join(", ") : p.text), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
     })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No conversations yet" }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
@@ -229,7 +232,7 @@ const EMOJI = "😀 😂 🥰 😍 😊 😉 😎 🤔 😅 😭 😡 😴 👍 
 const emojis = (input) => (ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null);
 const emojiKey = () => h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile"));
 const kindIn = (media) => (media?.type.startsWith("video/") ? "Video" : "Photo");
-const lineOf = (m) => (m.gone ? "Deleted" : m.once ? (m.opened ? "Opened" : `View once ${m.kind}`) : m.text || m.media?.name || kindIn(m.media));
+const lineOf = (m) => (m.gone ? "Deleted" : m.tip ? `Tipped ${money(m.tip)}` : m.once ? (m.opened ? "Opened" : `View once ${m.kind}`) : m.text || m.media?.name || kindIn(m.media));
 const sameMessage = (x, m) => x?.id === m.id && x.mine === m.mine;
 const picking = (m) => ui.acting && sameMessage(ui.acting, m);
 const drafts = new Map();
@@ -246,10 +249,11 @@ function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll }) {
   const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
   const act = (icon, label, run) => round(icon, label, run, "bare");
   return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
-    h("div", { class: `bub ${m.mine ? "mine" : ""} ${asFile ? "doc" : shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
+    h("div", { class: `bub ${m.mine ? "mine" : ""} ${m.tip ? "gift" : ""} ${asFile ? "doc" : shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
       m.mine || !messages.group ? null : h("strong", { class: "from", text: m.name || "Someone" }),
       quoted ? h("div", { class: `quote ${quoted.mine ? "own" : ""}` }, h("strong", { text: quoted.mine ? "You" : nameFor(quoted) }), h("span", { class: "one", text: lineOf(quoted) })) : null,
       m.story && !m.gone ? h("small", { class: "to", text: "Story reply" }) : null,
+      m.tip ? h("div", { class: "file tipped" }, ico("tip", 24), h("strong", { text: lineOf(m) })) : null,
       shown, m.gone ? h("span", { text: "Deleted" }) : m.text && !m.once ? h("span", { text: m.text }) : null),
     m.gone ? null : h("button", { type: "button", class: "round bare acts-key", "data-keep": `acts ${m.mine} ${m.id}`, "aria-label": "Message options", title: "Options", "aria-expanded": String(Boolean(open)), onclick: () => { ui.acting = open ? null : { id: m.id, mine: m.mine }; render(); } }, ico("more", 18)),
     h("small", { class: "at" }, m.fade ? h("span", { class: "fades", title: "Disappears", "aria-label": "Disappears" }, ico("timer", 12)) : null, `${m.edited && !m.gone ? "Edited · " : ""}${clock(m.at)}`),
@@ -485,7 +489,7 @@ function openStories(who) {
       h("button", { type: "button", class: "side prev", "aria-label": "Previous", onclick: () => move(-1) }), h("button", { type: "button", class: "side next", "aria-label": "Next", onclick: () => move(1) }),
       media && story.text ? h("p", { class: "says", text: story.text }) : "",
       mine ? "" : h("form", { class: "answer", onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (text && (await say(text))) { input.value = ""; input.blur(); } } },
-        h("div", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, "aria-label": `Send ${emoji}`, onclick: () => say(emoji) }))), h("div", { class: "composer" }, input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20)))));
+        h("div", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, "aria-label": `Send ${emoji}`, onclick: () => say(emoji) }))), h("div", { class: "composer" }, input, teller.tips ? round("tip", "Tip", () => { hold(); tip.open(key, () => run()); }, "give") : null, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20)))));
     if (!mine) call("story-read", { key, id });
     if (!media) { scene.append(h("p", { class: "told", text: story.text })); return run(STORY_SHOWS); }
     const r = await call("media-get", { ...(!mine && { key }), id: media.id }).catch(() => null);
@@ -566,12 +570,13 @@ function post(p, who) {
     p.locked ? lockedBody(p, who) : null,
     p.text && (who || ui.rewriting !== p.id) ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
-    p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
+    p.locked ? (who?.tips ? h("div", { class: "react" }, tip.small(who)) : null) : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null), who?.tips ? tip.small(who) : null),
     talk ? h("div", { class: "talk" },
       (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
       can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
+const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -838,7 +843,7 @@ function theirs() {
     h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
       : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })]
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips ? h("div", { class: "acts" }, tip.wide(p)) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
@@ -946,7 +951,7 @@ function settings() {
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
-    sec("Paid posts", paid),
+    sec("Payments", paid, s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
@@ -1168,6 +1173,7 @@ function render() {
   if (!gate && !s) return;
   showCall();
   tell();
+  tip.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();
