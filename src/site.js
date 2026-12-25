@@ -787,11 +787,11 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const person = data.people[key];
       if (!ok || !Array.isArray(posts) || !person) return;
       const had = new Map((person.posts ?? []).flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
-      const sent = posts.slice(0, POSTS_SENT).map(tidyPost).filter(Boolean), listed = new Set(sent.map((post) => post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
+      const listed = new Set(), sent = posts.slice(0, POSTS_SENT).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
       const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
         const held = mine.get(post.id);
         if (held && (post.locked || held.media.every((m) => m.have))) return post.locked ? held : { ...held, likes: post.likes, liked: post.liked, comments: post.comments };
-        return held || (!post.locked && person.unlocks?.[post.id]) ? { ...post, bought: true } : post;
+        return held || (!post.locked && person.unlocks?.[post.id]) ? { ...post, media: post.media.slice(0, MEDIA_NEW), bought: true } : post;
       })].sort((a, b) => b.at - a.at);
       const once = new Set();
       let room = KEPT_MAX;
@@ -1419,7 +1419,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
-      if (phone && request.method === "POST" && /^\/api\/(pay-(key|remove)|update-(install|restart)|call-(start|answer|audio|video|media))$/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (phone && request.method === "POST" && /^\/api\/(pay-|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && request.url === "/api/call-media") {
         const mine = calling;
         if (!mine || mine.page) return json(409, { error: "That call has ended" });

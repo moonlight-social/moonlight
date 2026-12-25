@@ -174,12 +174,14 @@ test("a buyer's copy opens only Stripe's own page, and keeps only what its owner
   await line.ask({ ask: "news" });
   await until(() => shown().length === 12, "twelve locked posts arrive");
   for (const post of posts) await ok(b, "unlock", { key: mallory.pub, post: post.id });
-  posts = [...films.map(({ id, at, title }) => ({ id, at, price, title, text: "", media: [{ id: randomUUID(), type: "video/mp4", size: 50_000_000 }] })), { id: small.id, at: small.at, price, title: "Small", text: "Mine", media: [shot] }];
+  posts = [...films.map(({ id, at, title }) => ({ id, at, price, title, text: "", media: [1, 2].map(() => ({ id: randomUUID(), type: "video/mp4", size: 50_000_000 })) })), { id: small.id, at: small.at, price, title: "Small", text: "Mine", media: [shot] }];
+  posts.push(...posts.map((post) => ({ ...post, media: [{ id: randomUUID(), type: "video/mp4", size: 50_000_000 }] })));
   serve = (value) => (value.media === shot.id ? [{ ok: true }, clip] : [{ ok: false }]);
   await line.ask({ ask: "news" });
   const mine = () => shown().find((p) => p.id === small.id);
   await until(() => mine()?.media[0]?.have, "a bought photo arrives after eleven films that can't be fetched");
-  assert.equal(shown().filter((p) => p.bought && p.media.length === 1).length, 12, "and 550 MB of bought films are still on the list");
+  assert.equal(shown().filter((p) => p.bought && p.media.length === 1).length, 12, "and 550 MB of bought films are still on the list, one file each however often a post is sent");
+  assert.equal(shown().length, 12);
   posts = [{ id: small.id, at: small.at, text: "gone", media: [] }, { id: ids[0], at, text: "Marker", media: [] }];
   await line.ask({ ask: "news" });
   await until(() => shown().some((p) => p.text === "Marker"), "changed software tries to take the photo back");
