@@ -1,0 +1,126 @@
+import { extname } from "node:path";
+import { blake3 } from "./blake3.js";
+
+export const PAGE_FILE_MAX = 25 * 1024 * 1024;
+const NOT_A_TOKEN = [1000, 1001, 6003, 6111, 9109], NO_PROJECT = 8000007, OLD_PASS = 8000013;
+const BATCH_BYTES = 30_000_000, BATCH_FILES = 1000, ANSWER = 30_000, CARRY = 15 * 60_000, LIVE_LOOKS = 30, LIVE_EVERY = 2000, LISTED = 25;
+const BRANCH = "main";
+export class CloudTrouble extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
+const isAccount = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+
+function troubleOf(status, { code, message } = {}) {
+  if (code === OLD_PASS) return new CloudTrouble("pass", "Cloudflare didn't answer. Try again.");
+  if (status === 401 || NOT_A_TOKEN.includes(code)) return new CloudTrouble("token", "Cloudflare doesn't recognise that token");
+  if (status === 403) return new CloudTrouble("permission", "That token needs Cloudflare Pages set to Edit");
+  if (status === 404 || code === NO_PROJECT) return new CloudTrouble("gone", "That page is no longer in Cloudflare");
+  if (status === 429 || status >= 500) return new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+  return new CloudTrouble("refused", typeof message === "string" && message ? `Cloudflare: ${message.slice(0, 200)}` : "Cloudflare refused that. Try again.");
+}
+
+export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
+  async function ask(key, path, { method = "GET", json, form, signal, within = ANSWER } = {}) {
+    const limit = AbortSignal.timeout(within);
+    let reply, answer;
+    try {
+      reply = await fetch(`${base}${path}`, {
+        method, redirect: "error", signal: signal ? AbortSignal.any([signal, limit]) : limit,
+        headers: { authorization: `Bearer ${key}`, ...(json !== undefined && { "content-type": "application/json" }) },
+        body: json === undefined ? form : JSON.stringify(json),
+      });
+      answer = await reply.json().catch((e) => { if (reply.ok) throw e; return {}; });
+    } catch { throw new CloudTrouble("away", "Cloudflare didn't answer. Try again."); }
+    if (reply.ok && answer?.success !== false) return answer?.result ?? null;
+    throw troubleOf(reply.status, answer?.errors?.[0]);
+  }
+  const projects = (account) => `/accounts/${account}/pages/projects`;
+  const project = (site) => `${projects(site.account)}/${encodeURIComponent(site.project)}`;
+  const failing = (kind) => (e) => { if (e.kind === kind) return e; throw e; };
+
+  async function accountFor(token, given) {
+    const reaches = (account) => ask(token, projects(account)).then(() => true, failing("permission"));
+    if (given) {
+      if (!isAccount(given)) throw new CloudTrouble("refused", "An account ID is 32 letters and numbers");
+      const answer = await reaches(given);
+      if (answer !== true) throw answer;
+      return given;
+    }
+    const listed = await ask(token, "/accounts?per_page=50").catch(failing("permission")), open = [];
+    let refused = null;
+    for (const { id } of (Array.isArray(listed) ? listed : []).filter((one) => isAccount(one?.id))) {
+      const answer = await reaches(id);
+      if (answer === true) open.push(id); else refused = answer;
+    }
+    if (open.length === 1) return open[0];
+    if (!open.length && refused) throw refused;
+    throw new CloudTrouble("account", "Enter your Cloudflare account ID");
+  }
+
+  async function make(token, account, name) {
+    if (!(await ask(token, project({ account, project: name })).catch(failing("gone")) instanceof CloudTrouble)) throw new CloudTrouble("refused", "Your Cloudflare account already uses that name");
+    const made = await ask(token, projects(account), { method: "POST", json: { name, production_branch: BRANCH } });
+    if (!/^[a-z0-9-]+\.pages\.dev$/.test(made?.subdomain)) throw new CloudTrouble("refused", "Cloudflare gave no address. Try again.");
+    return `https://${made.subdomain}`;
+  }
+
+  async function send(site, { files, headers }, { signal, still, hashes }) {
+    const pass = async () => (await ask(site.token, `${project(site)}/upload-token`, { signal })).jwt;
+    let jwt = await pass();
+    const asset = async (path, json) => {
+      const carry = () => ask(jwt, `/pages/assets/${path}`, { method: "POST", json, signal, within: CARRY });
+      try { return await carry(); } catch (e) {
+        if (e.kind !== "pass" && e.kind !== "token") throw e;
+        jwt = await pass();
+        return carry();
+      }
+    };
+    const keyed = new Map(), manifest = {};
+    for (const file of files) {
+      const key = hashes.get(file.name) ?? blake3(Buffer.from(file.read().toString("base64") + extname(file.name).slice(1))).slice(0, 32);
+      if (file.lasting) hashes.set(file.name, key);
+      keyed.set(key, file);
+      manifest[`/${file.name}`] = key;
+    }
+    const all = [...keyed.keys()], missing = await asset("check-missing", { hashes: all });
+    if (!Array.isArray(missing)) throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+    let batch = [], held = 0;
+    const flush = async () => {
+      if (!batch.length) return;
+      const sent = await asset("upload", batch);
+      if (sent?.unsuccessful_keys?.length) throw new CloudTrouble("away", "Cloudflare didn't take every file. Try again.");
+      batch = []; held = 0;
+    };
+    for (const key of all.filter((one) => missing.includes(one))) {
+      const file = keyed.get(key), bytes = file.read();
+      if (held + bytes.length > BATCH_BYTES || batch.length >= BATCH_FILES) await flush();
+      batch.push({ key, value: bytes.toString("base64"), metadata: { contentType: file.type }, base64: true });
+      held += bytes.length;
+    }
+    await flush();
+    await asset("upsert-hashes", { hashes: all });
+    if (!still()) return null;
+    const form = new FormData();
+    form.append("manifest", JSON.stringify(manifest));
+    form.append("branch", BRANCH);
+    form.append("_headers", new File([headers], "_headers"));
+    let made = await ask(site.token, `${project(site)}/deployments`, { method: "POST", form, signal, within: CARRY });
+    if (typeof made?.id !== "string") throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+    for (let looks = 0; made.latest_stage?.name !== "deploy" || made.latest_stage.status !== "success"; looks++) {
+      if (["failure", "canceled"].includes(made.latest_stage?.status)) throw new CloudTrouble("refused", "Cloudflare couldn't put the page up. Try again.");
+      if (looks >= LIVE_LOOKS) throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+      await new Promise((ready) => setTimeout(ready, LIVE_EVERY));
+      made = await ask(site.token, `${project(site)}/deployments/${encodeURIComponent(made.id)}`, { signal });
+    }
+    return made.id;
+  }
+
+  async function clear(site, keep, signal) {
+    for (const dropped = new Set(); ;) {
+      const listed = await ask(site.token, `${project(site)}/deployments?page=1&per_page=${LISTED}`, { signal }), old = listed.filter((one) => one.id !== keep);
+      if (!old.length) return;
+      if (old.every(({ id }) => dropped.has(id))) throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+      for (const { id } of old) { dropped.add(id); await ask(site.token, `${project(site)}/deployments/${encodeURIComponent(id)}?force=true`, { method: "DELETE", signal }).catch(failing("gone")); }
+    }
+  }
+  const remove = (site) => ask(site.token, project(site), { method: "DELETE" }).catch(failing("gone"));
+  return { accountFor, make, send, clear, remove };
+}

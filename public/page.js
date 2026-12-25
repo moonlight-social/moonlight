@@ -10,7 +10,7 @@ const call = (action, body, type) => fetch(`/api/${action}`, {
 });
 
 let s = null, route = history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, acting: null, writing: null, rewriting: null, unpaying: null, alerts: localStorage.getItem("alerts") === "1" };
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, acting: null, writing: null, rewriting: null, unpaying: null, web: {}, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body = {}, type) {
   const r = await call(action, body, type);
@@ -550,17 +550,17 @@ function lockedBody(p, who) {
 }
 function rewrite(p) {
   const text = h("textarea", { "data-keep": `rewrite ${p.id}`, rows: Math.min(12, Math.max(3, p.text.split("\n").length)), maxLength: 5000, "aria-label": "Post text", value: p.text }), title = p.price ? h("input", { type: "text", "data-keep": `retitle ${p.id}`, maxLength: 80, value: p.title }) : null;
-  const done = () => { ui.rewriting = null; render(); };
-  return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value })) done(); } },
-    title ? field("Title", title) : null, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
+  const done = () => { ui.rewriting = null; ui.reaching = null; render(); }, open = ui.reaching ?? p.public === true;
+  return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value, public: open })) done(); } },
+    title ? field("Title", title) : null, text, audience(open, (now) => { ui.reaching = now; render(); }), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
 }
 function post(p, who) {
   const by = who ?? { key: "me", name: s.name || "You" }, open = who ? () => toContact(who.key) : () => go("pages");
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
   const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
-    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}` }))),
-      who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
+    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}${p.public ? " · Public" : ""}` }))),
+      who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; ui.reaching = null; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
     !who && ui.rewriting === p.id ? rewrite(p) : null,
     p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
     p.locked ? lockedBody(p, who) : null,
@@ -588,14 +588,14 @@ function openMaker(to, story = false) {
   maker.showModal();
   showCall();
 }
-function setAside() {
-  aside = make;
+function setAside(at, awaits) {
+  aside = Object.assign(make, { awaits });
   make = null;
   maker.close();
   maker.replaceChildren();
   go("settings");
   showCall();
-  document.querySelector("[data-keep=stripe]")?.focus();
+  document.querySelector(`[data-keep=${at}]`)?.focus();
 }
 function stopCamera() {
   clearInterval(make.tick);
@@ -727,6 +727,7 @@ async function share() {
   if (price === null) { m.note = "Enter a price like 3 or 3.50"; return drawMaker(); }
   if (price !== undefined && (price < s.pay.least || price > s.pay.most)) { m.note = `Set a price from ${money({ amount: s.pay.least, currency: s.pay.currency })} to ${money({ amount: s.pay.most, currency: s.pay.currency })}`; return drawMaker(); }
   if (price !== undefined && !m.title?.trim()) { m.note = "Give it a title"; return drawMaker(); }
+  if (m.public && !m.to && !m.story && !m.paywall && m.out?.size > PUBLIC_MAX) { m.note = "Public takes up to 25MB"; return drawMaker(); }
   Object.assign(m, { busy: true, leaving: false, note: "" });
   drawMaker();
   const failed = async (r) => { const note = r.status === 413 ? "Over the 50MB limit" : (await r.json()).error; if (make !== m) return; Object.assign(m, { busy: false, note }); drawMaker(); };
@@ -740,7 +741,7 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(m.public && { public: true }), ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   if (m.re) ui.writing = null;
@@ -750,10 +751,14 @@ async function share() {
 const canOnce = (m) => Boolean(m.to && m.out && !m.asIs && m.out.size <= FILE_MAX);
 const onceKey = (m) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.once === true, disabled: m.busy, onchange: (e) => { m.once = e.target.checked; } }), "View once");
 const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { m.story = story; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
+const PUBLIC_MAX = 25 * 1024 * 1024;
+const audience = (on, choose, off) => h("div", { class: "audience" }, h("div", { class: "seg", role: "group", "aria-label": "Audience" }, [[false, "Connections and followers"], [true, "Public"]].map(([open, label]) => h("button", { type: "button", disabled: off, "aria-pressed": String(on === open), text: label, onclick: () => choose(open) }))), on ? h("p", { class: "small soft", text: "Anyone on the web" }) : null);
+const reaching = (m) => [audience(m.public === true, (open) => { m.public = open; m.note = ""; drawMaker(); }, m.busy),
+  m.public && !s.web ? h("div", { class: "need", role: "status" }, s.phone ? h("span", { class: "grow", text: "Turn on your public page on your computer" }) : h("span", { class: "grow" }, "Turn on your public page in ", h("button", { type: "button", class: "link", text: "Settings", onclick: () => { ui.web.adding = true; setAside("cloud", "web"); } }))) : null];
 function pricing(m) {
   const tick = h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
   if (m.paywall && !s.pay) return h("div", { class: "pricing" }, tick, h("div", { class: "need", role: "status" },
-    s.phone ? h("span", { class: "grow", text: "Add Stripe key on your computer" }) : h("span", { class: "grow" }, "Add Stripe key in ", h("button", { type: "button", class: "link", text: "Settings", onclick: setAside })),
+    s.phone ? h("span", { class: "grow", text: "Add Stripe key on your computer" }) : h("span", { class: "grow" }, "Add Stripe key in ", h("button", { type: "button", class: "link", text: "Settings", onclick: () => setAside("stripe", "pay") })),
     round("close", "Dismiss", () => { m.paywall = false; m.note = ""; drawMaker(); }, "bare")));
   return h("div", { class: "pricing" }, tick, m.paywall ? [
     field(`Price (${symbolOf(s.pay.currency)})`, h("input", { type: "text", inputMode: "decimal", maxLength: 9, placeholder: "3.00", value: m.price ?? "", disabled: m.busy, autocomplete: "off", oninput: (e) => { m.price = e.target.value; } })),
@@ -799,7 +804,7 @@ function drawMaker() {
     bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); if (m.asIs) drop(); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
     body = h("div", { class: `write ${m.out && !m.asIs ? "" : "solo"}` }, m.asIs ? h("div", { class: "file" }, fileIcon(m.file.type, m.file.name), h("div", { class: "grow" }, h("strong", { text: m.file.name }), h("small", { text: sizeOf(m.file.size) }), hidesPlace(m.file) ? h("small", { text: "Keeps hidden details, such as location" }) : null)) : m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
       h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
-        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : pricing(m)]));
+        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : [...reaching(m), pricing(m)]].flat()));
   }
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
     m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
@@ -931,6 +936,31 @@ function settings() {
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), h("a", { class: "btn", href: "https://dashboard.stripe.com/apikeys", target: "_blank", rel: "noopener noreferrer", text: "Get a key" })));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
     : ui.unpaying ? h("span", { class: "acts" }, btn("Remove", async () => { ui.unpaying = "now"; render(); await act("pay-remove"); ui.unpaying = null; render(); }, "red"), btn("Keep", () => { ui.unpaying = null; render(); })) : btn("Remove", () => { ui.unpaying = "ask"; render(); })) : s.phone ? h("div", {}, two("Stripe", "Add it on your computer")) : stripeForm();
+  const cloudCall = async (step, action, body) => {
+    ui.web.busy = step; render();
+    const r = await call(action, body).catch(() => null), answer = r ? await r.json() : { error: "Moonlight isn't answering" };
+    ui.web.busy = null;
+    ui.note = r?.ok ? "" : answer.error;
+    if (r?.ok) { for (const box of document.querySelectorAll("[data-keep^=cloud]")) box.removeAttribute("data-keep"); ui.web = {}; }
+    else if (r?.status === 409) ui.web.account = true;
+    render();
+    return r?.ok ? answer : null;
+  };
+  const cloudToken = (label) => field(label, h("input", { type: "password", name: "token", "data-keep": "cloud", autocomplete: "off", maxLength: 300, required: true }), "Cloudflare Pages: Edit");
+  const getToken = () => h("a", { class: "btn", href: `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`, target: "_blank", rel: "noopener noreferrer", text: "Get a token" });
+  const site = s.web, busy = ui.web.busy, slug = s.name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 58);
+  const siteState = !site ? null : site.trouble ?? (site.state === "waiting" ? "Waiting for Cloudflare" : site.state === "updating" ? "Updating…" : `Updated ${when(site.at)}`);
+  const open = s.phone ? [h("div", {}, two("Public page", siteState ?? "Add it on your computer"))] : [
+    h("label", {}, two("Public page", siteState ?? "Anyone on the web"), h("input", { type: "checkbox", checked: Boolean(site || ui.web.adding), disabled: Boolean(busy), onchange: (e) => { ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
+    site ? h("div", {}, h("a", { class: "grow any", href: site.address, target: "_blank", rel: "noopener noreferrer", text: site.address.slice(8) }), copyKey(site.address)) : null,
+    site && ui.web.ending ? h("div", {}, h("span", { class: "grow any", text: site.refused ? `Delete ${site.project} in Cloudflare first` : "Delete your page?" }), busy ? h("button", { type: "button", class: "btn", disabled: true, text: "Deleting…" }) : h("span", { class: "acts" }, btn(site.refused ? "Remove" : "Delete", () => cloudCall("ending", "web-off", site.refused ? { forget: true } : {}), "red"), btn("Keep", () => { ui.web = {}; render(); }))) : null,
+    site?.refused && !ui.web.ending ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("token", "web-token", { token: e.target.token.value }); } }, cloudToken("New Cloudflare token"), h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Save token" }), getToken())) : null,
+    !site && ui.web.adding ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("adding", "web-on", { token: e.target.token.value, name: e.target.address.value, account: e.target.account?.value }); } },
+      cloudToken("Cloudflare API token"),
+      ui.web.account ? field("Account ID", h("input", { type: "text", name: "account", "data-keep": "cloud-account", autocomplete: "off", maxLength: 32, required: true }), "Workers & Pages > Account Details") : null,
+      field("Address", h("span", { class: "ends" }, h("input", { type: "text", name: "address", "data-keep": "cloud-name", autocomplete: "off", autocapitalize: "off", spellcheck: false, maxLength: 58, required: true, value: slug }), h("span", { class: "soft", text: ".pages.dev" }))),
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Turn on" }), getToken())) : null,
+    h("div", {}, two("Save as a website", ui.saved), btn("Save", async () => { const r = await call("web-save", {}), answer = await r.json(); ui.note = r.ok ? "" : answer.error; if (r.ok) ui.saved = answer.folder; render(); }))];
   const canAlert = "Notification" in window, alerting = canAlert && ui.alerts && Notification.permission === "granted";
   const allow = /Mac/.test(navigator.userAgent) ? "Allow your browser in System Settings > Notifications" : /Windows/.test(navigator.userAgent) ? "Allow your browser in Settings > System > Notifications" : "Allow your browser in your computer's notification settings";
   const alerts = async (e) => {
@@ -946,6 +976,7 @@ function settings() {
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
+    sec("Public page", open),
     sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
@@ -1220,7 +1251,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s.pay && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (s?.call) { s.call = null; syncCall(); }

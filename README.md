@@ -54,7 +54,27 @@ A device counts as an open page only while its browser is showing it, so tick "S
 17. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
 18. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
+19. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
+
 Settings has a light and a dark appearance. Auto follows the device.
+
+## Public page
+
+Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
+
+1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
+2. In Settings on your computer, under Public page, tick the box. Enter the token and choose the address, which ends in `.pages.dev`.
+3. In a new post, or when you edit one, choose Public.
+
+If Moonlight can't tell which Cloudflare account to use, it asks for the account ID. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
+
+The page never holds your connections, your title, background picture, comments, reactions, follower count, stories or messages, or any post you didn't mark Public. A topic that is a private code from Search is left out. A paid post marked Public shows its title, its price and a link to Moonlight. Its photo, video and text are never uploaded. The page has no script, cookie or form.
+
+When something on the page changes, Moonlight uploads it again, at most once a minute. Settings shows "Updating…", then the time of the last upload. While Cloudflare can't be reached the change waits, and Moonlight tries again each minute. After each upload it deletes the earlier ones, so a post you take down doesn't stay at an older address.
+
+Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
+
+"Save as a website" writes the same page to a new folder in Downloads, for any other host. It needs no Cloudflare account.
 
 ## Sell a post
 
@@ -82,6 +102,10 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
+- Search engines and visitors can keep a public post after you take it down. Cloudflare holds a copy of what is on the page, and can remove it.
+- Cloudflare takes files of up to 25 MB, so a larger photo or video can't be Public unless the post is paid.
+- The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
+- Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
 - A message sent while a photo is on its way arrives after the photo.
 - Someone on a version before 0.5.0 sees the original of an edited or deleted message until they update. The change is sent once they do.

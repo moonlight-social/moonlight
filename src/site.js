@@ -9,6 +9,9 @@ import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunc
 import qrcode from "qrcode-generator";
 import { startTor } from "./tor.js";
 import { CURRENCIES, isPayPage, PRICE_MAX, stripeAt, StripeTrouble } from "./stripe.js";
+import { CloudTrouble } from "./cloudflare.js";
+import { keepOnline } from "./web.js";
+import { drawPage, saveFolder, tooLarge } from "./web-page.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
 
 const EVERY = 5_000;
@@ -217,11 +220,11 @@ const kindOf = (post) => (!post.media.length ? "text" : post.media[0].type.start
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
   const price = tidyPrice(post.price), title = flat(post.title, TITLE);
-  if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, preview: tidyPreview(post.preview), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
+  if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, preview: tidyPreview(post.preview), ...(post.public === true && { public: true }), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
     .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
-  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(price && title && { price, title }), ...tidyLikes(post), comments } : null;
+  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(post.public === true && { public: true }), ...(price && title && { price, title }), ...tidyLikes(post), comments } : null;
 };
 const tidyStory = (story) => {
   if (!story || !isId(story.id) || !Number.isFinite(story.at)) return null;
@@ -270,7 +273,7 @@ const jpegSize = (b) => {
 };
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
+export async function startSite({ folder, port, updates, restart, stripe: stripeBase, cloudflare, pagesIn, limits = {} }) {
   const stripe = stripeAt(stripeBase);
   const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1 } = limits;
   const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
@@ -292,6 +295,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   data.posts ??= [];
   data.openFollow ??= false;
   data.pay ??= null;
+  data.web ??= null;
   data.owed ??= [];
   data.stories ??= [];
   data.follows ??= {};
@@ -372,13 +376,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, faceId: g.faceId, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.mine === true), name: m.host ? nameIn(g.host) : m.name, waiting: m.waiting || Boolean(m.changed), old: m.refused })) })),
   ];
   const locked = (post, viewer) => Boolean(post.price && viewer !== "me" && !post.sold?.[viewer]);
-  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview } : { id: post.id, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...tally(post.likes, viewer),
+  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview, ...(post.public && { public: true }) } : { id: post.id, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.public && { public: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
   const followers = () => Object.values(data.people).filter((person) => person.follower).length;
   const view = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, openFollow: data.openFollow, followers: followers(), followersMax,
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, web: web.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, openFollow: data.openFollow, followers: followers(), followersMax,
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
@@ -396,6 +400,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     }
   };
   const isHere = (key) => Boolean(online?.lines.has(key));
+  const drawn = (address) => drawPage({ data, photoFile, mediaDir, address }), web = keepOnline({ data, base: cloudflare, draw: drawn, save, show });
+  const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message) : e; });
 
   const wanted = () => !data.hidden && (pages.size > 0 || data.broadcast);
   const settle = () => (turn = turn.then(async () => {
@@ -1356,8 +1362,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (asked && !data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
         if (asked && !price) throw new Refusal(400, `Set a price from ${(CURRENCIES[data.pay.currency] / 100).toFixed(2)} to ${PRICE_MAX / 100}`);
         if (asked && !title) throw new Refusal(400, "Give it a title");
+        if (ask.public === true && tooLarge({ price, media })) throw new Refusal(400, "Public takes a photo or video of up to 25 MB");
         for (const m of media) uploaded.delete(m.id);
-        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }) });
+        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }), ...(ask.public === true && { public: true }) });
         tellNews();
       } else if (action === "story-create") {
         const media = uploaded.get(ask.media), text = clip(ask.text, STORY_TEXT);
@@ -1378,6 +1385,11 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (!post) throw new Refusal(404, "That post has gone");
         if (!text && !post.media.length) throw new Refusal(400, "Write something");
         if (post.price && !title) throw new Refusal(400, "Give it a title");
+        if (ask.public === true && tooLarge(post)) throw new Refusal(400, "Public takes a photo or video of up to 25 MB");
+        if (typeof ask.public === "boolean" && ask.public !== (post.public === true)) {
+          if (ask.public) post.public = true; else delete post.public;
+          tellNews();
+        }
         if (text !== post.text || (post.price && title !== post.title)) {
           Object.assign(post, { text, edited: true, ...(post.price && { title }) });
           tellNews();
@@ -1400,6 +1412,12 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         data.pay = { key, currency, test: key.startsWith("rk_test_") };
       } else if (action === "pay-remove") {
         await removeKey();
+      } else if (action === "web-on") await askCloud(web.turnOn(ask));
+      else if (action === "web-token") await askCloud(web.changeToken(ask));
+      else if (action === "web-off") await askCloud(web.turnOff(ask)).finally(() => { save(); show(); web.notice(); });
+      else if (action === "web-save") {
+        try { return { type: "application/json", bytes: JSON.stringify({ folder: saveFolder(drawn(), pagesIn) }) }; }
+        catch (e) { throw new Refusal(507, e.code === "ENOSPC" ? "Not enough space" : "The folder couldn't be saved"); }
       } else if (action === "group-create" || action === "group-members") {
         const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key)), name = flat(ask.name, 40);
         if (!members.length || members.length > GROUP_SIZE || (action === "group-create" && !name)) throw new Refusal(400, "Give a name and choose up to 20 people");
@@ -1605,6 +1623,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       }
     }
     save(); show();
+    web.notice();
     return { type: "application/json", bytes: '{"ok":true}' };
   }
   const wordsOf = (text) => [...new Set(sameWords(clip(text, 600)).split(",").map((word) => flat(word, TOPIC_TEXT)).filter(Boolean))];
@@ -1735,7 +1754,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
-      if (phone && request.method === "POST" && /^\/api\/(pay-|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (phone && request.method === "POST" && /^\/api\/(pay-|web-|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
       if (request.method === "POST" && request.url === "/api/call-media") {
         const mine = calling;
         if (!mine || mine.page) return json(409, { error: "That call has ended" });
@@ -1773,6 +1792,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const sweeping = setInterval(sweep, SWEEP);
   sweeping.unref();
   if (data.broadcast) settle();
+  web.notice();
   if (data.phonesOn) settleDoor();
   if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
 
@@ -1784,6 +1804,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       clearInterval(salesTimer);
       clearInterval(sweeping);
       endCall(false);
+      await web.stop();
       await updater?.stop().catch(() => {});
       for (const p of pages) p.end();
       pages.clear();
