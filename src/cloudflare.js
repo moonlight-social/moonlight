@@ -62,7 +62,7 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
     return `https://${made.subdomain}`;
   }
 
-  async function send(site, { files, headers }, { signal, still, hashes }) {
+  async function send(site, { files, headers }, { signal, still, hashes, unsure }) {
     const pass = async () => (await ask(site.token, `${project(site)}/upload-token`, { signal })).jwt;
     let jwt = await pass();
     const asset = async (path, json) => {
@@ -102,6 +102,7 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
     form.append("manifest", JSON.stringify(manifest));
     form.append("branch", BRANCH);
     form.append("_headers", new File([headers], "_headers"));
+    unsure();
     let made = await ask(site.token, `${project(site)}/deployments`, { method: "POST", form, signal, within: CARRY });
     if (typeof made?.id !== "string") throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
     for (let looks = 0; made.latest_stage?.name !== "deploy" || made.latest_stage.status !== "success"; looks++) {

@@ -27,8 +27,9 @@ export function keepOnline({ data, base, draw, save, show }) {
     try {
       for (let page; working(site) && (page = draw(site.address)).sum !== site.sum;) {
         const still = () => working(site) && draw(site.address).sum === page.sum;
+        const unsure = () => { delete site.sum; site.stale = true; save(); };
         let live;
-        try { live = await cloud.send(site, page, { signal, still, hashes }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
+        try { live = await cloud.send(site, page, { signal, still, hashes, unsure }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
         if (!live) continue;
         Object.assign(site, { sum: page.sum, live, at: Date.now(), stale: true });
         break;

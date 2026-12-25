@@ -8,7 +8,7 @@ const PROJECT = /^\/accounts\/([^/]+)\/pages\/projects(?:\/([^/]+)(?:\/(.+))?)?$
 export async function fakeCloudflare(t) {
   const projects = new Map(), assets = new Map(), calls = [], passes = new Map();
   const fake = {
-    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"]]), accounts: [ACCOUNT], down: false, stale: false, slow: false, sent: "",
+    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"]]), accounts: [ACCOUNT], down: false, stale: false, slow: false, silent: false, sent: "",
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
     get(name, path) {
@@ -69,6 +69,7 @@ export async function fakeCloudflare(t) {
       if (!Object.entries(files).every(([path, hash]) => path.startsWith("/") && hash === blake3(Buffer.from(assets.get(hash).bytes.toString("base64") + (/\.([^.]+)$/.exec(path)?.[1] ?? ""))).slice(0, 32))) return refuse(400, 8000000, "unexpected manifest");
       const headers = form.get("_headers"), made = { id: randomUUID(), environment: form.get("branch") === project.branch ? "production" : "preview", latest_stage: { name: "deploy", status: "success" }, manifest: files, headers: headers instanceof File ? await headers.text() : null };
       project.deployments.unshift(made);
+      if (fake.silent) return request.socket.destroy();
       return give(fake.slow ? { ...made, latest_stage: { name: "deploy", status: "active" } } : made);
     }
     const id = rest?.split("/")[1], one = project.deployments.find((x) => x.id === id);

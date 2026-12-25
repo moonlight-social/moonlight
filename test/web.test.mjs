@@ -107,6 +107,24 @@ describe("the public page", { concurrency: true }, () => {
     assert.ok(html(fake).includes("Third words"));
   });
 
+  test("a post taken off after an upload whose answer was lost goes from the page", { timeout: 400_000 }, async (t) => {
+    const held = await siteFor(t, PORT + 8), { site: a, fake } = held;
+    await ok(a, "post-create", { text: "Stays up", public: true });
+    await ok(a, "web-on", { token: TOKEN, name: "rowan" });
+    await until(() => isOn(a), "the page is up");
+    fake.silent = true;
+    await ok(a, "post-create", { text: "Taken back", public: true });
+    await until(() => html(fake).includes("Taken back") && web(a).state === "waiting", "Cloudflare has the post, and Moonlight heard nothing", 200);
+    fake.silent = false;
+    await ok(a, "post-edit", { id: a.view().posts[0].id, text: "Taken back", public: false });
+    assert.notEqual(web(a).state, "on", "Moonlight doesn't call the page current");
+    await a.stop();
+    const again = held.site = await held.start();
+    await until(() => isOn(again) && !html(fake).includes("Taken back"), "the post is gone, after a restart too", 200);
+    assert.ok(html(fake).includes("Stays up"));
+    assert.equal(fake.projects.get("rowan").deployments.length, 1, "and so is the upload that held it");
+  });
+
   test("a token that can't do the job is refused by name and not kept", { timeout: 120_000 }, async (t) => {
     const { site: a, fake, folder } = await siteFor(t, PORT + 3), file = () => readFileSync(join(folder, "data.json"), "utf8");
     const refused = async (ask, status = 400) => { const r = await call(a, "web-on", { name: "rowan", ...ask }), why = await said(r); step(why); assert.equal(r.status, status, why); assert.equal(web(a), null); return why; };
