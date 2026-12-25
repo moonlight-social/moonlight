@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import HyperDHT from "hyperdht";
 import { join } from "node:path";
 import { publish, shipped, startUpdates } from "../src/release.js";
 import { startSite } from "../src/site.js";
-import { ok, call, step, until } from "./help.mjs";
+import { ok, call, openBrowser, step, until } from "./help.mjs";
 
 const project = join(import.meta.dirname, ".."), TOP = ["README.md", "START HERE.txt", "Start Moonlight.command", "Start Moonlight.bat", "package.json", "package-lock.json", "start.mjs"];
 function copy(to, version) {
@@ -100,4 +101,105 @@ test("a hidden copy stops announcing that it holds updates", { timeout: 450_000 
   t.after(() => quiet.stop());
   await until(() => quiet.view().state === "available", "a copy that never announces still finds the release", 180);
   assert.equal(quiet.announcing(), false);
+});
+
+test("an install with no one to fetch from says so, can be cancelled, and finishes from another copy", { timeout: 600_000 }, async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), next = join(tmp, "next"), roots = ["first", "second"].map((name) => join(tmp, name)), closing = [];
+  t.after(async () => { for (const close of closing) await close(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  copy(next, "0.0.2");
+  for (const root of roots) copy(root, "0.0.1");
+  const out = await publish({ store: join(tmp, "store"), root: next, files: walk(next) });
+  let published = true;
+  closing.push(() => published && out.close());
+  const start = async (root, folder, serve) => {
+    const seen = [];
+    const made = await startUpdates({ folder: join(tmp, folder), root, key: out.key, version: "0.0.1", serve, quietAfter: 2000, changed: () => seen.push(made?.view()) });
+    let running = true;
+    const stop = async () => { if (running) { running = false; await made.stop(); } };
+    closing.push(stop);
+    return { ...made, seen, stop };
+  };
+  const first = await start(roots[0], "one", true), second = await start(roots[1], "two", false);
+  await until(() => first.view().state === "available" && second.view().state === "available", "both copies see the release", 270);
+  await first.install();
+  assert.equal(first.view().state, "restart");
+  const shares = first.seen.filter((v) => v?.state === "installing").map((v) => v.share);
+  step(`the first copy's progress: ${shares.join(" ")}`);
+  assert.ok(shares.length > 10 && shares[0] === 0 && shares.at(-1) === 100 && shares.every((share, i) => !i || share >= shares[i - 1]), shares.join(" "));
+  await first.stop();
+  await out.close();
+  published = false;
+  step("the publisher and the first copy are gone");
+  const stuck = second.install();
+  await until(() => second.view().waiting, "the second copy says it is waiting");
+  assert.equal(second.view().state, "installing");
+  second.cancel();
+  await stuck;
+  assert.deepEqual([second.view().state, second.view().trouble], ["available", undefined]);
+  assert.equal(JSON.parse(readFileSync(join(roots[1], "package.json"))).version, "0.0.1");
+  step("cancelled, and still on the old version");
+  const again = second.install();
+  await until(() => second.view().waiting, "it waits again");
+  const back = await startUpdates({ folder: join(tmp, "one"), root: roots[0], key: out.key, version: "0.0.2", serve: true });
+  closing.push(() => back.stop());
+  await Promise.race([again, new Promise((_, no) => setTimeout(() => no(new Error("never: the second copy fetched the update from the first")), 270_000).unref())]);
+  step("the second copy installed it from the first, with the publisher gone");
+  assert.equal(second.view().state, "restart");
+  assert.equal(JSON.parse(readFileSync(join(roots[1], "package.json"))).version, "0.0.2");
+});
+
+const lookAtCard = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent === "Settings"), "the Settings button")).click();
+  const card = await find(() => document.querySelector(".update button") && document.querySelector(".update"), "the update card"), seen = [];
+  const look = () => { const bar = card.querySelector(".bar"); seen.push([card.dataset.phase, card.querySelector(".title").textContent, card.querySelector(".say").textContent, card.querySelector(".share").textContent, bar.offsetHeight > 0, card.querySelector(".act").textContent, getComputedStyle(card.querySelector(".orbit")).animationName, card.isConnected]); };
+  const press = () => { card.querySelector("button").click(); look(); };
+  const reach = async (phase, share = "") => { await find(() => card.dataset.phase === phase && card.querySelector(".share").textContent === share, `${phase} ${share}`); look(); };
+  look();
+  press();
+  await reach("installing", "40%");
+  await reach("waiting", "40%");
+  press();
+  await reach("available");
+  press();
+  await reach("restart");
+  press();
+  return seen;
+};
+
+test("the update card answers each press at once and shows how far it has got", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 2;
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), name: "Rowan", hidden: true, people: {} }));
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  let state = { version: "0.0.1", state: "available", next: "0.0.2", notes: "Made-up notes." }, tell, tries = 0, stopped, restarts = 0;
+  const set = (more) => { state = { version: "0.0.1", next: "0.0.2", ...more }; tell(); };
+  const install = async () => {
+    await pause(400);
+    if (tries++) return set({ state: "restart" });
+    const cancelled = new Promise((done) => { stopped = done; });
+    set({ state: "installing", share: 40, waiting: false });
+    await pause(400);
+    set({ state: "installing", share: 40, waiting: true });
+    await cancelled;
+    set({ state: "available" });
+  };
+  const site = await startSite({ folder, port, restart: () => { restarts++; }, updates: async (changed) => { tell = changed; return { view: () => state, install, cancel: () => stopped(), serve() {}, async stop() {} }; } });
+  t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
+  const open = await openBrowser(t, 1280, 900);
+  const seen = await open(`${site.url}/#key=${site.key}`, lookAtCard);
+  for (const line of seen) step(JSON.stringify(line));
+  const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
+  assert.deepEqual(seen, [
+    at("available", "Made-up notes.", "", false, "Install"),
+    at("installing", "Downloading", "0%", true, "Cancel"),
+    at("installing", "Downloading", "40%", true, "Cancel"),
+    at("waiting", "Waiting for someone who has it", "40%", true, "Cancel"),
+    at("waiting", "Waiting for someone who has it", "40%", true, "Cancel"),
+    at("available", "Ready", "", false, "Install"),
+    at("installing", "Downloading", "0%", true, "Cancel"),
+    at("restart", "Installed", "", false, "Restart"),
+    at("restarting", "Restarting", "", true, ""),
+  ]);
+  await until(() => restarts === 1, "it restarts once");
 });

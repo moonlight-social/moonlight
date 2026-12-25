@@ -1084,7 +1084,8 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       else if (action === "update-install") {
         if (!updater) throw new Refusal(404, "This copy has no updates");
         await updater.install().catch((e) => { throw new Refusal(409, e.message); });
-      } else if (action === "update-restart") {
+      } else if (action === "update-cancel") updater?.cancel();
+      else if (action === "update-restart") {
         if (updater?.view().state !== "restart" || !restart) throw new Refusal(409, "No update is waiting for a restart");
         setTimeout(restart, 300);
       }

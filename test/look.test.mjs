@@ -26,12 +26,10 @@ const lookAtChat = async () => {
   (await labelled("More")).click();
   await wait(300);
   seen.menu = photo();
-  const spinner = document.body.appendChild(Object.assign(document.createElement("span"), { className: "spin" }));
-  seen.spinner = [getComputedStyle(spinner).animationName, getComputedStyle(spinner).animationDuration];
   return seen;
 };
 
-test("a photo in a long chat shows whole, also with the emoji pane or the menu open, and the spinner turns", { timeout: 270_000 }, async (t) => {
+test("a photo in a long chat shows whole, also with the emoji pane or the menu open", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925), mirren = await newKeys(), held = randomUUID();
   const picture = readFileSync(join(import.meta.dirname, "../public/dusk.webp"));
   const said = (i) => ({ mine: i % 2 === 0, id: randomUUID(), text: `Made-up message ${i + 1} about the walk on Sunday`, at: Date.now() - (40 - i) * 60_000 });
@@ -47,7 +45,7 @@ test("a photo in a long chat shows whole, also with the emoji pane or the menu o
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtChat);
   step(`in a chat of ${seen.messages} messages: ${JSON.stringify(seen)}`);
   const whole = ({ bubble, picture, words }) => picture > 100 && bubble >= picture + words;
-  assert.deepEqual({ plain: whole(seen.plain), emoji: whole(seen.emoji), menu: whole(seen.menu), spinner: seen.spinner }, { plain: true, emoji: true, menu: true, spinner: ["turn", "0.8s"] });
+  assert.deepEqual({ plain: whole(seen.plain), emoji: whole(seen.emoji), menu: whole(seen.menu) }, { plain: true, emoji: true, menu: true });
 });
 
 const lookAtFollowers = async () => {

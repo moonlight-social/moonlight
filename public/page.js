@@ -133,6 +133,36 @@ function nav() {
   return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, item("profile", "Profile", ico("person")), item("visibility", "Privacy", moon(mode())), settings);
 }
 const note = () => null;
+const updateCard = h("div", { class: "update" });
+let updating = "", drawnUpdate = "";
+function drawUpdate() {
+  const u = s?.update;
+  if (!u) return;
+  if (updating === "install" && u.state !== "available") updating = "";
+  if (updating === "cancel" && u.state !== "installing") updating = "";
+  const now = JSON.stringify([u, updating, s.phone]);
+  if (now === drawnUpdate) return;
+  drawnUpdate = now;
+  const phase = updating === "restart" ? "restarting" : updating === "install" ? "installing" : u.state, share = u.share ?? 0;
+  if (!updateCard.firstChild) {
+    updateCard.append(own("phase", '<svg viewBox="0 0 64 64"><defs><clipPath id="disc"><circle cx="32" cy="32" r="20"/></clipPath></defs><circle class="halo" cx="32" cy="32" r="27"/><circle class="dark" cx="32" cy="32" r="20"/><g clip-path="url(#disc)"><circle class="lit" cx="32" cy="32" r="20"/><circle class="shade" cx="32" cy="32" r="21"/></g><g class="orbit"><path d="M32 0c.6 3.8 1.2 4.400 5 5c-3.800.6-4.400 1.200-5 5c-.6-3.800-1.200-4.400-5-5c3.800-.6 4.400-1.200 5-5z"/></g></svg>'),
+      h("div", { class: "grow" }, h("span", { class: "title" }), h("div", { class: "line" }, h("span", { class: "say", role: "status" }), h("span", { class: "share", "aria-hidden": "true" })), h("div", { class: "bar", role: "progressbar", "aria-label": "Update" }, h("i"))),
+      h("span", { class: "act" }));
+  }
+  const at = (name) => updateCard.querySelector(name), put = (name, text) => { if (at(name).textContent !== text) at(name).textContent = text; };
+  updateCard.dataset.phase = phase === "installing" && u.waiting ? "waiting" : phase;
+  updateCard.style.setProperty("--share", phase === "installing" ? share : ["current", "restart", "restarting"].includes(phase) ? 100 : 0);
+  put(".title", `Version ${u.next ?? u.version}`);
+  put(".say", {
+    checking: "Checking for updates", current: "Up to date", installing: u.waiting ? "Waiting for someone who has it" : "Downloading", restart: "Installed", restarting: "Restarting",
+    available: u.trouble ? `Update failed: ${u.trouble}` : u.notes || "Ready",
+  }[phase]);
+  put(".share", phase === "installing" ? `${share}%` : "");
+  at(".bar").setAttribute("aria-valuenow", share);
+  const ask = async (name) => { updating = name; drawUpdate(); if (!(await act(`update-${name}`)) || name !== "restart") updating = ""; drawUpdate(); };
+  const key = s.phone ? null : { available: ["Install", "install"], installing: ["Cancel", "cancel"], restart: ["Restart", "restart"] }[phase];
+  if (at(".act").textContent !== (key?.[0] ?? "")) at(".act").replaceChildren(...(key ? [btn(key[0], () => { if (key[1] === "restart") ui.reload = true; ask(key[1]); })] : []));
+}
 const PLAIN = ["Call ended", "No answer"];
 const toast = h("div", { class: "toast", role: "status", hidden: true }, h("span", { class: "sr" }), h("span", { "aria-hidden": "true" }));
 document.body.append(toast);
@@ -644,22 +674,13 @@ function settings() {
     ui.note = e.target.checked && !ui.alerts ? "Alerts are blocked in your browser" : "";
     last = ""; render();
   };
-  const updates = () => {
-    const u = s.update;
-    if (!u) return null;
-    const line = { checking: "Checking for updates.", current: "Up to date.", available: `Version ${u.next} is ready.`, installing: `Installing version ${u.next}.`, restart: `Version ${u.next} is installed. Restart to use it.` }[u.state];
-    return h("div", {}, two(`Version ${u.version}`, [line, u.state === "available" && u.notes, u.trouble && `Update failed: ${u.trouble}`].filter(Boolean).join(" ")),
-      s.phone ? null : ui.installing || u.state === "installing" ? h("span", { class: "spin", role: "status", "aria-label": "Installing" })
-        : u.state === "available" ? btn("Install", async () => { ui.installing = true; render(); await act("update-install"); ui.installing = false; render(); })
-        : u.state === "restart" ? btn("Restart", () => { ui.reload = true; act("update-restart"); }) : null);
-  };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
-    sec("Updates", updates()),
+    sec("Updates", s.update ? updateCard : null),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }
@@ -881,7 +902,8 @@ function render() {
   tell();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
-  const now = JSON.stringify([s, route, ui, lost, gate]);
+  drawUpdate();
+  const now = JSON.stringify([s && { ...s, update: Boolean(s.update) }, route, ui, lost, gate]);
   if (now === last) return;
   const playing = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
   if (playing) return void playing.addEventListener("pause", render, { once: true });
@@ -894,7 +916,7 @@ function render() {
   app.toggleAttribute("data-bare", Boolean(gate) || first);
   app.toggleAttribute("data-split", split);
   app.setAttribute("data-route", name);
-  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost ? warn() : null].filter(Boolean));
+  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost && updating !== "restart" ? warn() : null].filter(Boolean));
   for (const e of app.querySelectorAll("[data-keep]")) {
     if (kept.has(e.dataset.keep)) e.value = kept.get(e.dataset.keep);
     if (e.dataset.keep === active) { e.focus(); try { e.setSelectionRange(...at); } catch {} }
