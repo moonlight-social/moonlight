@@ -2,8 +2,9 @@
   "name": "moonlight",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "version": "0.3.7",
-  "description": "Moonlight: message people and share a page from your own computer, over Holepunch",
+  "description": "Moonlight: message people and share posts from your own computer, over Holepunch",
   "dependencies": {
     "corestore": "^7.16.1",
     "hyperdht": "^6.37.0",

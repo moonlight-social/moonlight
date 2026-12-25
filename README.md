@@ -7,7 +7,7 @@ Moonlight is a messaging app and a place for your own posts, both kept on your o
 Moonlight runs on a Mac, on Linux and on Windows.
 
 1. Install Node 26 or later from [nodejs.org](https://nodejs.org).
-2. Unzip `moonlight.zip`, which makes a folder named `moonlight`.
+2. Get the folder. Unzip `moonlight.zip`, or on GitHub choose Code, then Download ZIP, and unzip that.
 3. On a Mac, right-click `Start Moonlight.command` and choose Open. On Windows, double-click `Start Moonlight.bat`. On Linux, run `sh "Start Moonlight.command"` in a terminal.
 
 The first start downloads the three libraries Moonlight uses. Then Moonlight opens in your browser. From a terminal, `npm ci --ignore-scripts` and then `npm start` do the same, and print the private link to open.
@@ -84,3 +84,7 @@ Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for 
 Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that isn't hidden also passes updates on to other copies, so they stay available while the publisher's computer is off. A hidden copy still checks for updates, and passes nothing on.
 
 To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.
+
+## Licence
+
+Moonlight is free to use, change and share under the [MIT licence](LICENSE).
