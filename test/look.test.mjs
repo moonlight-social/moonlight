@@ -150,11 +150,51 @@ test("Light and Dark change the page, and its words stay readable in both", { ti
   assert.deepEqual(seen, { Light: { page: true, faint: [] }, Dark: { page: false, faint: [] } });
 });
 
+const lookAtContact = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const nav = async (name) => (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.startsWith(name)), name)).click();
+  const row = () => find(() => [...document.querySelectorAll(".row")].find((r) => r.textContent.includes("Person 20")), "the row");
+  const seen = {}, look = async (from) => {
+    await wait(200);
+    const here = document.querySelectorAll(".contact.here"), box = here[0]?.getBoundingClientRect(), main = document.querySelector(".main").getBoundingClientRect();
+    seen[from] = [document.querySelector(".main h1")?.textContent, [...here].map((c) => c.querySelector("strong").textContent).join(), Boolean(box) && box.top >= main.top && box.bottom <= main.bottom];
+  };
+  await nav("Messages");
+  (await row()).querySelector(".av").click();
+  await look("picture in the list");
+  await nav("Messages");
+  (await row()).querySelector(".name").click();
+  (await find(() => document.querySelector(".chat-head .who"), "the chat's header")).click();
+  await look("chat header");
+  await nav("Home");
+  (await find(() => document.querySelector(".post .who"), "the post's author")).click();
+  await look("post");
+  await nav("Contacts");
+  await wait(200);
+  return { ...seen, plain: document.querySelectorAll(".contact.here").length };
+};
+
+test("a contact's picture or name opens them in Contacts", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 6, people = {};
+  for (let i = 1; i <= 24; i++) people[(await newKeys()).pub] = { name: `Person ${i}`, text: "", messages: [{ mine: false, id: randomUUID(), text: "Hello", at: Date.now() }], ...(i === 20 && { shares: true, posts: [{ id: randomUUID(), at: Date.now(), text: "A post", media: [], likes: {}, comments: [] }] }) };
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", people }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const there = ["Contacts", "Person 20", true];
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    const seen = await (await openBrowser(t, width, height))(`${a.url}/#key=${a.key}`, lookAtContact);
+    step(`${width} wide: ${JSON.stringify(seen)}`);
+    assert.deepEqual(seen, { "picture in the list": there, "chat header": there, post: there, plain: 0 });
+  }
+});
+
 const lookAtAlerts = async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
-  const told = [];
-  window.Notification = class { static permission = "default"; static answer = "denied"; static async requestPermission() { return (this.permission = this.answer); } constructor(title, { body }) { told.push(`${title}: ${body}`); } };
+  const told = [], tags = new Set();
+  let closed = 0;
+  window.Notification = class { static permission = "default"; static answer = "denied"; static async requestPermission() { return (this.permission = this.answer); } constructor(title, { body, tag }) { told.push(`${title}: ${body}`); tags.add(tag); } close() { closed++; } };
   (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent === "Settings"), "the Settings button")).click();
   const row = () => [...document.querySelectorAll("label")].find((l) => l.textContent.includes("Message alerts")), look = () => [row().querySelector(".soft").textContent, row().querySelector("input").checked, told.length];
   await find(row, "the alerts row");
@@ -162,7 +202,10 @@ const lookAtAlerts = async () => {
   for (const answer of ["denied", "granted"]) { Notification.answer = answer; row().querySelector("input").click(); await wait(300); seen.push(look()); }
   row().querySelector("input").click();
   await wait(300);
-  return { seen: [...seen, look()], told };
+  seen.push(look());
+  row().querySelector("input").click();
+  await wait(300);
+  return { seen, told, tags: tags.size, closed };
 };
 
 test("turning on alerts sends one at once and says where the computer allows them", { timeout: 270_000 }, async (t) => {
@@ -170,11 +213,12 @@ test("turning on alerts sends one at once and says where the computer allows the
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), name: "Rowan", hidden: true, people: {} }));
   const a = await startSite({ folder, port });
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
-  const { seen, told } = await (await openBrowser(t, 1280, 900))(`${a.url}/#key=${a.key}`, lookAtAlerts), off = "Only while Moonlight is open in your browser";
+  const { seen, told, tags, closed } = await (await openBrowser(t, 1280, 900))(`${a.url}/#key=${a.key}`, lookAtAlerts), off = "Only while Moonlight is open in your browser";
   for (const line of seen) step(JSON.stringify(line));
   assert.deepEqual([seen[0], seen[1], seen[3]], [[off, false, 0], [off, false, 0], [off, false, 1]]);
   assert.match(seen[2][0], /^Allow your browser in /);
-  assert.deepEqual([seen[2].slice(1), told], [[true, 1], ["Moonlight: Alerts are on"]]);
+  assert.deepEqual([seen[2].slice(1), told], [[true, 1], ["Moonlight: Alerts are on", "Moonlight: Alerts are on"]]);
+  assert.deepEqual([tags, closed], [2, 1], "a second alert takes the first one's place under a tag of its own, since macOS shows nothing for a tag it already holds");
 });
 
 const lookAtEditing = async () => {
