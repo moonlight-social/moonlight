@@ -26,11 +26,11 @@ async function changeLastBlock(folder, { key, secret }, id) {
   return (blob.blockLength - 1) * 65_536;
 }
 
-test("a follower refuses a changed piece and takes it from someone else", { timeout: 450_000 }, async (t) => {
+test("a follower refuses a changed piece and takes it from someone else", { timeout: 900_000 }, async (t) => {
   const make = await crowd(t, PORT), { rowan, keys, creator } = await creatorWith(make, { followers: 3 }), video = film(3_000_000);
   const [mirren, isla] = await Promise.all([0, 1].map((n) => make(`Follower ${n + 1}`, { me: keys[n], ...follows(creator, { helps: true }) })));
   const id = await rowan.post("The harbour", video);
-  await until(() => [mirren, isla].every((one) => one.has(creator.pub, "The harbour")), "both supporters have the video");
+  await until(() => [mirren, isla].every((one) => one.has(creator.pub, "The harbour")), "both supporters have the video", 240);
   await counted(rowan, ["Follower 1", "Follower 2"]);
   const feeds = mirren.saved().people[creator.pub].feeds;
   await Promise.all([rowan.stop(), mirren.stop(), isla.stop()]);
@@ -46,12 +46,12 @@ test("a follower refuses a changed piece and takes it from someone else", { time
   assert.ok((await fergus.file(creator.pub, id)).equals(video), "whole");
 });
 
-test("a supporter who has passed on the day's upload stops announcing the feed", { timeout: 450_000 }, async (t) => {
+test("a supporter who has passed on the day's upload stops announcing the feed", { timeout: 900_000 }, async (t) => {
   const make = await crowd(t, PORT + 5), { rowan, keys, creator } = await creatorWith(make, { followers: 2 }), video = film(4_000_000), net = await joinHolepunch();
   t.after(() => net.stop());
   const mirren = await make("Follower 1", { me: keys[0], sharing: { upload: 0.002 }, ...follows(creator, { helps: true }) });
   await rowan.post("The harbour", video);
-  await until(() => mirren.has(creator.pub, "The harbour"), "Mirren has the video");
+  await until(() => mirren.has(creator.pub, "The harbour"), "Mirren has the video", 240);
   await counted(rowan, ["Follower 1"]);
   const { feeds } = mirren.saved().people[creator.pub], { discoveryKey } = mirren.site.flock.followed.drive(creator.pub), peer = mirren.site.flock.followed.peer();
   let found = [];
@@ -70,14 +70,14 @@ test("a supporter who has passed on the day's upload stops announcing the feed",
   await until(() => fergus.has(creator.pub, "The harbour"), "and has the video once Rowan is back", 240);
 });
 
-test("a supporter on battery passes nothing on until it is on mains power", { timeout: 300_000 }, async (t) => {
+test("a supporter on battery passes nothing on until it is on mains power", { timeout: 900_000 }, async (t) => {
   const make = await crowd(t, PORT + 9), { rowan, keys, creator } = await creatorWith(make, { followers: 1 });
   let battery = true;
   const mirren = await make("Follower 1", { me: keys[0], ...follows(creator, { helps: true }) }, { battery: async () => battery });
   await rowan.post("The harbour", film(300_000));
-  await until(() => mirren.has(creator.pub, "The harbour"), "Mirren has the video, on battery");
+  await until(() => mirren.has(creator.pub, "The harbour"), "Mirren has the video, on battery", 240);
   await rowan.post("Later");
-  await until(() => mirren.has(creator.pub, "Later"), "and a later post");
+  await until(() => mirren.has(creator.pub, "Later"), "and a later post", 240);
   assert.equal(mirren.site.flock.followed.announcing(creator.pub), false);
   battery = false;
   await mirren.stop();

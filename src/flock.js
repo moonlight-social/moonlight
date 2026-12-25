@@ -57,7 +57,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
       if (could && !mayPass()) { followed.settle(); show(); }
     },
   });
-  for (const [key, person] of Object.entries(data.people)) if (person.following && person.feeds?.length) await followed.set(key, person.feeds, { helps: person.helps === true });
+  for (const [key, person] of Object.entries(data.people)) if (person.following && person.feeds?.length) await followed.set(key, person.feeds.filter((feed) => isClaimed(key, feed)), { helps: person.helps === true });
 
   const every = () => Math.min(VISIT_SLOWEST, Math.max(visitEvery, (book.size() / VISITS_A_SECOND) * 1000)), stale = () => 2.5 * every();
   let session = null, entrance = null, minute = null, turns = null, dealing = null, writing = null, watchedAt = 0;
@@ -236,7 +236,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have));
     const told = await site.callSite(key, { ask: "feed", peer: followed.peer(), helps: before.helps === true, lacks, got }), person = data.people[key];
     if (!told.ok || !Array.isArray(told.feeds) || !person?.visits) return;
-    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens }) => ({ name: name.slice(0, 40), key: at, secret: opens }));
+    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens, by, proof }) => ({ name: name.slice(0, 40), key: at, secret: opens, by, proof }));
     const known = JSON.stringify([person.feeds, person.keys, person.marks, person.supporters, person.every]);
     person.every = Math.min(VISIT_SLOWEST, Math.max(Math.min(visitEvery, VISIT_EVERY), Number(told.every) || visitEvery));
     person.supporters = Number.isInteger(told.supporters) && told.supporters > 0 ? Math.min(told.supporters, 1e6) : 0;
@@ -289,7 +289,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     passedToday: uploaded,
     renamed(key, name) { const one = book.get(key); if (one && one.name !== name) { one.name = name; book.saveLater(); } },
     withhold(key, on) { if (!book.withhold(key, on)) return false; deal(); return true; },
-    async help(key, on) { const person = data.people[key]; if (on) person.helps = true; else delete person.helps; if (on) onPower = await battery(); await followed.set(key, person.feeds ?? [], { helps: on }); if (site.isHere(key)) askFeed(key).catch(() => {}); else visit(key); },
+    async help(key, on) { const person = data.people[key]; if (on) person.helps = true; else delete person.helps; if (on) onPower = await battery(); await followed.set(key, (person.feeds ?? []).filter((feed) => isClaimed(key, feed)), { helps: on }); if (site.isHere(key)) askFeed(key).catch(() => {}); else visit(key); },
     share(next) { Object.assign(data.sharing, next); followed.recarry(); followed.settle(); deal(); },
     isDirect: (key) => old.has(key) && linked.has(key),
     reached: (key) => reached.has(key),

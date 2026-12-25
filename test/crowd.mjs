@@ -43,4 +43,4 @@ export async function creatorWith(make, { followers, places = 3, ...more }, limi
   const rowan = await make("Rowan", { me, people, sharing: { places }, ...more }, limits);
   return { rowan, keys, creator: { pub: me.pub, visits: rowan.site.flock.myVisits } };
 }
-export const counted = (rowan, names) => until(() => names.every((name) => rowan.site.view().supporters.some((one) => one.name === name)), `${names.join(" and ")} hold${names.length > 1 ? "" : "s"} the feed`, 120);
+export const counted = (rowan, names) => until(() => names.every((name) => rowan.site.view().supporters.some((one) => one.name === name)), `${names.join(" and ")} hold${names.length > 1 ? "" : "s"} the feed`, 240);

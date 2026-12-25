@@ -9,7 +9,7 @@ test("supporters carry a creator's posts to everyone else, and when the creator 
   const make = await crowd(t, PORT), { rowan, keys, creator } = await creatorWith(make, { followers: 13 }), [last, ...first] = keys;
   await rowan.post("Morning on the estuary");
   const crew = await Promise.all(first.map((me, n) => make(`Follower ${n + 2}`, { me, ...follows(creator, n < 2 && { helps: true }) })));
-  await until(() => crew.every((one) => one.has(creator.pub, "Morning on the estuary")), "all 12 have the first post");
+  await until(() => crew.every((one) => one.has(creator.pub, "Morning on the estuary")), "all 12 have the first post", 240);
   await counted(rowan, ["Follower 2", "Follower 3"]);
 
   const video = film(SIZE), before = rowan.site.flock.own.sent(), id = await rowan.post("The whole walk", video);

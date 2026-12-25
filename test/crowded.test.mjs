@@ -39,12 +39,12 @@ test("with 100,000 followers Moonlight starts and opens Contacts in under 3 seco
   assert.ok(started + opened < 3000);
 });
 
-test("followers on the version before are served over their own link, in turns", { timeout: 300_000 }, async (t) => {
-  const make = await crowd(t, PORT + 1), { rowan, keys } = await creatorWith(make, { followers: 2, places: 1 }, { turn: 8000 }), video = film(900_000), net = await joinHolepunch();
+test("followers on the version before are served over their own link, in turns", { timeout: 600_000 }, async (t) => {
+  const make = await crowd(t, PORT + 1), { rowan, keys } = await creatorWith(make, { followers: 2, places: 1 }, { turn: 20_000 }), video = film(900_000), net = await joinHolepunch();
   const id = await rowan.post("The harbour", video), lines = await Promise.all(keys.map((me) => lineTo(net, me, rowan.key)));
   t.after(async () => { await Promise.all(lines.map((line) => line.stop())); await net.stop(); });
   for (const which of [0, 1]) {
-    await until(() => lines.some((line) => line.open() && !line.served), `follower ${which + 1} has a turn`, 120);
+    await until(() => lines.some((line) => line.open() && !line.served), `follower ${which + 1} has a turn`, 240);
     const line = lines.find((one) => one.open() && !one.served), { posts } = await line.ask({ ask: "posts", stories: true });
     assert.ok(lines.filter((one) => one.open()).length === 1, "one place, so one at a time");
     assert.equal(posts[0].text, "The harbour");

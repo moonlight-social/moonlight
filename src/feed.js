@@ -9,7 +9,7 @@ import sodium from "sodium-universal";
 import { opening, seal, SEALED_MORE, sealing } from "./seal.js";
 
 const LIST_WITHIN = 20_000, LOOK_AGAIN = 5_000, LOOK_SLOWEST = 60_000, REDIAL = 5_000, REDIALS = 5, SHORT_AFTER = 10_000, NEWEST = 500, READERS = 256, NOT_HERE = 1;
-const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 100, LIST_MOST = 200_000_000;
+const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 100, LIST_MOST = 200_000_000, OFFSET_MOST = 2 ** 31;
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const storeIn = (folder) => { mkdirSync(folder, { recursive: true, mode: 0o700 }); chmodSync(folder, 0o700); return new Corestore(folder); };
 const oneAtATime = () => { let last = Promise.resolve(); return (work) => (last = last.catch(() => {}).then(work)); };
@@ -27,7 +27,7 @@ export function isClaimed(who, { key, by, proof }) {
 function isSound(path, blob) {
   if (!blob || ![blob.byteOffset, blob.blockOffset, blob.blockLength, blob.byteLength].every((n) => Number.isSafeInteger(n) && n >= 0)) return false;
   const fewest = Math.ceil(blob.byteLength / PIECE);
-  return blob.byteLength > 0 && blob.byteLength <= (path.endsWith(".json") ? NOTE_MOST : FILE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
+  return blob.blockOffset < OFFSET_MOST && blob.byteLength > 0 && blob.byteLength <= (path.endsWith(".json") ? NOTE_MOST : FILE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
 }
 async function listed(drive, opts, most = Infinity) {
   const found = new Map();
@@ -41,7 +41,8 @@ const rangesOf = (entries) => [...entries.values()].filter((entry) => entry.blob
 async function clearOutside(core, ranges) {
   let at = 0;
   for (const [from, to] of [...ranges, [core.length, core.length]]) {
-    if (from > at) await core.clear(at, from);
+    const until = Math.min(from, core.length);
+    if (until > at) await core.clear(at, until);
     at = Math.max(at, to);
   }
 }
@@ -126,17 +127,21 @@ export function ownFeeds({ folder, who, held, save }) {
 }
 
 export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
-  const store = storeIn(folder), feeds = new Map(), inTurn = oneAtATime(), direct = new Map(), named = new Map();
+  const store = storeIn(folder), feeds = new Map(), inTurn = oneAtATime(), direct = new Map(), named = new Map(), guarded = new WeakSet();
   let net = null, swarm = null, timer = null;
   const passes = (feed) => feed.helps && mayPass();
   const passing = () => [...feeds.values()].some(passes);
   function gate(feed, core) {
-    core.on("peer-add", (peer) => {
+    const guard = (peer) => {
+      if (guarded.has(peer)) return;
+      guarded.add(peer);
       const take = peer.onrequest.bind(peer);
       peer.onrequest = async (msg) => (passes(feed) ? take(msg) : void peer.wireNoData.send({ request: msg.id, reason: NOT_HERE }));
       const keep = peer.ondata.bind(peer);
       peer.ondata = async (msg) => (msg.block?.value?.byteLength > PIECE + PADDING ? void peer.stream.destroy() : keep(msg));
-    });
+    };
+    for (const peer of core.peers ?? []) guard(peer);
+    core.on("peer-add", guard);
   }
   function join(feed) {
     if (!swarm || feed.session) return;
@@ -200,6 +205,7 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     const drive = new Hyperdrive(store.session(), Buffer.from(key, "hex"), { encryptionKey: Buffer.from(secret, "hex") });
     const feed = { who, name, key, drive, helps, entries: new Map(), notes: new Map(), loads: [], carried: 0, behind: true };
     feeds.set(key, feed);
+    gate(feed, drive.core);
     await drive.ready();
     gate(feed, drive.core);
     drive.core.on("append", () => look(feed));
