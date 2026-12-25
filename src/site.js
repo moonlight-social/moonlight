@@ -388,7 +388,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
     if (!current() || data.topics.some((t) => t.keys?.pub === pub) || !(Math.abs(Date.now() - at) < GONE)) return;
     const said = { name: flat(name, 40), text: clip(text, ABOUT) };
     seen[pub] = { ...said, at, open: open === true, word: looking.word, hidden: seen[pub]?.hidden === true };
-    data.via[pub] = keys.pub;
+    if (!data.via[pub] || !MAPS.some((map) => data[map][pub])) data.via[pub] = keys.pub;
     session.here.add(pub);
     show();
     const { inbox } = await notes(looking, pub), bytes = await net.read(inbox.keys.publicKey);
