@@ -16,7 +16,7 @@ const seeded = (me, name, people) => {
 const codeOf = async (site, key) => (await (await ok(site, "security-code", { key })).json()).code;
 
 test("two people who are connected see the same security code, and someone standing in for one of them shows another", { timeout: 360_000 }, async (t) => {
-  const port = Number(process.env.PORT ?? 8930), [rowan, mirren, other] = [await newKeys(), await newKeys(), await newKeys()];
+  const port = Number(process.env.PORT ?? 8935), [rowan, mirren, other] = [await newKeys(), await newKeys(), await newKeys()];
   const folders = [seeded(rowan, "Rowan", [[mirren.pub, "Mirren"], [other.pub, "Mirren"]]), seeded(mirren, "Mirren", [[rowan.pub, "Rowan"]]), seeded(other, "Mirren", [[rowan.pub, "Rowan"]])];
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: port + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -61,11 +61,14 @@ const openCode = async () => {
 };
 
 test("the page shows a person's security code and marks them once it is ticked", { timeout: 270_000 }, async (t) => {
-  const port = Number(process.env.PORT ?? 8930) + 3, mirren = await newKeys(), folder = seeded(await newKeys(), "Rowan", [[mirren.pub, "Mirren"]]);
+  const port = Number(process.env.PORT ?? 8935) + 3, mirren = await newKeys(), folder = seeded(await newKeys(), "Rowan", [[mirren.pub, "Mirren"]]);
   const a = await startSite({ folder, port });
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, openCode);
+  await ok(a, "checked", { key: mirren.pub, on: false });
+  const split = await (await openBrowser(t, 900, 844))(`${a.url}/#key=${a.key}`, openCode);
+  assert.deepEqual([split.code, split.fits], [seen.code, true], "the whole code also shows in a window 900 pixels wide");
   step(`on the page: ${JSON.stringify(seen)}`);
   assert.deepEqual(seen, { code: await codeOf(a, mirren.pub), label: "Same as Mirren's", fits: true, markBefore: 0, markAfter: "Code checked" });
   assert.equal(a.view().people[0].checked, true, "the tick is stored");

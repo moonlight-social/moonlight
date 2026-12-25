@@ -238,12 +238,12 @@ function chat() {
   const say = async (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = ""; if (!(await act("message", { key: p.key, text }))) input.value = text; document.querySelector(".composer input")?.focus(); };
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
   const showCode = async () => {
-    if (ui.code) { ui.code = null; return render(); }
+    if (ui.code?.key === p.key && ui.code.groups.length) { ui.code = null; return render(); }
     ui.code = { key: p.key, groups: [] };
-    const r = await call("security-code", { key: p.key });
+    const r = await call("security-code", { key: p.key }).catch(() => null);
     if (ui.code?.key !== p.key) return;
-    if (r.ok) ui.code.groups = (await r.json()).code.split(" ");
-    else Object.assign(ui, { code: null, note: (await r.json()).error });
+    if (r?.ok) ui.code.groups = (await r.json()).code.split(" ");
+    else Object.assign(ui, { code: null, note: r ? (await r.json()).error : "Moonlight isn't answering" });
     render();
   };
   return h("div", { class: "main" },
@@ -253,7 +253,7 @@ function chat() {
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
-      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, btn("Security code", showCode), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
+      h("div", { class: "acts" }, p.shares ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
         h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.checked === true, onchange: (e) => act("checked", { key: p.key, on: e.target.checked }) }), `Same as ${them}'s`)) : null,
@@ -564,7 +564,7 @@ function contacts() {
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => {
       const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
       return h("div", { class: "contact" }, h("div", { class: "plain" },
-        h("button", { type: "button", class: "who grow", "aria-label": `${nameOf(p)}'s posts`, onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), ...followMark(p)])),
+        h("button", { type: "button", class: "who grow", "aria-label": [`${nameOf(p)}'s posts`, p.checked && "Code checked", p.follower ? "Follower" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), ...followMark(p)])),
         round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => go("chat", p.key))),
         ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
           : p.note ? h("p", { class: "small memo", text: p.note }) : null);

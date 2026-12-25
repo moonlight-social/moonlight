@@ -14,7 +14,7 @@ const NOBODY = "A".repeat(43);
 test("a stranger can't crash a site, claim someone else's key or speak for their outline", { timeout: 300_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), broadcast: false, looking: null, asked: {}, asking: {}, accepted: {}, met: {}, photoType: null, people: { [NOBODY]: { text: "bad key", mayPhoto: false, messages: [] } } }));
-  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8890) }), net = await joinHolepunch();
+  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8940) }), net = await joinHolepunch();
   t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   const word = `test-${randomUUID()}`, [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")];

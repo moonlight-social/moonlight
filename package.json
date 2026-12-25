@@ -2,7 +2,7 @@
   "name": "moonlight",
   "private": true,
   "type": "module",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Moonlight: message people and share a page from your own computer, over Holepunch",
   "dependencies": {
     "corestore": "^7.16.1",
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "release": "node tools/publish.mjs",
-    "test": "node --test-force-exit test/*.test.mjs",
+    "test": "node --test --test-force-exit test/*.test.mjs",
     "start": "node start.mjs"
   }
 }

@@ -150,7 +150,7 @@ test("made-up requests fill only their own topic's 100 places, and give way once
   const [busy, quiet] = [topicOf(`test-${randomUUID()}`), topicOf(`test-${randomUUID()}`)], file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
   writeFileSync(file, JSON.stringify({
     ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", pausedForNames: true, people: {}, page: { title: "", text: "Rowan's profile" }, topics: [busy, quiet],
-    asking: Object.fromEntries(guests.map((pub, n) => [pub, { name: `Guest ${n + 1}`, text: "", away: n === 0 ? week : 0 }])),
+    asking: Object.fromEntries(guests.map((pub, n) => [pub, { name: `Guest ${n + 1}`, text: "", ...(n < 2 && { away: n === 0 ? week : week - 3_600_000 }) }])),
     via: Object.fromEntries(guests.map((pub) => [pub, busy.keys.pub])),
   }));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 1 }), net = await joinHolepunch();
@@ -181,13 +181,13 @@ test("made-up requests fill only their own topic's 100 places, and give way once
   await until(() => waiting().includes("Finn"), "once Rowan declines one, Finn's request is taken", 360);
   const kept = saved().asking;
   assert.deepEqual([waiting().length, kept[guests[2]].away > 0, kept[mirren.pub].away, kept[isla.pub].away], [101, true, 0, 0], "time away is counted for a sender who is not there, and not for one who is");
-  step(`a guest who is not there has been away ${kept[guests[2]].away} ms`);
+  await until(() => saved().asking[guests[2]].away > kept[guests[2]].away, "the time away is stored with nobody touching the page", 360);
 });
 
 test("a made-up follow note keeps nothing on a site, and followers stop at the limit", { timeout: 1_200_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), topic = topicOf(`test-${randomUUID()}`), rowan = await newKeys();
   const file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
-  writeFileSync(file, JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", pausedForNames: true, openFollow: true, people: {}, page: { title: "", text: "Rowan's profile" }, topics: [topic] }));
+  writeFileSync(file, JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", pausedForNames: true, openFollow: true, people: {}, followers: { early: true }, accepted: { early: true }, page: { title: "", text: "Rowan's profile" }, topics: [topic] }));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 3, limits: { followersMax: 2 } }), net = await joinHolepunch();
   t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
@@ -202,7 +202,7 @@ test("a made-up follow note keeps nothing on a site, and followers stop at the l
   await ok(a, "name", { name: "Rowan" });
   assert.deepEqual([a.view().followers, a.view().people.length, a.view().asking.length, Object.keys(saved().accepted).length, saved().followers, a.view().seen.length], [0, 0, 0, 0, undefined, 0], "keeps nothing about any of them, and doesn't list them as people to ask");
 
-  const [first, second, third] = [await newKeys(), await newKeys(), await newKeys()];
+  const [first, second, third, fourth] = [await newKeys(), await newKeys(), await newKeys(), await newKeys()];
   await ghosts[0].tell(await ghosts[0].prove(first));
   await until(() => followers().includes(first.pub), "the first to prove a key becomes a follower", 360);
   const echo = await arrive("Echo");
@@ -216,15 +216,20 @@ test("a made-up follow note keeps nothing on a site, and followers stop at the l
   await until(() => a.view().asking.length === 10, "the other 10 follow notes now wait as requests, since no place is left", 360);
   const wisp = await arrive("Wisp");
   await wisp.tell(await wisp.prove(third));
-  await readTwiceMore(a, wisp);
-  assert.deepEqual([followers().sort(), a.view().followers, a.view().followersMax], [[first.pub, second.pub].sort(), 2, 2], "with every place taken, a third proven key is not made a follower");
+  await until(() => a.view().asking.some((o) => o.pub === wisp.pub), "with every place taken, a third proven key waits as a request", 360);
+  assert.deepEqual([followers().sort(), a.view().followers, a.view().followersMax], [[first.pub, second.pub].sort(), 2, 2], "and is not made a follower");
+  await ok(a, "accept", { pub: wisp.pub });
+  await until(() => a.view().people.some((p) => p.key === third.pub && !p.follower), "once Rowan accepts it, the two are connected", 360);
 
   await ok(a, "block", { key: first.pub });
-  await until(() => followers().includes(third.pub), "once Rowan blocks one follower, the third takes the place", 360);
-  assert.deepEqual(followers().sort(), [second.pub, third.pub].sort());
+  const reed = await arrive("Reed");
+  await reed.tell(await reed.prove(fourth));
+  await until(() => followers().includes(fourth.pub), "once Rowan blocks one follower, the next to prove a key takes the place", 360);
+  assert.deepEqual(followers().sort(), [second.pub, fourth.pub].sort());
+  await ok(a, "block", { key: second.pub });
   const shade = await arrive("Shade");
   await until(() => listed(shade), "Rowan's site lists Shade, who has proved nothing yet", 360);
   await shade.tell(await shade.prove(first));
   await until(() => !listed(shade), "once Shade proves the blocked key, Rowan's site stops listing Shade", 360);
-  assert.deepEqual([await unlistedButThere(shade), followers().sort()], [[false, topic.keys.pub], [second.pub, third.pub].sort()], "a blocked key proven under another made-up name is known, and takes no place");
+  assert.deepEqual([await unlistedButThere(shade), followers(), Object.values(saved().met).filter((key) => key === first.pub).length], [[false, topic.keys.pub], [fourth.pub], 1], "a blocked key proven under another made-up name is known, takes no place though one is free, and leaves no record");
 });

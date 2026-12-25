@@ -15,7 +15,7 @@ test("someone blocked can't reach or see the person who blocked them, until unbl
     writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me, broadcast: false, looking: null, asked: {}, asking: {}, accepted: {}, met: {}, photoType: null, people: { [keys[1 - i].pub]: { text: `outline ${"BA"[i]}`, mayPhoto: true, messages: [] } } }));
     return folder;
   });
-  const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8883) + i }))), [a, b] = sites;
+  const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8942) + i }))), [a, b] = sites;
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
   await openPage(a); await openPage(b);
   await ok(a, "photo", new Uint8Array(1000), "image/png");

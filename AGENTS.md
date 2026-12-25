@@ -10,6 +10,6 @@ Each test file drives real sites over Holepunch's public network with made-up pe
 
 `test/look.test.mjs` and `test/check.test.mjs` open the page in headless Chrome or Chromium and measure what it draws. Where the browser is installed somewhere unusual, set `CHROME` to its program.
 
-A wait in a test is a ceiling, about three times what the step takes when the file runs alone. That leaves room for every file to run at once. To show that a site refused something, wait for a later thing the site can only have done afterwards. Never sleep for a fixed time and then look.
+A wait in a test is a ceiling, about three times what the step takes when the file runs alone. That leaves room for every file to run at once. To show that a site refused something, wait for a later thing the site can only have done afterwards. A new test never sleeps for a fixed time and then looks.
 
 `startSite` takes `limits`, so that a test can lower a limit it can't reach with made-up people. Only `test/limits.test.mjs` passes it.

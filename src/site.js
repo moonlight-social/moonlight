@@ -158,7 +158,7 @@ function untag(bytes) {
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
-const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
+const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
 const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
 const tally = (likes = {}, viewer) => ({ likes: Object.values(likes).reduce((sum, emoji) => ({ ...sum, [emoji]: (sum[emoji] ?? 0) + 1 }), {}), liked: likes[viewer] ?? null });
@@ -308,7 +308,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
 
   async function goOnline() {
     state = "connecting"; show();
-    const session = { net: null, links: new Map(), lines: new Map(), left: new Map(), here: new Set(), looked: Date.now() };
+    const session = { net: null, links: new Map(), lines: new Map(), left: new Map(), here: new Set(), looked: Date.now(), kept: Date.now() };
     online = session;
     (async () => {
       while (online === session) {
@@ -354,6 +354,7 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
           if (session.here.has(pub)) o.away = 0;
           else if (active.some((t) => t.keys.pub === data.via[pub])) o.away += spent;
         }
+        if (online === session && Date.now() - session.kept > AWAY_KEPT && Object.keys(data.asking).length) { session.kept = Date.now(); save(); }
       } catch (e) { state = "connecting"; trouble = e.message; }
       for (const [k, o] of Object.entries(seen)) if (Date.now() - o.at > GONE) delete seen[k];
       for (const pub of Object.keys(data.via)) if (!seen[pub] && !MAPS.some((map) => data[map][pub])) delete data.via[pub];
@@ -437,11 +438,12 @@ export async function startSite({ folder, port, updates, restart, limits = {} })
       type = "ask";
     }
     const follower = type === "met" && mayFollow(pub) && !data.people[key] && !data.blocked[key];
+    if (type === "met" && !follower && !data.asked[pub] && !data.accepted[pub] && !data.people[key] && !data.blocked[key]) type = "ask";
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
       else if (roomToAsk(pub)) data.asking[pub] = { name, text, away: 0 };
       else return;
-    } else if (follower || (type === "accept" && data.asked[pub]) || (type !== "ask" && data.accepted[pub])) {
+    } else if (follower || (type !== "ask" && (data.asked[pub] || data.accepted[pub]))) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
