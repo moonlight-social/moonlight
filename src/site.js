@@ -464,7 +464,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       if (data.blocked[key]) return save(), show();
       const following = Boolean(data.follows[pub]);
       data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(follower && { follower: true }), ...(following && { following: true }) };
-      if (!follower && !following) { if (data.people[key].following) data.people[key].mayPhoto = true; delete data.people[key].follower; delete data.people[key].following; }
+      if (!follower && !following) { if (data.people[key].following && !data.people[key].withheld) data.people[key].mayPhoto = true; delete data.people[key].follower; delete data.people[key].following; }
       delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
@@ -510,7 +510,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   function unblock(key) {
     const { text, name, messages, follower, following, checked, unlocks, posts = [] } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, messages, posts, ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    data.people[key] = { text, name, mayPhoto: false, withheld: true, messages, posts, ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     if (online?.net) linkTo(online, key);
   }
 
@@ -1260,7 +1260,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       } else {
         const person = data.people[ask.key];
         if (!person) throw new Refusal(404, "No such person");
-        if (action === "share") { person.mayPhoto = ask.on === true; if (!person.mayPhoto) stopSales(ask.key); hello(ask.key); }
+        if (action === "share") { person.mayPhoto = ask.on === true; if (person.mayPhoto) delete person.withheld; else { person.withheld = true; stopSales(ask.key); } hello(ask.key); }
         else if (action === "unlock") {
           const post = person.posts?.find((x) => x.id === ask.post);
           if (!post) throw new Refusal(404, "That post has gone");

@@ -1,3 +1,4 @@
+import { newKeys } from "../src/seal.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -307,4 +308,26 @@ test("a group's messages reach every member through the person who made it", { t
   await until(() => !G(b) && !G(a), "A deletes the group, and it goes from B");
   assert.deepEqual([readdirSync(join(folders[0], "groups")).length, readdirSync(join(folders[1], "faces")).length], [0, 0], "with its picture, from A's computer and from B's");
   step("done");
+});
+
+test("someone you follow gets access once they become a connection, unless you had unticked them", { timeout: 300_000 }, async (t) => {
+  await Promise.all([false, true].map(async (unticked, pair) => {
+    const [me, them] = [await newKeys(), await newKeys()], word = `test-${randomUUID()}`, folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
+    const known = (name, more) => ({ name, text: "", messages: [], ...more });
+    writeFileSync(join(folders[0], "data.json"), JSON.stringify({ ownerKey: randomUUID(), me, name: "Rowan", people: { [them.pub]: known("Mirren", { mayPhoto: false, following: true }) } }));
+    writeFileSync(join(folders[1], "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: them, name: "Mirren", people: { [me.pub]: known("Rowan", { mayPhoto: true, follower: true }) } }));
+    const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 12 + pair * 2 + i })));
+    t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
+    const [a, b] = sites, A = () => a.view().people[0];
+    await Promise.all(sites.map(openPage));
+    if (unticked) for (const on of [true, false]) await ok(a, "share", { key: them.pub, on });
+    await ok(a, "look", { words: word, text: "profile A" });
+    await ok(b, "look", { words: word, text: "profile B" });
+    await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other");
+    await ok(a, "ask", { pub: a.view().seen[0].pub });
+    await until(() => b.view().asking.length, "B is asked");
+    await ok(b, "accept", { pub: b.view().asking[0].pub });
+    await until(() => !A().following, "the person A followed is now a connection", 180);
+    assert.equal(A().mayPhoto, !unticked);
+  }));
 });
