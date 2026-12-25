@@ -31,14 +31,15 @@ async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) {
   };
 }
 
-const topicOf = (word) => { const seed = randomBytes(32), pair = pairOfKeys(seed); return { word, on: true, seed: b64(seed), keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)) }; };
+const keysOf = (seed) => { const pair = pairOfKeys(seed); return keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)); };
+const topicOf = (word) => { const seed = randomBytes(32); return { word, on: true, seed: b64(seed), keys: keysOf(seed) }; };
 
 async function meeting(t, net, { word, keys: { pub: host } }) {
   const [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")], here = [];
   const again = setInterval(() => here.forEach((p) => p.say().catch(() => {})), 20_000);
   t.after(() => clearInterval(again));
-  return async (name) => {
-    const note = pairOfKeys(randomBytes(32)), keys = keysFrom(sealingPub(note.publicKey), sealingSecret(note.secretKey)), secret = await shared(keys, host);
+  return async (name, seed = randomBytes(32)) => {
+    const note = pairOfKeys(seed), keys = keysOf(seed), secret = await shared(keys, host);
     const place = async (from, to) => ({ keys: pairOfKeys(await derive(secret, `note ${from} ${to}`)), key: await derive(secret, `seal ${from} ${to}`) });
     const [toHost, fromHost] = [await place(keys.pub, host), await place(host, keys.pub)], me = { pub: keys.pub, name, text: `${name}'s profile` };
     me.say = async (text = me.text) => { me.text = text; await net.leave(note, await seal(outline, { name, text, at: Date.now() })); await net.announce(topic, note); };
@@ -145,7 +146,7 @@ test("downloads side by side are answered in full, and a site told to wait asks 
 });
 
 test("made-up requests fill only their own topic's 100 places, and give way once their senders have been away a week", { timeout: 1_200_000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), guests = Array.from({ length: 100 }, () => b64(randomBytes(32))), week = 7 * 86_400_000;
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), roamer = randomBytes(32), guests = Array.from({ length: 100 }, (_, n) => (n === 99 ? keysOf(roamer).pub : b64(randomBytes(32)))), week = 7 * 86_400_000;
   const [busy, quiet] = [topicOf(`test-${randomUUID()}`), topicOf(`test-${randomUUID()}`)], file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
   writeFileSync(file, JSON.stringify({
     ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", pausedForNames: true, people: {}, page: { title: "", text: "Rowan's profile" }, topics: [busy, quiet],
@@ -168,6 +169,13 @@ test("made-up requests fill only their own topic's 100 places, and give way once
   await until(() => waiting().includes("Isla"), "Isla's request, which came by the other topic, is taken", 360);
   await readTwiceMore(a, finn);
   assert.deepEqual([waiting().length, waiting().includes("Finn"), a.view().seen.map((o) => o.name)], [101, false, ["Finn"]], "Rowan's site has read Finn's request and not taken it, since 100 wait by that topic and none of their senders has been away a week");
+
+  await ok(a, "name", { name: "Rowan" });
+  const awayBefore = saved().asking[guests[99]].away, guest = await onQuiet("Guest 100", roamer);
+  await untilTold(async () => { await ok(a, "name", { name: "Rowan" }); return saved().asking[guest.pub].away === 0; }, "Rowan's site finds Guest 100, whose request waits by the busy topic, on the quiet one");
+  assert.deepEqual([awayBefore > 0, saved().via[guest.pub] === busy.keys.pub], [true, true], "a request stays counted on the topic it came by, wherever its sender shows up next");
+  await readTwiceMore(a, finn);
+  assert.deepEqual([waiting().length, waiting().includes("Finn")], [101, false], "so a sender who moves to another topic makes no room on the first");
 
   await ok(a, "decline", { pub: guests[1] });
   await until(() => waiting().includes("Finn"), "once Rowan declines one, Finn's request is taken", 360);
