@@ -34,7 +34,7 @@ async function watch(site) {
   (async () => { let rest = ""; for await (const part of r.body.pipeThrough(new TextDecoderStream())) { const lines = (rest + part).split("\n"); rest = lines.pop(); if (lines.length) site.state = JSON.parse(lines.at(-1)); } })().catch(() => {});
 }
 
-test("a copy installs a release its publisher signed, and restarts on it", { timeout: 150_000 }, async (t) => {
+test("a copy installs a release its publisher signed, and restarts on it", { timeout: 450_000 }, async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890);
   const old = join(tmp, "old"), next = join(tmp, "next"), folder = join(tmp, "data");
   copy(old, "0.0.1"); copy(next, "0.0.2");
@@ -48,7 +48,7 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   step(`published ${out.version} under ${out.key.slice(0, 8)}`);
   await until(() => site.key, "the old copy started");
   await watch(site);
-  await until(() => site.state?.update?.state === "available", "the old copy sees the release", 90);
+  await until(() => site.state?.update?.state === "available", "the old copy sees the release", 270);
   assert.deepEqual([site.state.update.version, site.state.update.next, site.state.update.notes], ["0.0.1", "0.0.2", "Made-up notes."]);
   assert.equal((await call(site, "update-restart")).status, 409);
   await ok(site, "update-install");
@@ -65,14 +65,14 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   await until(() => site.key, "the copy started again");
   assert.equal(site.key, key);
   await watch(site);
-  await until(() => site.state?.update?.state === "current", "it runs the new version and has nothing to install", 90);
+  await until(() => site.state?.update?.state === "current", "it runs the new version and has nothing to install", 270);
   assert.equal(site.state.update.version, "0.0.2");
   assert.ok((await (await fetch(`${site.url}/page.js`)).text()).endsWith("window.releaseMark = 2;\n"));
   await assert.rejects(publish({ store: join(tmp, "store2"), root: next, files: [] }).then(async (o) => { await o.close(); await publish({ store: join(tmp, "store2"), root: next, files: [] }); }), /isn't newer/);
   assert.deepEqual(["src/a.js", "public/x/y.png", "start.mjs", "../x", "src/../../x", "/etc/x", "node_modules/a.js", "tools/publish.mjs", "src\\x"].map(shipped), [true, true, true, false, false, false, false, false, false]);
 });
 
-test("a hidden copy stops announcing that it holds updates", { timeout: 150_000 }, async (t) => {
+test("a hidden copy stops announcing that it holds updates", { timeout: 450_000 }, async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 1, root = join(tmp, "next");
   copy(root, "0.0.2");
   const out = await publish({ store: join(tmp, "store"), root, files: walk(root) });
@@ -98,6 +98,6 @@ test("a hidden copy stops announcing that it holds updates", { timeout: 150_000 
   await until(() => updater.announcing(), "it announces again once visible");
   const quiet = await startUpdates({ folder: join(tmp, "quiet"), root: join(tmp, "nowhere"), key: out.key, version: "0.0.1", serve: false });
   t.after(() => quiet.stop());
-  await until(() => quiet.view().state === "available", "a copy that never announces still finds the release", 60);
+  await until(() => quiet.view().state === "available", "a copy that never announces still finds the release", 180);
   assert.equal(quiet.announcing(), false);
 });

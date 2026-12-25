@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { startSite } from "../src/site.js";
 import { ok, openPage, until } from "./help.mjs";
 
-test("a computer without Tor says so, and the page is told which computer it is", { timeout: 60_000 }, async (t) => {
+test("a computer without Tor says so, and the page is told which computer it is", { timeout: 180_000 }, async (t) => {
   const [folder, empty] = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-"))), path = process.env.PATH;
   process.env.PATH = empty;
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8894) });

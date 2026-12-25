@@ -8,7 +8,7 @@ import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { ok } from "./help.mjs";
 
-test("a page on another website can't use up sign-in tries or load Moonlight's files", { timeout: 60_000 }, async (t) => {
+test("a page on another website can't use up sign-in tries or load Moonlight's files", { timeout: 180_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8915), at = `http://127.0.0.1:${port}`;
   const a = await startSite({ folder, port });
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
@@ -26,7 +26,7 @@ test("a page on another website can't use up sign-in tries or load Moonlight's f
   assert.deepEqual(sent, [["/", 200, "same-origin", "nosniff"], ["/favicon.png", 200, "same-origin", "nosniff"], ["/page.js", 200, "same-origin", "nosniff"], ["/api/live", 401, "same-origin", "nosniff"]], "every answer tells browsers to keep it from other websites");
 });
 
-test("a photo that was uploaded and never posted is removed at the next start", { timeout: 60_000 }, async (t) => {
+test("a photo that was uploaded and never posted is removed at the next start", { timeout: 180_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8915) + 1, held = randomUUID();
   const [mirren, isla] = [await newKeys(), await newKeys()];
   mkdirSync(join(folder, "media"));

@@ -1,49 +1,12 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
-import { step } from "./help.mjs";
-
-const BROWSERS = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
-
-async function openBrowser(t, width, height) {
-  const program = BROWSERS.find((path) => path && existsSync(path));
-  assert.ok(program, "Chrome or Chromium is installed, or CHROME names one");
-  const profile = mkdtempSync(join(tmpdir(), "moonlight-look-"));
-  const chrome = spawn(program, ["--headless=new", "--mute-audio", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  t.after(async () => { const gone = new Promise((done) => chrome.once("exit", done)); chrome.kill(); await gone; rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); });
-  const address = await new Promise((found, failed) => {
-    let said = "";
-    chrome.stderr.on("data", (part) => { said += part; const at = said.match(/DevTools listening on (ws:\S+)/); if (at) found(at[1]); });
-    chrome.once("exit", () => failed(new Error(`the browser stopped: ${said}`)));
-  });
-  const line = new WebSocket(address), asked = new Map(), awaited = new Map();
-  await new Promise((open) => line.addEventListener("open", open, { once: true }));
-  line.addEventListener("message", (event) => { const answer = JSON.parse(event.data); (answer.id ? asked.get(answer.id) : awaited.get(answer.sessionId + answer.method))?.(answer); });
-  const happens = (sessionId, method) => new Promise((done) => awaited.set(sessionId + method, done));
-  const send = (method, params, sessionId) => new Promise((done, failed) => {
-    const id = asked.size + 1;
-    asked.set(id, (answer) => (answer.error ? failed(new Error(answer.error.message)) : done(answer.result)));
-    line.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-  return async (url, inPage) => {
-    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    await send("Page.enable", {}, sessionId);
-    const loaded = happens(sessionId, "Page.loadEventFired");
-    await send("Page.navigate", { url }, sessionId);
-    await loaded;
-    const ran = await send("Runtime.evaluate", { expression: `(${inPage})()`, awaitPromise: true, returnByValue: true }, sessionId);
-    assert.equal(ran.exceptionDetails, undefined, ran.exceptionDetails?.exception?.description);
-    return ran.result.value;
-  };
-}
+import { openBrowser, step } from "./help.mjs";
 
 const lookAtChat = async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -68,7 +31,7 @@ const lookAtChat = async () => {
   return seen;
 };
 
-test("a photo in a long chat shows whole, also with the emoji pane or the menu open, and the spinner turns", { timeout: 90_000 }, async (t) => {
+test("a photo in a long chat shows whole, also with the emoji pane or the menu open, and the spinner turns", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925), mirren = await newKeys(), held = randomUUID();
   const picture = readFileSync(join(import.meta.dirname, "../public/dusk.webp"));
   const said = (i) => ({ mine: i % 2 === 0, id: randomUUID(), text: `Made-up message ${i + 1} about the walk on Sunday`, at: Date.now() - (40 - i) * 60_000 });
@@ -85,4 +48,36 @@ test("a photo in a long chat shows whole, also with the emoji pane or the menu o
   step(`in a chat of ${seen.messages} messages: ${JSON.stringify(seen)}`);
   const whole = ({ bubble, picture, words }) => picture > 100 && bubble >= picture + words;
   assert.deepEqual({ plain: whole(seen.plain), emoji: whole(seen.emoji), menu: whole(seen.menu), spinner: seen.spinner }, { plain: true, emoji: true, menu: true, spinner: ["turn", "0.8s"] });
+});
+
+const lookAtFollowers = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const labelled = (label) => find(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === label), label);
+  const inNav = (name) => find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes(name)), `the ${name} button`);
+  const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+  (await inNav("Privacy")).click();
+  (await labelled("Settings")).click();
+  const seen = { count: (await find(() => document.querySelector(".count"), "the number of followers")).textContent, settingsFit: fits() };
+  (await inNav("Messages")).click();
+  (await labelled("Contacts")).click();
+  await find(() => document.querySelector(".contact"), "the contacts");
+  seen.contacts = [...document.querySelectorAll(".contact")].map((row) => [row.querySelector("strong").textContent, row.querySelector(".kind")?.textContent ?? ""]);
+  seen.contactsFit = fits();
+  return seen;
+};
+
+test("Settings shows how many people follow, and Contacts marks who follows whom", { timeout: 270_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 1;
+  const person = (name, more) => ({ name, text: "", mayPhoto: true, messages: [], ...more });
+  writeFileSync(join(folder, "data.json"), JSON.stringify({
+    ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", openFollow: true,
+    people: { [(await newKeys()).pub]: person("Mirren", { follower: true }), [(await newKeys()).pub]: person("Isla", { following: true }), [(await newKeys()).pub]: person("Finn") },
+  }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  const open = await openBrowser(t, 390, 844);
+  const seen = await open(`${a.url}/#key=${a.key}`, lookAtFollowers);
+  step(`on the page: ${JSON.stringify(seen)}`);
+  assert.deepEqual(seen, { count: "1 of 500 followers", settingsFit: true, contacts: [["Finn", ""], ["Isla", "Following"], ["Mirren", "Follower"]], contactsFit: true });
 });

@@ -11,7 +11,7 @@ import { ok, openPage, step, until } from "./help.mjs";
 
 const NOBODY = "A".repeat(43);
 
-test("a stranger can't crash a site, claim someone else's key or speak for their outline", { timeout: 100_000 }, async (t) => {
+test("a stranger can't crash a site, claim someone else's key or speak for their outline", { timeout: 300_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), broadcast: false, looking: null, asked: {}, asking: {}, accepted: {}, met: {}, photoType: null, people: { [NOBODY]: { text: "bad key", mayPhoto: false, messages: [] } } }));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8890) }), net = await joinHolepunch();

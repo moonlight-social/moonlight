@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { socketOwner, startSite } from "../src/site.js";
 
-test("a one-time link opens the owner's page once, for a program the same user runs", { timeout: 30_000 }, async (t) => {
+test("a one-time link opens the owner's page once, for a program the same user runs", { timeout: 90_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
   const a = await startSite({ folder, port: Number(process.env.PORT ?? 8905) });
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });

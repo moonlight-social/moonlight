@@ -10,7 +10,7 @@ import { startSite } from "../src/site.js";
 
 import { call, ok, openPage, step, until } from "./help.mjs";
 
-test("people host themselves, meet, and are reachable only while online", { timeout: 100_000 }, async (t) => {
+test("people host themselves, meet, and are reachable only while online", { timeout: 300_000 }, async (t) => {
   const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8873) + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });

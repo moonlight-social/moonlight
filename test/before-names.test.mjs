@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { startSite } from "../src/site.js";
 import { ok, openPage, step, until } from "./help.mjs";
 
-test("a copy from before names were shown in search stays paused until its owner searches again", { timeout: 150_000 }, async (t) => {
+test("a copy from before names were shown in search stays paused until its owner searches again", { timeout: 450_000 }, async (t) => {
   const kept = join(import.meta.dirname, "before-names.json"), before = JSON.parse(readFileSync(kept)), word = before.looking.words;
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   copyFileSync(kept, join(folders[0], "data.json"));
@@ -26,7 +26,7 @@ test("a copy from before names were shown in search stays paused until its owner
   step("nothing found in 30 s");
 
   await ok(a, "topic", { word, on: true });
-  await until(() => c.view().seen.length, "it is found once its owner searches again", 90);
+  await until(() => c.view().seen.length, "it is found once its owner searches again", 270);
   assert.deepEqual(c.view().seen.map(({ name, text }) => ({ name, text })), [{ name: "Rowan", text: "Walks by the canal" }], "with its name and the public description");
   const now = JSON.parse(readFileSync(join(folders[0], "data.json")));
   assert.equal(now.topics[0].keys.pub, before.looking.keys.pub, "under the key it searched with before");

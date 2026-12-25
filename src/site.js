@@ -11,7 +11,7 @@ import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal,
 
 const EVERY = 5_000;
 const GONE = 90_000, ABOUT = 280, TOPICS_MAX = 10, TOPIC_TEXT = 80, OUTLINE_MAX = 900, NOTE = 1000;
-const MAPS = ["asked", "asking", "accepted", "met", "declined", "follows", "followers"];
+const MAPS = ["asked", "asking", "accepted", "met", "declined", "follows"];
 const QUIET = 30_000;
 const RING = 45_000;
 const CLOSED = 5_000;
@@ -158,7 +158,7 @@ function untag(bytes) {
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
-const UNREAD_MAX = 500, ASKING_MAX = 100, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
+const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
 const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
 const tally = (likes = {}, viewer) => ({ likes: Object.values(likes).reduce((sum, emoji) => ({ ...sum, [emoji]: (sum[emoji] ?? 0) + 1 }), {}), liked: likes[viewer] ?? null });
@@ -174,6 +174,8 @@ const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
 const PASSPHRASE_MIN = 12, WRONG_MAX = 10, WRONG_FOR = 60 * 60_000;
 const SIGNED_IN = 10;
 const slowHash = promisify(scrypt);
+const CODE_COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const securityCode = async (one, other) => (BigInt(`0x${(await slowHash([one, other].sort().join(":"), "moonlight security code", 16, CODE_COST)).toString("hex")}`) % 10n ** 24n).toString().padStart(24, "0").match(/.{4}/g).join(" ");
 const hashOf = (key) => createHash("sha256").update(key).digest("base64url");
 const PAGE = new URL("../public/", import.meta.url);
 const clip = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -208,7 +210,8 @@ const jpegSize = (b) => {
 };
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function startSite({ folder, port, updates, restart }) {
+export async function startSite({ folder, port, updates, restart, limits = {} }) {
+  const { followersMax = FOLLOWERS_MAX } = limits;
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo"), coverFile = join(folder, "cover");
@@ -230,7 +233,6 @@ export async function startSite({ folder, port, updates, restart }) {
   data.groups ??= {};
   data.joined ??= {};
   data.left ??= {};
-  data.followers ??= {};
   data.topics ??= [];
   data.via ??= {};
   for (const map of MAPS) data[map] ??= {};
@@ -243,6 +245,9 @@ export async function startSite({ folder, port, updates, restart }) {
   delete data.looking;
   if (!data.pausedForNames) for (const topic of data.topics) topic.on = false;
   data.pausedForNames = true;
+  for (const pub of Object.keys(data.followers ?? {})) delete data.accepted[pub];
+  delete data.followers;
+  for (const request of Object.values(data.asking)) request.away ??= 0;
   for (const pub of Object.keys(data.via)) if (!MAPS.some((map) => data[map][pub])) delete data.via[pub];
   for (const [at, g] of Object.entries(data.joined)) if (!g.id) { delete data.joined[at]; data.joined[`${g.host}:${at}`] = { ...g, id: at }; }
   for (const [at, gone] of Object.entries(data.left)) if (typeof gone === "string") { delete data.left[at]; data.left[`${gone}:${at}`] = { host: gone, id: at }; }
@@ -273,11 +278,12 @@ export async function startSite({ folder, port, updates, restart }) {
   ];
   const shown = (post, viewer) => ({ id: post.id, at: post.at, text: post.text, media: post.media, ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
+  const followers = () => Object.values(data.people).filter((person) => person.follower).length;
   const view = () => ({
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow,
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow, followers: followers(), followersMax,
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
-    seen: Object.entries(seen).filter(([p]) => !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
+    seen: Object.entries(seen).filter(([p, o]) => !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
     people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, shares: p.shares === true, messages: p.messages.map(({ mine, text, at, waiting: held, media }) => ({ mine, text, at, waiting: held, media: media && { ...media, have: mine || media.have === true } })), online: isHere(key), unread: p.messages.filter((m) => !m.mine && m.at > (p.readAt ?? 0)).length })),
     groups: groupsOf(),
@@ -302,7 +308,7 @@ export async function startSite({ folder, port, updates, restart }) {
 
   async function goOnline() {
     state = "connecting"; show();
-    const session = { net: null, links: new Map(), lines: new Map(), left: new Map() };
+    const session = { net: null, links: new Map(), lines: new Map(), left: new Map(), here: new Set(), looked: Date.now() };
     online = session;
     (async () => {
       while (online === session) {
@@ -340,7 +346,14 @@ export async function startSite({ folder, port, updates, restart }) {
         state = session.net.ready() ? "online" : "connecting"; trouble = null; show();
         const active = data.topics.filter((t) => t.on);
         for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub)) await takeDown(session, pub);
+        session.here.clear();
         await Promise.all(active.map((t) => look(session, t)));
+        const spent = Math.min(Date.now() - session.looked, 60_000);
+        session.looked = Date.now();
+        for (const [pub, o] of Object.entries(data.asking)) {
+          if (session.here.has(pub)) o.away = 0;
+          else if (active.some((t) => t.keys.pub === data.via[pub])) o.away += spent;
+        }
       } catch (e) { state = "connecting"; trouble = e.message; }
       for (const [k, o] of Object.entries(seen)) if (Date.now() - o.at > GONE) delete seen[k];
       for (const pub of Object.keys(data.via)) if (!seen[pub] && !MAPS.some((map) => data[map][pub])) delete data.via[pub];
@@ -374,15 +387,21 @@ export async function startSite({ folder, port, updates, restart }) {
     const { name, text, at, open } = await unseal(found.key, (await net.read(noteKey)) ?? Buffer.alloc(0));
     if (!current() || data.topics.some((t) => t.keys?.pub === pub) || !(Math.abs(Date.now() - at) < GONE)) return;
     const said = { name: flat(name, 40), text: clip(text, ABOUT) };
-    seen[pub] = { ...said, at, open: open === true, word: looking.word };
+    seen[pub] = { ...said, at, open: open === true, word: looking.word, hidden: seen[pub]?.hidden === true };
     data.via[pub] = keys.pub;
+    session.here.add(pub);
     show();
     const { inbox } = await notes(looking, pub), bytes = await net.read(inbox.keys.publicKey);
+    let welcomed = false, known = false;
     if (bytes?.length) {
       const note = await unseal(inbox.key, bytes), proven = note.type === "ask" || note.type === "follow" || (await holds(looking, pub, note));
-      if (proven && current()) onNote(pub, said, note);
+      if (proven && current()) {
+        welcomed = onNote(pub, said, note) === "welcomed";
+        known = note.type === "met" && Boolean(data.people[note.key] || data.blocked[note.key]);
+      }
     }
-    if (current()) await leaveNote(session, pub);
+    if (seen[pub] && seen[pub].hidden !== (welcomed || known)) { seen[pub].hidden = welcomed || known; show(); }
+    if (current()) await leaveNote(session, pub, welcomed);
   }
 
   async function notes(looking, pub) {
@@ -394,37 +413,42 @@ export async function startSite({ folder, port, updates, restart }) {
   async function holds(looking, pub, { key, proof: given }) {
     return isKey(key) && key !== data.me.pub && given === (await proof(looking.keys, key, key, pub, looking.keys.pub));
   }
-  async function leaveNote(session, pub) {
-    const type = data.met[pub] ? "met" : data.accepted[pub] ? "accept" : data.asked[pub] ? (data.follows[pub] ? "follow" : "ask") : null;
+  async function leaveNote(session, pub, welcomed) {
+    const type = data.met[pub] ? "met" : data.accepted[pub] || welcomed ? "accept" : data.asked[pub] ? (data.follows[pub] ? "follow" : "ask") : null;
     const looking = data.topics.find((t) => t.on && t.keys.pub === data.via[pub]);
     if (!type || !looking || data.blocked[data.met[pub]]) return;
     const { outbox } = await notes(looking, pub);
     await session.net.leave(outbox.keys, await seal(outbox.key, { type, ...(type !== "ask" && { key: data.me.pub, proof: await proof(data.me, pub, data.me.pub, looking.keys.pub, pub) }) }));
   }
 
-  const followers = () => Object.keys(data.followers).length + Object.values(data.people).filter((person) => person.follower).length;
+  const mayFollow = (pub) => data.openFollow && followers() < followersMax && !data.asked[pub] && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub];
+  function roomToAsk(pub) {
+    const waiting = Object.entries(data.asking).filter(([other]) => data.via[other] === data.via[pub]);
+    if (waiting.length < ASKING_MAX) return true;
+    const [longest, { away }] = waiting.reduce((a, b) => (b[1].away > a[1].away ? b : a));
+    if (away < ASKING_AWAY) return false;
+    delete data.asking[longest];
+    return true;
+  }
   function onNote(pub, { name, text }, { type, key }) {
     if (data.met[pub]) return;
     if (type === "follow") {
+      if (mayFollow(pub)) return "welcomed";
       type = "ask";
-      if (data.openFollow && followers() < FOLLOWERS_MAX && !data.asked[pub] && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
-        data.accepted[pub] = data.followers[pub] = true;
-        return save(), show();
-      }
     }
+    const follower = type === "met" && mayFollow(pub) && !data.people[key] && !data.blocked[key];
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
-      if (!data.asked[pub] && Object.keys(data.asking).length >= ASKING_MAX) return;
-      delete data.followers[pub];
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
-      else data.asking[pub] = { name, text };
-    } else if ((type === "accept" && data.asked[pub]) || (type !== "ask" && data.accepted[pub])) {
+      else if (roomToAsk(pub)) data.asking[pub] = { name, text, away: 0 };
+      else return;
+    } else if (follower || (type === "accept" && data.asked[pub]) || (type !== "ask" && data.accepted[pub])) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
-      const follower = data.openFollow && data.followers[pub] === true, following = Boolean(data.follows[pub]);
+      const following = Boolean(data.follows[pub]);
       data.people[key] ??= { name, text, mayPhoto: follower, messages: [], ...(follower && { follower: true }), ...(following && { following: true }) };
       if (!follower && !following) { delete data.people[key].follower; delete data.people[key].following; }
-      delete data.followers[pub]; delete data.follows[pub];
+      delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
     } else return;
@@ -441,7 +465,7 @@ export async function startSite({ folder, port, updates, restart }) {
   }
 
   function block(key, forget) {
-    const { text, name, messages, follower, following } = data.people[key];
+    const { text, name, messages, follower, following, checked } = data.people[key];
     delete data.people[key];
     rmSync(keptOf(key), { recursive: true, force: true });
     rmSync(faceOf(key), { force: true });
@@ -459,16 +483,16 @@ export async function startSite({ folder, port, updates, restart }) {
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }) };
+    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     online?.lines.get(key)?.socket.destroy();
     online?.lines.delete(key);
     online?.links.get(key)?.then((link) => link.stop());
     online?.links.delete(key);
   }
   function unblock(key) {
-    const { text, name, messages, follower, following } = data.blocked[key];
+    const { text, name, messages, follower, following, checked } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, messages, posts: [], ...(follower && { follower: true }), ...(following && { following: true }) };
+    data.people[key] = { text, name, mayPhoto: false, messages, posts: [], ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     if (online?.net) linkTo(online, key);
   }
 
@@ -631,6 +655,7 @@ export async function startSite({ folder, port, updates, restart }) {
     const person = data.people[key];
     let reply = { ok: false }, bytes;
     const held = heldFor(socket);
+    if (held > HELD_MAX) return socket.destroy();
     if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
     if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
     else if (call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) {
@@ -1052,7 +1077,6 @@ export async function startSite({ folder, port, updates, restart }) {
         leaveNote(online, ask.pub).catch(() => {});
       } else if (action === "open-follow") {
         data.openFollow = ask.on === true;
-        if (!data.openFollow) { for (const pub of Object.keys(data.followers)) delete data.accepted[pub]; data.followers = {}; }
         hurry();
       }
       else if (action === "update-install") {
@@ -1064,7 +1088,7 @@ export async function startSite({ folder, port, updates, restart }) {
       }
       else if (action === "accept") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");
-        delete data.asking[ask.pub]; delete data.followers[ask.pub];
+        delete data.asking[ask.pub];
         data.accepted[ask.pub] = true;
         if (online?.net) leaveNote(online, ask.pub).catch(() => {});
       } else if (action === "unblock") {
@@ -1077,6 +1101,8 @@ export async function startSite({ folder, port, updates, restart }) {
         else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") person.readAt = Date.now();
         else if (action === "note") { if (clip(ask.text, NOTE)) person.note = clip(ask.text, NOTE); else delete person.note; }
+        else if (action === "security-code") return { type: "application/json", bytes: JSON.stringify({ code: await securityCode(data.me.pub, ask.key) }) };
+        else if (action === "checked") { if (ask.on === true) person.checked = true; else delete person.checked; }
         else if (action === "their-page") {
           const { ok, title, text, hasPhoto, hasCover } = await callSite(ask.key, { ask: "page" });
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");

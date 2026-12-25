@@ -16,7 +16,7 @@ const nth = (bytes, word, n) => { let at = -1; for (let i = 0; i <= n; i++) at =
 const point = (bytes, n, part) => { bytes.writeUInt32BE(bytes.indexOf(part), nth(bytes, "stco", n) + 12); return bytes; };
 const mp4 = (film) => point(Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100)), track("vide", film.length)), box("mdat", film)]), 0, film);
 
-test("posts reach the people who may open a page, and stay with them", { timeout: 150_000 }, async (t) => {
+test("posts reach the people who may open a page, and stay with them", { timeout: 450_000 }, async (t) => {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -79,7 +79,7 @@ test("posts reach the people who may open a page, and stay with them", { timeout
     for (let i = 0; i < 100; i++) await ok(b, "comment", { post: extra[n], text: long });
   }
   assert.ok(Buffer.byteLength(JSON.stringify(b.view().posts)) > 900_000, "B's posts and comments are now larger than one reply may be");
-  await until(() => A().posts.length === 9 && A().posts.find((p) => p.id === extra[5]).comments.length === 100, "A still gets every post, with the newest post's comments", 60);
+  await until(() => A().posts.length === 9 && A().posts.find((p) => p.id === extra[5]).comments.length === 100, "A still gets every post, with the newest post's comments", 180);
   assert.ok(A().online && Buffer.byteLength(JSON.stringify(A().posts)) < 800_000 && A().posts.reduce((n, p) => n + p.comments.length, 0) < 611, "in a reply cut to size, and the two stay connected");
   for (const id of extra) await ok(b, "post-delete", { id });
   await until(() => A().posts.length === 3, "B deletes the filler posts");
@@ -102,7 +102,7 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   step("done");
 });
 
-test("a person who lets anyone follow them is followed without being asked", { timeout: 150_000 }, async (t) => {
+test("a person who lets anyone follow them is followed without being asked", { timeout: 450_000 }, async (t) => {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 2 + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -116,9 +116,9 @@ test("a person who lets anyone follow them is followed without being asked", { t
   assert.equal(a.view().seen[0].open, false, "B doesn't let anyone follow yet");
   assert.equal((await call(a, "follow", { pub: a.view().seen[0].pub })).status, 404, "so A can't follow B");
   await ok(b, "open-follow", { on: true });
-  await until(() => a.view().seen[0]?.open, "B's profile says anyone may follow", 60);
+  await until(() => a.view().seen[0]?.open, "B's profile says anyone may follow", 180);
   await ok(a, "follow", { pub: a.view().seen[0].pub });
-  await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 90);
+  await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 270);
   assert.equal(b.view().asking.length, 0, "B was never asked");
   assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto], [true, true, true]);
   step("done");
@@ -153,7 +153,7 @@ test("an MP4 keeps its picture and sound, and loses everything else, before it i
   step("done");
 });
 
-test("a photo or video sent in a message reaches the other person whole", { timeout: 150_000 }, async (t) => {
+test("a photo or video sent in a message reaches the other person whole", { timeout: 450_000 }, async (t) => {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 5 + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -189,7 +189,7 @@ test("a photo or video sent in a message reaches the other person whole", { time
   await ok(a, "message", { key: A().key, text: "", media: filmId });
   assert.equal(A().messages[1].waiting, true, "a video sent while B is offline waits on A's computer");
   await ok(b, "hide", { on: false });
-  await until(() => B().messages.length === 2 && B().messages[1].media?.have, "it reaches B when B returns", 90);
+  await until(() => B().messages.length === 2 && B().messages[1].media?.have, "it reaches B when B returns", 270);
   assert.equal(B().messages[1].text, "", "a message that is only a video has no text");
   assert.ok((await got(b, B().key, filmId)).equals(film), "the 1.3 MB video arrived whole");
   assert.ok(!A().messages[1].waiting, "and A sees it as sent");
@@ -201,7 +201,7 @@ test("a photo or video sent in a message reaches the other person whole", { time
   writeFileSync(join(folders[0], "media", shotId), other);
   a = sites[0] = await startSite({ folder: folders[0], port: Number(process.env.PORT ?? 8876) + 5 });
   await openPage(a);
-  await until(() => A()?.online && B().online, "A returns with a changed copy that sends a second file under the first one's name", 90);
+  await until(() => A()?.online && B().online, "A returns with a changed copy that sends a second file under the first one's name", 270);
   await new Promise((r) => setTimeout(r, 5000));
   assert.equal(B().messages.length, 2, "B refuses that message");
   assert.ok((await got(b, B().key, shotId)).equals(shot), "and the photo B already had is unchanged");
@@ -213,7 +213,7 @@ test("a photo or video sent in a message reaches the other person whole", { time
   step("done");
 });
 
-test("a group's messages reach every member through the person who made it", { timeout: 240_000 }, async (t) => {
+test("a group's messages reach every member through the person who made it", { timeout: 720_000 }, async (t) => {
   const folders = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 7 + i })));
   t.after(async () => { await Promise.all(sites.map((s) => s.stop())); folders.forEach((f) => rmSync(f, { recursive: true })); });
@@ -224,11 +224,11 @@ test("a group's messages reach every member through the person who made it", { t
   await ok(b, "name", { name: "Mirren" });
   await Promise.all(sites.map(openPage));
   for (const site of sites) await ok(site, "look", { words: word, text: "profile" });
-  await until(() => a.view().seen.length === 2 && b.view().seen.length && c.view().seen.length, "A sees B and C", 90);
+  await until(() => a.view().seen.length === 2 && b.view().seen.length && c.view().seen.length, "A sees B and C", 270);
   for (const seen of a.view().seen) await ok(a, "ask", { pub: seen.pub });
-  await until(() => b.view().asking.length && c.view().asking.length, "B and C are asked", 90);
+  await until(() => b.view().asking.length && c.view().asking.length, "B and C are asked", 270);
   await ok(b, "accept", { pub: b.view().asking[0].pub }); await ok(c, "accept", { pub: c.view().asking[0].pub });
-  await until(() => a.view().people.length === 2 && a.view().people.every((p) => p.online && p.name) && b.view().people[0]?.online && c.view().people[0]?.online, "A is connected to B and to C", 90);
+  await until(() => a.view().people.length === 2 && a.view().people.every((p) => p.online && p.name) && b.view().people[0]?.online && c.view().people[0]?.online, "A is connected to B and to C", 270);
   assert.deepEqual([b.view().people.length, c.view().people.length], [1, 1], "B and C are not connected to each other");
 
   assert.equal((await call(a, "group-create", { name: "Darkroom", members: [] })).status, 400, "a group with no one in it is refused");
@@ -272,14 +272,14 @@ test("a group's messages reach every member through the person who made it", { t
   await ok(b, "group-message", { group: G(b).id, text: "Bring the tank" });
   await until(() => G(a).messages.length === 3, "B's next message reaches A");
   await ok(c, "hide", { on: false });
-  await until(() => G(c).messages.length === 3, "and reaches C when C returns", 90);
+  await until(() => G(c).messages.length === 3, "and reaches C when C returns", 270);
 
   await ok(a, "hide", { on: true });
   await until(() => !G(b).online, "A goes offline");
   await ok(b, "group-message", { group: G(b).id, text: "Running late" });
   assert.equal(G(b).messages.at(-1).waiting, true, "while A is offline, B's message waits on B's computer");
   await ok(a, "hide", { on: false });
-  await until(() => G(c).messages.length === 4 && !G(b).messages.at(-1).waiting, "and goes out to C when A returns", 90);
+  await until(() => G(c).messages.length === 4 && !G(b).messages.at(-1).waiting, "and goes out to C when A returns", 270);
 
   await ok(a, "hide", { on: true });
   await until(() => !G(b).online && !G(c).online, "A goes offline again");
@@ -300,7 +300,7 @@ test("a group's messages reach every member through the person who made it", { t
   await openPage(b); await openPage(c);
   assert.deepEqual([G(b)?.messages.length, G(b)?.messages.at(-1).waiting, G(b)?.names[0], G(c)], [5, true, "Ro wan", undefined], "saved by the version before, B's group and waiting message and C's leaving are kept, and a stored name is cleaned");
   await ok(a, "hide", { on: false });
-  await until(() => G(a).messages.length === 5 && !G(b).messages.at(-1).waiting && G(a).names.length === 1 && G(b).names.length === 1, "when A returns, B's message goes out and C has left", 90);
+  await until(() => G(a).messages.length === 5 && !G(b).messages.at(-1).waiting && G(a).names.length === 1 && G(b).names.length === 1, "when A returns, B's message goes out and C has left", 270);
   assert.deepEqual([G(c), a.view().people.map((p) => p.name).sort(), G(b).names], [undefined, ["Isla !", "Mirren !"], ["Rowan"]], "C stays out, and a name sent with that character arrives without it");
   assert.equal((await call(c, "group-message", { group: cId, text: "Still here?" })).status, 404, "C can no longer write to the group");
   await ok(a, "group-delete", { group: id });

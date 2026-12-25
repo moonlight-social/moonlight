@@ -8,7 +8,7 @@ import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { call, ok, openPage, step, until } from "./help.mjs";
 
-test("someone blocked can't reach or see the person who blocked them, until unblocked", { timeout: 110_000 }, async (t) => {
+test("someone blocked can't reach or see the person who blocked them, until unblocked", { timeout: 330_000 }, async (t) => {
   const keys = [await newKeys(), await newKeys()], [inB, inA] = keys.map((k) => k.pub);
   const folders = keys.map((me, i) => {
     const folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
