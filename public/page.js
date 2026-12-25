@@ -135,6 +135,7 @@ function nav() {
 }
 const note = () => null;
 const updateCard = h("div", { class: "update" });
+const behind = h("button", { type: "button", class: "behind", hidden: true, onclick: () => { if (route.name !== "settings") go("settings"); updateCard.scrollIntoView({ block: "center" }); } }, own("star", STAR), h("span"));
 let updating = "", drawnUpdate = "";
 function drawUpdate() {
   const u = s?.update;
@@ -152,6 +153,10 @@ function drawUpdate() {
   }
   const at = (name) => updateCard.querySelector(name), put = (name, text) => { if (at(name).textContent !== text) at(name).textContent = text; };
   updateCard.dataset.phase = phase === "installing" && u.waiting ? "waiting" : phase;
+  const news = { available: "Update", installing: `Updating ${share}%`, restart: "Restart to update", restarting: "Restarting" }[phase];
+  behind.hidden = !news;
+  behind.title = `Version ${u.next ?? u.version}`;
+  if (news && behind.lastChild.textContent !== news) behind.lastChild.textContent = news;
   updateCard.style.setProperty("--share", phase === "installing" ? share : ["current", "restart", "restarting"].includes(phase) ? 100 : 0);
   put(".title", `Version ${u.next ?? u.version}`);
   put(".say", {
@@ -997,7 +1002,7 @@ function render() {
   app.toggleAttribute("data-bare", Boolean(gate) || first);
   app.toggleAttribute("data-split", split);
   app.setAttribute("data-route", name);
-  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost && updating !== "restart" ? warn() : null].filter(Boolean));
+  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [behind, nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost && updating !== "restart" ? warn() : null].filter(Boolean));
   for (const e of app.querySelectorAll("[data-keep]")) {
     if (kept.has(e.dataset.keep)) e.value = kept.get(e.dataset.keep);
     if (e.dataset.keep === active) { e.focus(); try { e.setSelectionRange(...at); } catch {} }

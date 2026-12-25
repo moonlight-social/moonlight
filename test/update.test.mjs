@@ -151,9 +151,14 @@ test("an install with no one to fetch from says so, can be cancelled, and finish
 const lookAtCard = async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
-  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent === "Settings"), "the Settings button")).click();
+  const marker = await find(() => document.querySelector(".behind:not([hidden])"), "the update marker"), marked = [], mark = () => { if (marked.at(-1) !== marker.textContent) marked.push(marker.textContent); };
+  for (const name of ["Home", "Messages", "Search", "Contacts", "Profile", "Privacy", "Settings", "Home"]) {
+    [...document.querySelectorAll("nav button")].find((b) => b.textContent === name).click();
+    if (!marker.offsetParent) throw new Error(`no update marker on ${name}`);
+  }
+  marker.click();
   const card = await find(() => document.querySelector(".update button") && document.querySelector(".update"), "the update card"), seen = [];
-  const look = () => { const bar = card.querySelector(".bar"); seen.push([card.dataset.phase, card.querySelector(".title").textContent, card.querySelector(".say").textContent, card.querySelector(".share").textContent, bar.offsetHeight > 0, card.querySelector(".act").textContent, getComputedStyle(card.querySelector(".orbit")).animationName, card.isConnected]); };
+  const look = () => { mark(); const bar = card.querySelector(".bar"); seen.push([card.dataset.phase, card.querySelector(".title").textContent, card.querySelector(".say").textContent, card.querySelector(".share").textContent, bar.offsetHeight > 0, card.querySelector(".act").textContent, getComputedStyle(card.querySelector(".orbit")).animationName, card.isConnected]); };
   const press = () => { card.querySelector("button").click(); look(); };
   const reach = async (phase, share = "") => { await find(() => card.dataset.phase === phase && card.querySelector(".share").textContent === share, `${phase} ${share}`); look(); };
   look();
@@ -165,7 +170,7 @@ const lookAtCard = async () => {
   press();
   await reach("restart");
   press();
-  return seen;
+  return { seen, marked };
 };
 
 test("the update card answers each press at once and shows how far it has got", { timeout: 270_000 }, async (t) => {
@@ -187,9 +192,10 @@ test("the update card answers each press at once and shows how far it has got", 
   const site = await startSite({ folder, port, restart: () => { restarts++; }, updates: async (changed) => { tell = changed; return { view: () => state, install, cancel: () => stopped(), serve() {}, async stop() {} }; } });
   t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
   const open = await openBrowser(t, 1280, 900);
-  const seen = await open(`${site.url}/#key=${site.key}`, lookAtCard);
+  const { seen, marked } = await open(`${site.url}/#key=${site.key}`, lookAtCard);
   for (const line of seen) step(JSON.stringify(line));
   const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
+  assert.deepEqual(marked, ["Update", "Updating 0%", "Updating 40%", "Update", "Updating 0%", "Restart to update", "Restarting"]);
   assert.deepEqual(seen, [
     at("available", "Made-up notes.", "", false, "Install"),
     at("installing", "Downloading", "0%", true, "Cancel"),
