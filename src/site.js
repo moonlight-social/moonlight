@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { appendFileSync, closeSync, readdirSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { appendFileSync, closeSync, createReadStream, createWriteStream, readdirSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync, writeSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { endianness } from "node:os";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
@@ -20,6 +21,7 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
+const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, BLOCK = 65_536, BLOCKS = 64;
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
   stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
@@ -30,6 +32,38 @@ const ONCE = {
   stbl: ["stsd", "stts", "ctts", "stsc", "stsz", "stco", "co64", "stss"], moof: ["mfhd"], traf: ["tfhd", "tfdt"], mvex: ["mehd"], mfra: ["mfro"], edts: ["elst"], dinf: ["dref"],
 };
 const TIMED = ["mvhd", "tkhd", "mdhd"], SHOWN = ["vide", "soun"], CODEC = ["avcC", "hvcC", "av1C", "vpcC", "esds", "dOps", "dfLa", "dac3", "dec3", "wave", "chan", "colr", "pasp", "clap", "btrt", "fiel"];
+function onDisk(file, length) {
+  const held = new Map();
+  const block = (n) => {
+    let found = held.get(n);
+    if (found) held.delete(n);
+    else {
+      found = Buffer.alloc(Math.min(BLOCK, length - n * BLOCK));
+      readSync(file, found, 0, found.length, n * BLOCK);
+      if (held.size >= BLOCKS) held.delete(held.keys().next().value);
+    }
+    held.set(n, found);
+    return found;
+  };
+  const take = (at, count) => {
+    if (!(at >= 0 && at + count <= length)) throw new RangeError("Outside the file");
+    const n = Math.floor(at / BLOCK), from = at - n * BLOCK;
+    if (from + count <= BLOCK) return block(n).subarray(from, from + count);
+    const got = Buffer.alloc(count);
+    for (let done = 0; done < count;) { const here = Math.floor((at + done) / BLOCK), start = at + done - here * BLOCK; done += block(here).copy(got, done, start); }
+    return got;
+  };
+  const put = (at, bytes) => {
+    if (!(at >= 0 && at + bytes.length <= length)) throw new RangeError("Outside the file");
+    writeSync(file, bytes, 0, bytes.length, at);
+    for (let n = Math.floor(at / BLOCK); n * BLOCK < at + bytes.length; n++) { const from = Math.max(at, n * BLOCK); held.get(n)?.set(bytes.subarray(from - at, Math.min(at + bytes.length, (n + 1) * BLOCK) - at), from - n * BLOCK); }
+  };
+  return {
+    length, readUInt8: (at) => take(at, 1)[0], readUInt16BE: (at) => take(at, 2).readUInt16BE(), readUInt32BE: (at) => take(at, 4).readUInt32BE(), readInt32BE: (at) => take(at, 4).readInt32BE(), readBigUInt64BE: (at) => take(at, 8).readBigUInt64BE(),
+    toString: (coding, from, to) => take(from, to - from).toString(coding), write: (text, at, coding) => put(at, Buffer.from(text, coding)),
+    fill(value, from, to) { const some = Buffer.alloc(Math.min(1_000_000, Math.max(0, to - from)), value); for (let at = from; at < to; at += some.length) put(at, some.subarray(0, to - at)); },
+  };
+}
 function boxes(bytes, from, to) {
   const list = [];
   for (let at = from; at < to;) {
@@ -53,7 +87,7 @@ function tidy(bytes, list, level) {
   if (!list) return false;
   for (const box of list) {
     if (!KEEP[level].includes(box.type)) blank(bytes, box);
-    else if (TIMED.includes(box.type) && box.end - box.body >= 20) bytes.fill(0, box.body + 4, box.body + (bytes[box.body] === 1 ? 20 : 12));
+    else if (TIMED.includes(box.type) && box.end - box.body >= 20) bytes.fill(0, box.body + 4, box.body + (bytes.readUInt8(box.body) === 1 ? 20 : 12));
     else if (box.type === "hdlr" && box.end - box.body > 24) bytes.fill(0, box.body + 24, box.end);
   }
   return ONCE[level].every((type) => list.filter((box) => box.type === type).length < 2);
@@ -64,7 +98,7 @@ function codecs(bytes, stsd, kind) {
   if (!list?.length || list.length !== bytes.readUInt32BE(stsd.body + 4)) return false;
   for (const entry of list) {
     if (entry.end - entry.body < 28) return false;
-    const head = kind === "vide" ? 78 : [28, bytes[stsd.body] ? 28 : 44][bytes.readUInt16BE(entry.body + 8)], kids = head && entry.body + head <= entry.end && boxes(bytes, entry.body + head, entry.end);
+    const head = kind === "vide" ? 78 : [28, bytes.readUInt8(stsd.body) ? 28 : 44][bytes.readUInt16BE(entry.body + 8)], kids = head && entry.body + head <= entry.end && boxes(bytes, entry.body + head, entry.end);
     if (!kids) return false;
     bytes.fill(0, entry.body + 12, entry.body + 16);
     if (kind === "vide") bytes.fill(0, entry.body + 42, entry.body + 74);
@@ -158,6 +192,12 @@ function untag(bytes) {
 }
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
+const tidyName = (value) => {
+  const name = flat(value, 1000).toWellFormed().replace(/[\\/:*?"<>|]/g, "_").replace(/^[.\s]+/, ""), end = /\.[^.]{1,15}$/.exec(name)?.[0] ?? "";
+  return (name.length > FILE_NAME ? name.slice(0, FILE_NAME - end.length).toWellFormed() + end : name) || "File";
+};
+const comesAlone = (m) => MEDIA_TYPES.includes(m.type) && m.size <= MEDIA_MAX;
+const tidyFile = (m) => (m && isId(m.id) && [...MEDIA_TYPES, FILE].includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0 && !comesAlone(m) ? { id: m.id, type: m.type, size: m.size, name: tidyName(m.name) } : null);
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
 const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
@@ -225,7 +265,7 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 
 export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
   const stripe = stripeAt(stripeBase);
-  const { followersMax = FOLLOWERS_MAX } = limits;
+  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX } = limits;
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo"), coverFile = join(folder, "cover");
@@ -273,7 +313,35 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   for (const dir of [mediaDir, keptDir, saidDir, faceDir, groupDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key)), faceOf = (key) => join(faceDir, hashOf(key)), groupFile = (id) => join(groupDir, hashOf(id));
   const partOf = (item, from) => { const file = openSync(join(mediaDir, item.id), "r"), part = Buffer.alloc(Math.min(CHUNK, item.size - from)); try { readSync(file, part, 0, part.length, from); } finally { closeSync(file); } return part; };
-  const uploaded = new Map();
+  const uploaded = new Map(), links = new Map(), shares = new Map();
+  const hasRoom = (size) => { const { bavail, bsize } = statfsSync(folder); return bavail * bsize > size + spare; };
+  async function takeFile(request) {
+    const type = request.headers["content-type"], most = type === FILE || type === "video/mp4" ? Infinity : MEDIA_MAX, length = Number(request.headers["content-length"] ?? 0), id = randomUUID(), path = join(mediaDir, id);
+    if (type !== FILE && !MEDIA_TYPES.includes(type)) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 video");
+    if (length > most) throw new Refusal(413, "Too large");
+    if (!hasRoom(length)) throw new Refusal(507, "Not enough space");
+    let size = 0;
+    try {
+      await pipeline(request, async function* (parts) { for await (const part of parts) { size += part.length; if (size > most) throw new Refusal(413, "Too large"); yield part; } }, createWriteStream(path, { mode: 0o600 }));
+      if (!size) throw new Refusal(400, "That file is empty");
+      if (!playable(path, type, size)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
+    } catch (e) { rmSync(path, { force: true }); throw e.code === "ENOSPC" ? new Refusal(507, "Not enough space") : e; }
+    uploaded.set(id, { id, type, size });
+    return { id };
+  }
+  function playable(path, type, size) {
+    if (!type.startsWith("video/")) return true;
+    const film = openSync(path, "r+");
+    try { const bytes = onDisk(film, size); return type === "video/mp4" ? untag(bytes) : size >= 4 && bytes.readUInt32BE(0) === 0x1a45dfa3; }
+    catch (e) { if (e instanceof RangeError) return false; throw e; }
+    finally { closeSync(film); }
+  }
+  function saveLink(path, media) {
+    const id = randomBytes(24).toString("base64url");
+    links.set(id, { path, media });
+    setTimeout(() => links.delete(id), LINK_LASTS).unref();
+    return `/file/${id}`;
+  }
   const ownMedia = new Set([...[...data.posts, ...data.owed].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
   for (const name of readdirSync(mediaDir)) if (!ownMedia.has(name)) rmSync(join(mediaDir, name), { force: true });
   for (const g of Object.values(data.groups ?? {})) for (const m of g.messages) m.to ??= g.members.filter((k) => k !== m.by);
@@ -299,6 +367,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
   const followers = () => Object.values(data.people).filter((person) => person.follower).length;
   const view = () => ({
+    getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
     state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), openFollow: data.openFollow, followers: followers(), followersMax,
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
@@ -579,6 +648,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     hello(key);
     deliver(key);
     fetchSaid(key);
+    fetchSaid(key, true);
     tellGroups(key);
     sendGroups(key);
   }
@@ -644,18 +714,25 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     m.changed = randomUUID();
     if (m.gone) delete m.waiting;
   }
+  const partFile = (key, media) => join(saidOf(key), `${media.id}.part`);
   function dropFile(key, m) {
-    if (m.media) rmSync(join(m.mine ? mediaDir : saidOf(key), m.media.id), { force: true });
+    if (!m.media) return;
+    rmSync(join(m.mine ? mediaDir : saidOf(key), m.media.id), { force: true });
+    if (!m.mine) { rmSync(partFile(key, m.media), { force: true }); shares.delete(m.media.id); }
   }
   const delivering = new Set(), redeliver = new Set();
   async function deliver(key) {
     if (delivering.has(key)) return void redeliver.add(key);
     delivering.add(key);
+    const passed = new Set();
     try {
-      for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => x.waiting)); ) {
+      for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => x.waiting && !passed.has(x.id))); ) {
+        const large = m.media && !comesAlone(m.media);
         if (!m.tried) { m.tried = true; save(); }
-        if (!(await callSite(key, { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) }, m.id)).ok) break;
-        delete m.waiting; delete m.tried;
+        const sent = await callSite(key, large ? { ask: "file", text: m.text, media: m.media, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) } : { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) }, m.id);
+        if (!sent.ok && large && sent.full !== true) { passed.add(m.id); m.refused = true; save(); show(); continue; }
+        if (!sent.ok) break;
+        delete m.waiting; delete m.tried; delete m.refused;
         save(); show();
       }
       for (const m of data.people[key]?.messages.filter((x) => x.mine && x.changed && !x.waiting) ?? []) if (isHere(key)) await sendChange(m, () => callSite(key, { ask: "revise", message: m.id, ...changeOf(m) }));
@@ -712,8 +789,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     if (held > HELD_MAX) return socket.destroy();
     if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
     if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
-    else if (call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) {
-      const media = tidyMedia(call.media), had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id);
+    else if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media))) {
+      const media = call.ask === "file" ? tidyFile(call.media) : tidyMedia(call.media), had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id);
       if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
       else if (!had && !(media && person.messages.some((m) => !m.mine && m.media?.id === media.id))) {
         person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
@@ -876,31 +953,52 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     } catch {} finally { fetching.delete(key); if (again.delete(key)) fetchPosts(key); }
   }
   const saying = new Set();
-  async function fetchSaid(key) {
-    if (saying.has(key) || !isHere(key)) return;
-    saying.add(key);
+  let shareShown = 0;
+  function showShare(media, got) {
+    const share = Math.floor((got / media.size) * 100);
+    if (shares.get(media.id) === share || (shares.has(media.id) && Date.now() - shareShown < 500)) return;
+    shares.set(media.id, share);
+    shareShown = Date.now();
+    show();
+  }
+  async function fetchSaid(key, pressed = false) {
+    const lane = `${key} ${pressed}`;
+    if (saying.has(lane) || !isHere(key)) return;
+    saying.add(lane);
+    const next = () => data.people[key]?.messages.find((x) => !x.mine && x.media && !x.media.have && !x.media.gone && (pressed ? x.media.asked : comesAlone(x.media) && !x.media.asked && !x.media.press))?.media;
     try {
       mkdirSync(saidOf(key), { recursive: true, mode: 0o700 });
-      for (let m; isHere(key) && (m = data.people[key]?.messages.find((x) => !x.mine && x.media && !x.media.have && !x.media.gone)?.media); ) {
-        const held = data.people[key].messages.reduce((sum, x) => sum + (!x.mine && x.media?.have ? x.media.size : 0), 0), part = join(saidOf(key), `${m.id}.part`);
+      for (let m; isHere(key) && (m = next()); ) {
+        const { asked } = m, part = partFile(key, m), whole = join(saidOf(key), m.id);
+        const held = data.people[key].messages.reduce((sum, x) => sum + (!x.mine && x.media?.have && !x.media.press && comesAlone(x.media) ? x.media.size : 0), 0);
+        let got = existsSync(part) ? statSync(part).size : 0;
+        if (got > m.size) { truncateSync(part); got = 0; }
         try {
-          if (held + m.size > KEPT_MAX || existsSync(join(saidOf(key), m.id))) throw new Error("full");
-          writeFileSync(part, "", { mode: 0o600 });
-          for (let got = 0; got < m.size; ) {
+          if (existsSync(whole)) throw new Error("full");
+          if (!hasRoom(m.size - got)) throw Object.assign(new Error("full"), { code: "ENOSPC" });
+          if (!pressed && held + m.size > keptMax) { m.press = true; save(); show(); continue; }
+          if (!got) writeFileSync(part, "", { mode: 0o600 });
+          while (got < m.size) {
+            if (pressed) showShare(m, got);
             const sent = await askSite(key, { ask: "said", media: m.id, from: got });
+            if (!data.people[key]?.messages.some((x) => x.media === m)) throw new Error("deleted");
+            if (m.asked !== asked) break;
             if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) throw new Error("gone");
             appendFileSync(part, sent.bytes); got += sent.bytes.length;
           }
-          if (!data.people[key]?.messages.some((x) => x.media === m)) throw new Error("deleted");
-          renameSync(part, join(saidOf(key), m.id));
+          if (m.asked !== asked) continue;
+          renameSync(part, whole);
           m.have = true;
+          delete m.asked;
         } catch (e) {
           if (e instanceof Refusal) throw e;
-          m.gone = true;
-        } finally { rmSync(part, { force: true }); }
+          if (e.code === "ENOSPC") { delete m.asked; Object.assign(m, { press: true, trouble: "Not enough space" }); }
+          else { m.gone = true; rmSync(part, { force: true }); }
+        }
+        shares.delete(m.id);
         save(); show();
       }
-    } catch {} finally { saying.delete(key); }
+    } catch { if (isHere(key)) setTimeout(() => fetchSaid(key, pressed), 5000).unref(); } finally { saying.delete(lane); }
   }
   const tellGroups = (key) => {
     if (!isHere(key)) return;
@@ -1147,13 +1245,6 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         line.socket.once("drain", () => { line.full = false; });
       }
       return { type: "application/json", bytes: '{"ok":true}' };
-    } else if (action === "media") {
-      if (!MEDIA_TYPES.includes(type) || !body.length) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
-      const id = randomUUID();
-      if (type === "video/mp4" ? !untag(body) : type === "video/webm" && (body.length < 4 || body.readUInt32BE(0) !== 0x1a45dfa3)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
-      writeFileSync(join(mediaDir, id), body, { mode: 0o600 });
-      uploaded.set(id, { id, type, size: body.length });
-      return { type: "application/json", bytes: JSON.stringify({ id }) };
     } else {
       const ask = JSON.parse(body.toString() || "{}");
       if (action === "my-photo" || action === "my-cover") {
@@ -1165,6 +1256,11 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         const mine = Object.hasOwn(data.groups, ask.group), g = mine ? data.groups[ask.group] : Object.hasOwn(data.joined, ask.group) && data.joined[ask.group], kind = mine ? g.photoType : g?.faceId && g.faceType;
         if (!kind) throw new Refusal(404, "No picture");
         return { type: kind, bytes: readFileSync(mine ? groupFile(ask.group) : faceOf(ask.group)) };
+      }
+      if (action === "file-open") {
+        const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && (x.mine || x.media.have));
+        if (!m) throw new Refusal(404, "No such file");
+        return { type: "application/json", bytes: JSON.stringify({ url: saveLink(join(m.mine ? mediaDir : saidOf(ask.key), m.media.id), m.media) }) };
       }
       if (action === "media-get") {
         if (!isId(ask.id)) throw new Refusal(404, "No such file");
@@ -1181,6 +1277,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         const ids = Array.isArray(ask.media) ? ask.media : [];
         if (ids.length > MEDIA_NEW) throw new Refusal(400, "A post holds one photo or video");
         const media = ids.map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
+        if (!media.every(comesAlone)) throw new Refusal(400, "A post holds a photo or video of up to 50 MB");
         if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
         const asked = ask.price !== undefined && ask.price !== null, title = flat(ask.title, TITLE), price = asked && data.pay ? tidyPrice({ amount: ask.price, currency: data.pay.currency }) : null;
         if (asked && !data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
@@ -1389,9 +1486,15 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         else if (action === "message") {
           const text = clip(ask.text, 2000), media = uploaded.get(ask.media);
           if (!text && !media) throw new Refusal(400, "Write a message");
-          if (media) uploaded.delete(media.id);
+          if (media) { uploaded.delete(media.id); if (!comesAlone(media)) media.name = tidyName(ask.name); }
           person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, tried: false, ...(media && { media }), ...(isMessageId(ask.re?.id) && { re: { id: ask.re.id, mine: ask.re.mine === true } }) });
           deliver(ask.key);
+        } else if (action === "file-get" || action === "file-stop") {
+          const media = person.messages.find((x) => !x.mine && x.id === ask.id)?.media;
+          if (!media || media.have || media.gone || (comesAlone(media) && !media.press)) throw new Refusal(404, "No such file");
+          delete media.trouble;
+          if (action === "file-get") { media.asked ??= randomUUID(); fetchSaid(ask.key, true); }
+          else { delete media.asked; rmSync(partFile(ask.key, media), { force: true }); shares.delete(media.id); }
         } else if (action === "message-edit" || action === "message-delete") {
           const m = person.messages.find((x) => x.id === ask.id && x.mine === (ask.mine === true) && !x.gone), remove = action === "message-delete", text = clip(ask.text, 2000);
           if (!m || (!remove && !m.mine)) throw new Refusal(404, "That message has gone");
@@ -1430,7 +1533,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
 
   async function openDoor() {
-    door = createServer((request, response) => answerPage(request, response, false));
+    door = createServer({ requestTimeout: 0 }, (request, response) => answerPage(request, response, false));
     await new Promise((r, no) => door.once("error", no).listen(0, "127.0.0.1", r));
     tor = startTor({ folder, port: door.address().port, onChange: (now) => { link = { ...now, qr: now.address && qrOf(`http://${now.address}`) }; show(); } });
   }
@@ -1525,6 +1628,12 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         const [name, type] = files[request.url];
         return response.writeHead(200, { "content-type": type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; manifest-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }).end(readFileSync(new URL(name, PAGE)));
       }
+      if (request.method === "GET" && request.url.startsWith("/file/")) {
+        const link = links.get(request.url.slice(6));
+        if (!link || !existsSync(link.path)) return json(404, { error: "Nothing here" });
+        response.writeHead(200, { "content-type": FILE, "content-length": link.media.size, "cache-control": "no-store", "content-security-policy": "default-src 'none'; sandbox", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(link.media.name ?? link.media.type.replace("/", ".")).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` });
+        return void (await pipeline(createReadStream(link.path), response).catch(() => {}));
+      }
       if (!here && request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
@@ -1552,11 +1661,12 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         return settle();
       }
       if (request.method !== "POST" || !request.url.startsWith("/api/")) return json(404, { error: "Nothing here" });
-      const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, action === "media" ? MEDIA_MAX : PHOTO_MAX), request.headers["content-type"]);
+      if (request.url === "/api/media") return json(200, await takeFile(request));
+      const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, PHOTO_MAX), request.headers["content-type"]);
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
     } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work" }); }
   }
-  const page = createServer((request, response) => answerPage(request, response, true));
+  const page = createServer({ requestTimeout: 0 }, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   if (data.broadcast) settle();
   if (data.phonesOn) settleDoor();

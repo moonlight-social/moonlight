@@ -50,6 +50,7 @@ const PATHS = {
   back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M4 12l16-8-6 16-3-7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', group: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5M16 14.2c2.8 0 5 1.6 5 4.3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2.2 2 3.5 2s2.5-.7 3.5-2M9 9.5v.6M15 9.5v.6"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', call: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>', videooff: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M3 3l18 18"/>', shrink: '<path d="M6 9l6 6 6-6"/>', open: '<path d="M6 15l6-6 6 6"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
+  clip: '<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.6 1.6 0 0 1-2.3-2.3L15 7.3"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>', down: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
@@ -227,7 +228,7 @@ const EMOJI = "😀 😂 🥰 😍 😊 😉 😎 🤔 😅 😭 😡 😴 👍 
 const emojis = (input) => (ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null);
 const emojiKey = () => h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile"));
 const kindIn = (media) => (media?.type.startsWith("video/") ? "Video" : "Photo");
-const lineOf = (m) => (m.gone ? "Deleted" : m.text || kindIn(m.media));
+const lineOf = (m) => (m.gone ? "Deleted" : m.text || m.media?.name || kindIn(m.media));
 const sameMessage = (x, m) => x?.id === m.id && x.mine === m.mine;
 const picking = (m) => ui.acting && sameMessage(ui.acting, m);
 const drafts = new Map();
@@ -240,11 +241,11 @@ function writingIn(at, messages) {
   if (!m) ui.writing = null;
   return m ? { ...ui.writing, m } : null;
 }
-function bubble(m, { at, messages, nameFor, shown, remove, forAll }) {
+function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll }) {
   const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
   const act = (icon, label, run) => round(icon, label, run, "bare");
   return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
-    h("div", { class: `bub ${m.mine ? "mine" : ""} ${shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
+    h("div", { class: `bub ${m.mine ? "mine" : ""} ${asFile ? "doc" : shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
       m.mine || !messages.group ? null : h("strong", { class: "from", text: m.name || "Someone" }),
       quoted ? h("div", { class: `quote ${quoted.mine ? "own" : ""}` }, h("strong", { text: quoted.mine ? "You" : nameFor(quoted) }), h("span", { class: "one", text: lineOf(quoted) })) : null,
       shown, m.gone ? h("span", { text: "Deleted" }) : m.text ? h("span", { text: m.text }) : null),
@@ -316,9 +317,9 @@ function chat() {
   const them = nameOf(p), kids = [];
   p.messages.forEach((m, i) => {
     if (!i || !sameDay(m.at, p.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
-    const shown = m.media ? mediaOf(p.key, m.media, true) : null;
-    if (shown) shown.onload = shown.onloadedmetadata = () => { const t = shown.closest(".thread"); if (t && t.scrollHeight - t.scrollTop - t.clientHeight < shown.clientHeight + 80) t.scrollTop = t.scrollHeight; };
-    kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), heldLine(m, p.online, them));
+    const asFile = m.media && isFile(m.media), shown = asFile ? fileOf(p, m) : m.media ? mediaOf(p.key, m.media, true) : null;
+    if (shown && !asFile) shown.onload = shown.onloadedmetadata = () => { const t = shown.closest(".thread"); if (t && t.scrollHeight - t.scrollTop - t.clientHeight < shown.clientHeight + 80) t.scrollTop = t.scrollHeight; };
+    kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, asFile, forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), heldLine(m, p.online, them));
   });
   if (!kids.length) kids.push(h("span", { class: "day", text: `Their profile: ${p.text}` }));
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
@@ -347,7 +348,7 @@ function chat() {
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
     composer({ at: p.key, to: them, messages: p.messages, nameFor: () => them, send: (text, re) => act("message", { key: p.key, text, re: re && { id: re.id, mine: re.mine } }), edit: (m, text) => act("message-edit", { key: p.key, id: m.id, mine: true, text }),
-      extra: round("photo", "Photo or video", () => openMaker(p.key), "bare") }));
+      extra: round("clip", "Attach a file", () => openMaker(p.key), "bare") }));
 }
 
 async function loadMine(what = "mine") {
@@ -394,6 +395,37 @@ function shared() {
   const list = s.people.filter((p) => p.shares);
   return h("section", {}, h("h2", { text: "Shared with you", style: "margin-bottom:8px" }),
     list.length ? list.map((p) => h("button", { type: "button", class: "plain", onclick: () => go("theirs", p.key) }, avatar(p), h("span", { class: "grow" }, h("strong", { text: `${nameOf(p)}'s posts` }), h("br"), h("span", { class: "small soft", text: p.online ? "Online now" : "Offline" })))) : h("p", { class: "small soft", text: "No one yet" }));
+}
+const sizeOf = (bytes) => { const at = Math.min(3, Math.max(0, Math.floor(Math.log10(bytes) / 3))), size = bytes / 1000 ** at; return `${size < 10 && at ? size.toFixed(1) : Math.round(size)} ${["bytes", "KB", "MB", "GB"][at]}`; };
+const isFile = (m) => !KINDS.includes(m.type) || m.size > FILE_MAX || (m.press && !m.have);
+const FILMS = /\.(mp4|m4v|mov|webm|avi|mkv)$/i, PICTURES = /\.(jpe?g|png|webp|gif|hei[cf]|tiff?|dng|avif)$/i;
+const fileIcon = (type, name = "") => ico(type.startsWith("video/") || FILMS.test(name) ? "video" : type.startsWith("image/") || PICTURES.test(name) ? "photo" : "file", 24);
+const wanted = new Set();
+async function saveFile(key, id) {
+  const r = await call("file-open", { key, id }), got = await r.json();
+  if (!r.ok) { ui.note = got.error; return render(); }
+  h("a", { href: got.url, download: "" }).click();
+}
+function saveReady() {
+  for (const p of s.people) for (const m of p.messages) if (m.media?.have && !m.mine && wanted.delete(m.media.id)) saveFile(p.key, m.media.id);
+}
+const shareOf = (id, size) => `${s.getting[id] ?? 0}% of ${sizeOf(size)}`;
+function drawGetting() {
+  for (const e of document.querySelectorAll("[data-getting]")) {
+    const id = e.dataset.getting, said = e.querySelector("[data-size]");
+    if (said) said.textContent = shareOf(id, Number(said.dataset.size));
+    e.style.setProperty("--share", s.getting[id] ?? 0);
+  }
+}
+function fileOf(p, message) {
+  const m = message.media, coming = m.asked && p.online, name = m.name ?? kindIn(m);
+  const told = m.gone ? "Unavailable" : m.asked ? (coming ? shareOf(m.id, m.size) : `Downloads when ${nameOf(p)} is online`) : m.trouble ?? sizeOf(m.size);
+  return h("div", { class: "file", "data-getting": m.asked ? m.id : undefined, style: `--share:${m.asked ? s.getting[m.id] ?? 0 : 0}` }, fileIcon(m.type, m.name),
+    h("div", { class: "grow" }, h("strong", { text: name }), h("small", { "data-size": coming ? String(m.size) : undefined, text: told }), m.asked ? h("div", { class: "got", "aria-hidden": "true" }, h("i")) : null),
+    message.mine || m.gone ? null
+      : m.have ? round("down", "Save", () => saveFile(p.key, m.id), "bare")
+        : m.asked ? round("close", "Cancel", () => { wanted.delete(m.id); act("file-stop", { key: p.key, id: message.id }); }, "bare")
+          : round("down", "Download", () => { wanted.add(m.id); act("file-get", { key: p.key, id: message.id }); }, "bare"));
 }
 const blobs = new Map();
 function mediaOf(key, m, said) {
@@ -496,7 +528,7 @@ function stopCamera() {
 }
 function drop() {
   for (const url of [make.url, make.outUrl]) if (url) URL.revokeObjectURL(url);
-  Object.assign(make, { file: null, url: null, out: null, outUrl: null, img: null, zoom: 1, shape: 0 });
+  Object.assign(make, { asIs: false, file: null, url: null, out: null, outUrl: null, img: null, zoom: 1, shape: 0 });
 }
 function closeMaker(sure) {
   if (!make) return;
@@ -510,19 +542,25 @@ function closeMaker(sure) {
 }
 async function take(file, clean) {
   const m = make, type = kindOf(file);
-  if (!KINDS.includes(type) || (!clean && type === "video/webm")) { m.note = "Use a JPEG, PNG, WebP or MP4"; return drawMaker(); }
-  if (file.size > FILE_MAX) { m.note = "Over the 50MB limit"; return drawMaker(); }
+  if (!KINDS.includes(type) || (!clean && type === "video/webm")) { if (m.to) return sendAsIs(file); m.note = "Use a JPEG, PNG, WebP or MP4"; return drawMaker(); }
+  if (!m.to && file.size > FILE_MAX) { m.note = "Over the 50MB limit"; return drawMaker(); }
   drop();
   Object.assign(m, { file, clean, url: URL.createObjectURL(file), video: type.startsWith("video/"), note: "", step: "frame" });
   if (!m.video) {
     const img = new Image();
     img.src = m.url;
-    try { await img.decode(); } catch { if (make !== m) return; drop(); m.step = "pick"; m.note = "That photo can't be opened."; return drawMaker(); }
+    try { await img.decode(); } catch { if (make !== m) return; if (m.to) return sendAsIs(file); drop(); m.step = "pick"; m.note = "That photo can't be opened."; return drawMaker(); }
     if (make !== m) return;
     Object.assign(m, { img, w: img.naturalWidth, h: img.naturalHeight, cx: img.naturalWidth / 2, cy: img.naturalHeight / 2 });
   }
   drawMaker();
 }
+function sendAsIs(file) {
+  drop();
+  Object.assign(make, { asIs: true, file, out: file, video: false, note: "", step: "text" });
+  drawMaker();
+}
+const hidesPlace = (file) => /^(image|video)\//.test(file.type) || FILMS.test(file.name) || PICTURES.test(file.name);
 async function plain(file) {
   const img = new Image(), url = URL.createObjectURL(file);
   img.src = url;
@@ -618,13 +656,14 @@ async function share() {
   const preview = m.out && price !== undefined ? await tiny(m) : null;
   if (make !== m) return;
   if (m.out) {
-    const r = await call("media", m.out, kindOf(m.out));
+    const r = await call("media", m.out, m.asIs ? "application/octet-stream" : kindOf(m.out));
     if (make !== m) return;
+    if (r.status === 400 && m.to && m.video && !m.asIs) { m.busy = false; return sendAsIs(m.file); }
     if (!r.ok) return failed(r);
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.re && { re: m.re }) }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.re && { re: m.re }) }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   if (m.re) ui.writing = null;
@@ -642,16 +681,16 @@ function pricing(m) {
 }
 function drawMaker() {
   const m = make, back = (run) => round("back", "Back", () => m.busy || run(), "bare"), go = (label, run) => h("button", { type: "button", class: "do", disabled: m.busy, text: label, onclick: run });
-  const file = (label, cls, more = {}) => h("label", { class: `btn pick ${cls}` }, label, h("input", { type: "file", accept: KINDS.filter((kind) => kind !== "video/webm").join(","), onchange: (e) => e.target.files[0] && take(e.target.files[0]), ...more }));
+  const file = (label, cls, more = {}) => h("label", { class: `btn pick ${cls}` }, label, h("input", { type: "file", accept: m.to ? undefined : KINDS.filter((kind) => kind !== "video/webm").join(","), onchange: (e) => e.target.files[0] && take(e.target.files[0]), ...more }));
   const to = m.to && s.people.find((p) => p.key === m.to), title = to ? nameOf(to) : "New post", max = to ? 2000 : TEXT_MAX;
   let bar, body;
   if (m.step === "pick") {
     bar = [round("close", "Close", () => closeMaker(), "bare"), title];
     body = h("div", { class: "drop", ondragover: (e) => e.preventDefault(), ondrop: (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); } },
-      ico("photo", 56), h("p", { text: HERE ? "Drag a photo or video here" : "Choose a photo or video" }),
+      ico(to ? "clip" : "photo", 56), h("p", { text: `${HERE ? "Drag" : "Choose"} a ${to ? "file" : "photo or video"}${HERE ? " here" : ""}` }),
       h("div", { class: "acts" }, file(HERE ? "Choose from this computer" : "Choose from this device", "red"),
         CAMERA ? h("button", { type: "button", class: "btn", onclick: startCamera }, ico("camera", 18), "Use the camera") : HERE ? null : [file("Take a photo", "", { accept: "image/*", capture: "environment" }), file("Record a video", "", { accept: "video/*", capture: "environment" })]),
-      h("p", { class: "tiny soft", text: "Upload limit 50MB" }),
+      to ? null : h("p", { class: "tiny soft", text: "Upload limit 50MB" }),
       to ? null : h("button", { type: "button", class: "link", text: "Post text only", onclick: () => { Object.assign(m, { step: "text", note: "" }); drawMaker(); } }));
   } else if (m.step === "camera") {
     const view = h("video", { class: "live", autoplay: true, muted: true, playsInline: true }), time = h("span", { class: "small", role: "timer" });
@@ -677,8 +716,8 @@ function drawMaker() {
     }
   } else {
     const counted = () => `${m.text.length.toLocaleString()} / ${max.toLocaleString()}`, count = h("span", { class: "tiny soft", text: counted() });
-    bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
-    body = h("div", { class: `write ${m.out ? "" : "solo"}` }, m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
+    bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); if (m.asIs) drop(); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
+    body = h("div", { class: `write ${m.out && !m.asIs ? "" : "solo"}` }, m.asIs ? h("div", { class: "file" }, fileIcon(m.file.type, m.file.name), h("div", { class: "grow" }, h("strong", { text: m.file.name }), h("small", { text: sizeOf(m.file.size) }), hidesPlace(m.file) ? h("small", { text: "Keeps hidden details, such as location" }) : null)) : m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
       h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
         h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? null : pricing(m)));
   }
@@ -1052,7 +1091,8 @@ function render() {
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();
-  const now = JSON.stringify([s && { ...s, update: Boolean(s.update) }, route, ui, lost, gate]);
+  drawGetting();
+  const now = JSON.stringify([s && { ...s, getting: 0, update: Boolean(s.update) }, route, ui, lost, gate]);
   if (now === last) return;
   const playing = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
   if (playing) return void playing.addEventListener("pause", render, { once: true });
@@ -1099,7 +1139,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); syncCall(); render(); if (aside && s.pay && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s.pay && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (s?.call) { s.call = null; syncCall(); }
