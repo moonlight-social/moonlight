@@ -40,8 +40,6 @@ test("people host themselves, meet, and are reachable only while online", { time
   step("asking for a photo");
   const photo = new Uint8Array(900_000).map((_, i) => i * 7);
   await ok(b, "photo", photo, "image/png");
-  assert.equal((await call(a, "their-photo", { key: inA })).status, 403, "not shared yet");
-  await ok(b, "share", { key: inB, on: true });
   const began = Date.now();
   assert.deepEqual(new Uint8Array(await (await ok(a, "their-photo", { key: inA })).arrayBuffer()), photo);
   await until(() => a.view().people[0].faceId, "A's computer keeps B's photo, to show beside B's name");
@@ -57,7 +55,7 @@ test("people host themselves, meet, and are reachable only while online", { time
   assert.equal((await call(a, "their-photo", { key: inA })).status, 403, "withdrawn");
   await until(() => !a.view().people[0].faceId, "and A's computer drops the photo it kept");
   assert.equal((await call(a, "their-face", { key: inA })).status, 404);
-  step("and refused before it was shared and after it was withdrawn");
+  step("and refused after it was withdrawn");
 
   const meA = JSON.parse(readFileSync(join(folders[0], "data.json"))).me, secret = await shared(meA, inA);
   const line = async (label) => HyperDHT.keyPair(Buffer.from(await derive(secret, label)));

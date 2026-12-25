@@ -26,8 +26,9 @@ test("names, pages, unread counts, declining and hiding", { timeout: 660_000 }, 
   await ok(b, "accept", { pub: b.view().asking[0].pub });
   const A = () => a.view().people[0], B = () => b.view().people[0];
   await until(() => A()?.name === "Mirren" && B()?.name === "Rowan", "once met, each learns the other's name");
-  assert.deepEqual([A().shares, B().shares, A().text, B().text], [false, false, "introduction B", "introduction A"], "and keeps the description they connected under");
+  assert.deepEqual([A().text, B().text], ["introduction B", "introduction A"], "and keeps the description they connected under");
   await until(() => A().online && B().online, "and they are connected");
+  await until(() => A().shares && B().shares, "each is told they may see the other's posts, with nothing ticked");
 
   await ok(a, "note", { key: A().key, text: "  Met on the canal walk  " });
   assert.equal(A().note, "Met on the canal walk", "A keeps a note about B");
@@ -38,9 +39,6 @@ test("names, pages, unread counts, declining and hiding", { timeout: 660_000 }, 
   assert.equal("note" in A(), false, "and is removed when cleared");
   await ok(a, "read", { key: A().key });
   await ok(b, "page-save", { title: "Winter on the estuary", text: "Twelve photographs." });
-  assert.equal((await call(a, "their-page", { key: A().key })).status, 403, "B's page isn't shared yet");
-  await ok(b, "share", { key: B().key, on: true });
-  await until(() => A().shares, "A is told B's page is open to them");
   assert.deepEqual(await (await ok(a, "their-page", { key: A().key })).json(), { title: "Winter on the estuary", text: "Twelve photographs.", hasPhoto: false, hasCover: false });
   await ok(b, "share", { key: B().key, on: false });
   await until(() => !A().shares, "and told when it is withdrawn");

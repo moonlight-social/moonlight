@@ -40,11 +40,8 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   await ok(b, "post-create", { text: "First light on the estuary", media: [filmId] });
   await ok(b, "post-create", { text: "The same morning", media: [shotId] });
   assert.deepEqual(b.view().posts.map((p) => p.media.length), [1, 1], "each post holds its one file");
-  await new Promise((r) => setTimeout(r, 3000));
-  assert.deepEqual(A().posts ?? [], [], "nothing reaches A before B lets them open the page");
-
-  await ok(b, "share", { key: B().key, on: true });
-  await until(() => A().posts?.length === 2 && A().posts.every((p) => p.media.every((m) => m.have)), "once B shares, both posts and their files reach A");
+  assert.deepEqual([A().mayPhoto, B().mayPhoto], [true, true], "each has access to the other's posts from the start");
+  await until(() => A().posts?.length === 2 && A().posts.every((p) => p.media.every((m) => m.have)), "both posts and their files reach A with nothing ticked");
   assert.deepEqual(A().posts.map((p) => p.text), ["The same morning", "First light on the estuary"]);
   const got = async (id) => Buffer.from(await (await ok(a, "media-get", { key: A().key, id })).arrayBuffer());
   assert.ok((await got(filmId)).equals(film), "the 1.3 MB video arrived whole");
@@ -99,6 +96,9 @@ test("posts reach the people who may open a page, and stay with them", { timeout
 
   await ok(b, "share", { key: B().key, on: false });
   await until(() => !A().shares && !A().posts.length, "when B stops sharing, A's copies of B's posts go");
+  await ok(b, "post-create", { text: "Not for A" });
+  await new Promise((r) => setTimeout(r, 3000));
+  assert.deepEqual(A().posts, [], "and a later post doesn't reach A");
   step("done");
 });
 
@@ -120,7 +120,7 @@ test("a person who lets anyone follow them is followed without being asked", { t
   await ok(a, "follow", { pub: a.view().seen[0].pub });
   await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 270);
   assert.equal(b.view().asking.length, 0, "B was never asked");
-  assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto], [true, true, true]);
+  assert.deepEqual([a.view().people[0].following, b.view().people[0].follower, b.view().people[0].mayPhoto, a.view().people[0].mayPhoto], [true, true, true, false], "a follower sees the posts of the person they follow, who doesn't see theirs");
   step("done");
 });
 

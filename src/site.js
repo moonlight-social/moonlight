@@ -463,8 +463,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
       const following = Boolean(data.follows[pub]);
-      data.people[key] ??= { name, text, mayPhoto: follower, messages: [], ...(follower && { follower: true }), ...(following && { following: true }) };
-      if (!follower && !following) { delete data.people[key].follower; delete data.people[key].following; }
+      data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(follower && { follower: true }), ...(following && { following: true }) };
+      if (!follower && !following) { if (data.people[key].following) data.people[key].mayPhoto = true; delete data.people[key].follower; delete data.people[key].following; }
       delete data.follows[pub];
       linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
