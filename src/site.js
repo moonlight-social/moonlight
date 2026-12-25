@@ -276,6 +276,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const uploaded = new Map();
   const ownMedia = new Set([...[...data.posts, ...data.owed].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
   for (const name of readdirSync(mediaDir)) if (!ownMedia.has(name)) rmSync(join(mediaDir, name), { force: true });
+  for (const g of Object.values(data.groups ?? {})) for (const m of g.messages) m.to ??= g.members.filter((k) => k !== m.by);
   const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
   save();
 
@@ -526,6 +527,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     page?.end();
     if (tell && isHere(key)) callSite(key, { ask: "call-end", call: id }).catch(() => {});
     show();
+    restartWhenFree();
+  }
+  let leaving = false;
+  function restartWhenFree() {
+    if (leaving || calling || !restart || updater?.view().state !== "restart") return;
+    leaving = true;
+    setTimeout(restart, 900);
   }
   function talk() {
     clearTimeout(calling.timer);
@@ -697,7 +705,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     }
   }
   function answer(key, socket, call) {
-    if (typeof call.id !== "string" || call.id.length > 64) return;
+    if (!isMessageId(call.id)) return;
     const person = data.people[key];
     let reply = { ok: false }, bytes;
     const held = heldFor(socket);
@@ -735,7 +743,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       }
       save(); show();
       reply = { ok: true };
-    } else if (call.ask === "group-say" && isId(call.group) && Object.hasOwn(data.joined, `${key}:${call.group}`) && typeof call.message?.id === "string" && call.message.id.length <= 64 && clip(call.message.text, 2000)) {
+    } else if (call.ask === "group-say" && isId(call.group) && Object.hasOwn(data.joined, `${key}:${call.group}`) && isMessageId(call.message?.id) && clip(call.message.text, 2000)) {
       const g = data.joined[`${key}:${call.group}`];
       if (!g.dropped?.includes(call.message.id) && !g.messages.some((m) => m.id === call.message.id)) {
         g.messages.push({ id: call.message.id, ...(isMessageId(call.message.stamp) && { stamp: call.message.stamp }), name: flat(call.message.name, 40), ...(call.message.host === true && { host: true }), text: clip(call.message.text, 2000), at: Date.now(), ...(isMessageId(call.message.re) && { re: { id: call.message.re } }) });
@@ -902,6 +910,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   function keepOwed(g) {
     for (const m of g.messages) {
       m.left = m.left.filter((key) => g.members.includes(key));
+      m.to = m.to.filter((key) => g.members.includes(key));
       if (m.owe) m.owe = m.owe.filter((key) => g.members.includes(key));
     }
   }
@@ -919,7 +928,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       }
       for (const [id, g] of Object.entries(data.groups)) for (const m of g.messages.filter((x) => x.owe?.includes(key) && !x.left.includes(key))) {
         const now = m.changed;
-        if (!isHere(key) || !(await callSite(key, { ask: "group-fix", group: id, message: m.id, stamp: m.stamp, own: m.by === key, ...changeOf(m) })).ok) return;
+        if (!isHere(key)) return;
+        if (!(await callSite(key, { ask: "group-fix", group: id, message: m.id, stamp: m.stamp, own: m.by === key, ...changeOf(m) })).ok) continue;
         if (m.changed === now) m.owe = m.owe.filter((k) => k !== key);
         save();
       }
@@ -945,13 +955,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     change(m, text);
     m.changed = randomUUID();
     if (m.gone) m.left = [];
-    m.owe = g.members.filter((k) => m.gone || k !== m.by);
+    m.owe = g.members.filter((k) => m.to.includes(k) || (m.gone && k === m.by));
     save(); show();
     g.members.forEach(pushGroups);
   }
   function groupSay(id, by, messageId, text, re) {
     const g = data.groups[id];
-    g.messages.push({ id: messageId, stamp: randomUUID(), by, text, at: Date.now(), left: g.members.filter((k) => k !== by), ...(isMessageId(re) && { re: { id: re } }) });
+    g.messages.push({ id: messageId, stamp: randomUUID(), by, text, at: Date.now(), left: g.members.filter((k) => k !== by), to: g.members.filter((k) => k !== by), ...(isMessageId(re) && { re: { id: re } }) });
     g.messages = g.messages.slice(-GROUP_KEPT);
     save(); show();
     g.members.forEach(pushGroups);
@@ -1336,10 +1346,11 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       else if (action === "update-install") {
         if (!updater) throw new Refusal(404, "This copy has no updates");
         await updater.install().catch((e) => { throw new Refusal(409, e.message); });
+        restartWhenFree();
       } else if (action === "update-cancel") updater?.cancel();
       else if (action === "update-restart") {
         if (updater?.view().state !== "restart" || !restart) throw new Refusal(409, "No update is waiting for a restart");
-        setTimeout(restart, 300);
+        if (!leaving) { leaving = true; setTimeout(restart, 300); }
       }
       else if (action === "accept") {
         if (!data.asking[ask.pub]) throw new Refusal(404, "That request has gone");

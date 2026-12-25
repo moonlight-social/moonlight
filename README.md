@@ -106,7 +106,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 
 Moonlight updates itself over Holepunch. Each copy checks a Holepunch drive for a newer version when it starts and every ten minutes after. Settings shows the version you have, and an Install button when a newer one is ready. Nothing is installed until you press it.
 
-Settings shows how much of the update has arrived, and says so when no one online has the rest. You can cancel until it is all here. After the install, press Restart. A copy run from a git checkout never updates itself.
+Settings shows how much of the update has arrived, and says so when no one online has the rest. You can cancel until it is all here. Once installed, Moonlight restarts by itself, after any call you are on. A copy run from a git checkout never updates itself.
 
 Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that isn't hidden also passes updates on to other copies, so they stay available while the publisher's computer is off. A hidden copy still checks for updates, and passes nothing on.
 

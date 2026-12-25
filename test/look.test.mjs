@@ -128,7 +128,7 @@ const lookAtThemes = async () => {
   for (const look of ["Light", "Dark"]) {
     await press(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Privacy")), "Privacy");
     await press(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Settings"), "Settings");
-    await press(() => [...document.querySelectorAll(".seg button")].find((b) => b.textContent === look), look);
+    await press(() => [...document.querySelectorAll(".looks button")].find((b) => b.textContent === look), look);
     seen[look] = { page: light(paint(getComputedStyle(document.body).backgroundColor)) > 0.5, faint: faint() };
     await press(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Messages")), "Messages");
     await press(() => [...document.querySelectorAll(".row")].find((row) => row.textContent.includes("Mirren")), "Mirren's row");

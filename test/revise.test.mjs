@@ -87,12 +87,12 @@ test("messages are answered, edited and deleted, and posts are edited, on every 
 });
 
 test("a hostile connection changes only its own messages, and none that were deleted come back", { timeout: 450_000 }, async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [rowan, mallory] = [await newKeys(), await newKeys()], [mine, group, away] = [randomUUID(), randomUUID(), randomUUID()], at = Date.now();
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [rowan, mallory] = [await newKeys(), await newKeys()], [mine, group, away] = [randomUUID(), randomUUID(), randomUUID()], [second, early] = [randomUUID(), randomUUID()], isla = (await newKeys()).pub, at = Date.now();
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan",
-    people: { [mallory.pub]: { name: "Mallory", text: "", mayPhoto: true, messages: [{ mine: true, id: mine, text: "Rowan's own", at }] } },
+    people: { [mallory.pub]: { name: "Mallory", text: "", mayPhoto: true, messages: [{ mine: true, id: mine, text: "Rowan's own", at }] }, [isla]: { name: "Isla", text: "", messages: [] } },
     joined: { [`${mallory.pub}:${away}`]: { host: mallory.pub, id: away, name: "Darkroom", names: [], messages: [{ id: mine, mine: true, name: "Rowan", text: "Rowan's own", at }] } },
-    groups: { [group]: { name: "Allotment", members: [mallory.pub], messages: [{ id: mine, by: "me", text: "Rowan's own", at, left: [] }] } } }));
-  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8976) + 3 }), net = await joinHolepunch(), line = await lineTo(net, mallory, rowan.pub);
+    groups: { [group]: { name: "Allotment", members: [mallory.pub], messages: [{ id: mine, by: "me", text: "Rowan's own", at, left: [] }, { id: second, by: "me", text: "Second", at, left: [] }] }, [randomUUID()]: { name: "Walkers", members: [isla], messages: [{ id: early, by: "me", text: "Said before Mallory joined", at, left: [] }] } } }));
+  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8976) + 3 }), net = await joinHolepunch(), heard = [], line = await lineTo(net, mallory, rowan.pub, (value) => { heard.push(value); return [{ ok: value.message !== second }]; });
   t.after(async () => { await line.stop(); await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   await until(() => a.view().people[0].online && line.open(), "Mallory's line to Rowan is open", 270);
@@ -121,4 +121,16 @@ test("a hostile connection changes only its own messages, and none that were del
   for (const value of [{ message: { id: 1 } }, { message: id, text: { a: 1 } }, { message: null, gone: true }, { message: id, text: 7 }]) await line.ask({ ask: "revise", ...value });
   await line.ask({ ask: "message", text: "Still here", re: { id: { a: 1 }, mine: "x" } });
   assert.deepEqual([chat().length, chat().at(-1).text, chat().at(-1).re], [2, "Still here", undefined], "odd types are ignored");
+
+  const groupId = (name) => a.view().groups.find((g) => g.name === name).id;
+  await ok(a, "group-message-edit", { group: groupId("Allotment"), id: second, text: "Refused" });
+  await ok(a, "group-message-edit", { group: groupId("Allotment"), id: mine, text: "Corrected" });
+  await until(() => heard.some((v) => v.ask === "group-fix" && v.text === "Corrected"), "one refused edit doesn't hold up the next");
+  await ok(a, "group-members", { group: groupId("Walkers"), members: [isla, key] });
+  await ok(a, "group-message-edit", { group: groupId("Walkers"), id: early, text: "Said before Mallory joined, edited" });
+  for (const text of ["Welcome", "Welcome again"]) {
+    await ok(a, "group-message", { group: groupId("Walkers"), text });
+    await until(() => heard.some((v) => v.ask === "group-say" && v.message.text === text), `Mallory gets "${text}"`);
+  }
+  assert.ok(!JSON.stringify(heard).includes("Said before"), "a new member is never sent what was said before they joined");
 });

@@ -143,6 +143,7 @@ function drawUpdate() {
   if (!u) return;
   if (updating === "install" && u.state !== "available") updating = "";
   if (updating === "cancel" && u.state !== "installing") updating = "";
+  if (u.state === "restart" && !s.call) { updating = "restart"; ui.reload = true; }
   const now = JSON.stringify([u, updating, s.phone]);
   if (now === drawnUpdate) return;
   drawnUpdate = now;
@@ -161,7 +162,7 @@ function drawUpdate() {
   updateCard.style.setProperty("--share", phase === "installing" ? share : ["current", "restart", "restarting"].includes(phase) ? 100 : 0);
   put(".title", `Version ${u.next ?? u.version}`);
   put(".say", {
-    checking: "Checking for updates", current: "Up to date", installing: u.waiting ? "Waiting for someone who has it" : "Downloading", restart: "Installed", restarting: "Restarting",
+    checking: "Checking for updates", current: "Up to date", installing: u.waiting ? "Waiting for someone who has it" : "Downloading", restart: "Restarts after your call", restarting: "Restarting",
     available: u.trouble ? `Update failed: ${u.trouble}` : u.notes || "Ready",
   }[phase]);
   put(".share", phase === "installing" ? `${share}%` : "");
@@ -769,6 +770,9 @@ function visibility() {
       h("label", { class: s.hidden ? "check off" : "check" }, h("input", { type: "checkbox", checked: s.broadcast && !s.hidden, disabled: s.hidden, onchange: (e) => act("broadcast", { on: e.target.checked }) }), "Stay visible when the browser is closed")));
 }
 
+const desk = (sky, hill, pane, side, line) => `<rect width="80" height="52" fill="${sky}"/><path d="M0 40L18 25L31 36L50 20L80 42V52H0z" fill="${hill}"/><rect x="16" y="13" width="64" height="39" rx="4" fill="${pane}"/><path d="M20 13h12v39H16V17a4 4 0 0 1 4-4z" fill="${side}"/><circle cx="20.5" cy="17.5" r="1.3" fill="#d81f4a"/><path d="M38 21h20M38 28h32M38 35h26M38 42h30" stroke="${line}" stroke-width="2.5" stroke-linecap="round"/>`;
+const LIT = desk("#bcd0e6", "#7f9bbb", "#ffffff", "#e6e8eb", "#c2c6cd"), UNLIT = desk("#22304a", "#101a2c", "#1c1e22", "#0d0e10", "#4b505a");
+const screenIn = (look) => `<svg viewBox="0 0 80 52" aria-hidden="true">${look === "light" ? LIT : look === "dark" ? UNLIT : `<defs><clipPath id="night-half"><path d="M40 0h40v52H40z"/></clipPath></defs>${LIT}<g clip-path="url(#night-half)">${UNLIT}</g>`}</svg>`;
 function settings() {
   const sec = (title, ...rows) => { const all = rows.flat().filter(Boolean); return all.length ? h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, all)) : null; };
   const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
@@ -813,7 +817,7 @@ function settings() {
       s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
     sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
-    sec("Appearance", BOTH && h("div", {}, h("div", { class: "seg", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), text: label, onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }))))),
+    sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: ui.alerts && Notification.permission === "granted", onchange: alerts })) : null,
       s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
 }

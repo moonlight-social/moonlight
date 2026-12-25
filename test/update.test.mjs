@@ -53,13 +53,11 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   assert.deepEqual([site.state.update.version, site.state.update.next, site.state.update.notes], ["0.0.1", "0.0.2", "Made-up notes."]);
   assert.equal((await call(site, "update-restart")).status, 409);
   await ok(site, "update-install");
-  await until(() => site.state.update.state === "restart", "the release is installed");
+  await until(() => site.code !== null, "the release is installed, and the old copy stopped by itself");
   assert.equal(JSON.parse(readFileSync(join(old, "package.json"))).version, "0.0.2");
   assert.ok(readFileSync(join(old, "public", "page.js"), "utf8").endsWith("window.releaseMark = 2;\n"));
   assert.ok(existsSync(join(old, "src", "added.js")) && !existsSync(join(old, "src", "stale.js")) && !existsSync(join(old, "outside.txt")));
   assert.ok(!existsSync(join(old, ".setup-again")) && !existsSync(join(folder, "staged")));
-  await ok(site, "update-restart");
-  await until(() => site.code !== null, "the old copy stopped");
   assert.equal(site.code, 75);
   const key = site.key;
   site = run(old, folder, port, out.key);
@@ -168,12 +166,11 @@ const lookAtCard = async () => {
   press();
   await reach("available");
   press();
-  await reach("restart");
-  press();
+  await reach("restarting");
   return { seen, marked };
 };
 
-test("the update card answers each press at once and shows how far it has got", { timeout: 270_000 }, async (t) => {
+test("the update card answers each press at once, shows how far it has got, and restarts by itself", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 2;
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), name: "Rowan", hidden: true, people: {} }));
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -195,7 +192,7 @@ test("the update card answers each press at once and shows how far it has got", 
   const { seen, marked } = await open(`${site.url}/#key=${site.key}`, lookAtCard);
   for (const line of seen) step(JSON.stringify(line));
   const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
-  assert.deepEqual(marked, ["Update", "Updating 0%", "Updating 40%", "Update", "Updating 0%", "Restart to update", "Restarting"]);
+  assert.deepEqual(marked, ["Update", "Updating 0%", "Updating 40%", "Update", "Updating 0%", "Restarting"]);
   assert.deepEqual(seen, [
     at("available", "Made-up notes.", "", false, "Install"),
     at("installing", "Downloading", "0%", true, "Cancel"),
@@ -204,7 +201,6 @@ test("the update card answers each press at once and shows how far it has got", 
     at("waiting", "Waiting for someone who has it", "40%", true, "Cancel"),
     at("available", "Ready", "", false, "Install"),
     at("installing", "Downloading", "0%", true, "Cancel"),
-    at("restart", "Installed", "", false, "Restart"),
     at("restarting", "Restarting", "", true, ""),
   ]);
   await until(() => restarts === 1, "it restarts once");
