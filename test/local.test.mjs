@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { connect } from "node:net";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
-import { ok } from "./help.mjs";
+import { ok, until } from "./help.mjs";
 
 test("a page on another website can't use up sign-in tries or load Moonlight's files", { timeout: 180_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8915), at = `http://127.0.0.1:${port}`;
@@ -47,4 +48,29 @@ test("a photo that was uploaded and never posted is removed at the next start", 
   await a.stop();
   a = await startSite({ folder, port });
   assert.deepEqual(kept(), [true, true, true, false], "the post's photo, the message's and a blocked person's stay, and the one never used is gone");
+});
+
+test("a request left unfinished is closed, and a signed-in upload may take longer", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), site = await startSite({ folder, port: Number(process.env.PORT ?? 8890) + 6, limits: { askWithin: 1500, idle: 3000 } });
+  t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
+  const { hostname, port } = new URL(site.url), began = Date.now();
+  const open = (head) => {
+    const socket = connect(Number(port), hostname), seen = { text: "", closed: 0 };
+    socket.on("data", (part) => (seen.text += part)).on("error", () => {}).on("close", () => (seen.closed = Date.now() - began));
+    socket.write(head);
+    return { seen, socket };
+  };
+  const head = (path, more, length) => `POST ${path} HTTP/1.1\r\nHost: ${new URL(site.url).host}\r\n${more}Content-Length: ${length}\r\n\r\n`;
+  const headers = open("POST /api/pair HTTP/1.1\r\nHost: "), body = open(head("/api/pair", "", 1000)), stranger = open(head("/api/media", "Content-Type: application/octet-stream\r\n", 1000));
+  const live = (await fetch(`${site.url}/api/live`, { headers: { authorization: `Bearer ${site.key}` } })).body.getReader(), lines = { count: 0, ended: false };
+  (async () => { for (;;) { const { done } = await live.read(); if (done) break; lines.count++; } })().catch(() => {}).finally(() => (lines.ended = true));
+  t.after(() => live.cancel().catch(() => {}));
+  const upload = open(head("/api/media", `Authorization: Bearer ${site.key}\r\nContent-Type: application/octet-stream\r\n`, 10)), stalled = open(head("/api/media", `Authorization: Bearer ${site.key}\r\nContent-Type: application/octet-stream\r\n`, 10));
+  const drip = setInterval(() => { for (const { socket } of [headers, body, stranger, upload]) if (socket.writable) socket.write("x"); }, 500);
+  t.after(() => { clearInterval(drip); for (const { socket } of [headers, body, stranger, upload, stalled]) socket.destroy(); });
+  await until(() => headers.seen.closed && body.seen.closed && stranger.seen.closed, "requests sent a byte at a time are closed", 20);
+  await until(() => upload.seen.text.includes("200 OK"), "a signed-in upload that took five seconds is kept", 20);
+  await until(() => stalled.seen.closed, "and one that stopped sending is closed", 20);
+  assert.equal(readdirSync(join(folder, "media")).length, 1, "leaving nothing behind");
+  assert.equal(lines.ended, false, "while the open page keeps its live connection");
 });

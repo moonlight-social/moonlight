@@ -21,7 +21,7 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
-const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, BLOCK = 65_536, BLOCKS = 64;
+const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, ASK_WITHIN = 300_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
   stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
@@ -265,7 +265,8 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 
 export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
   const stripe = stripeAt(stripeBase);
-  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX } = limits;
+  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE } = limits;
+  const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo"), coverFile = join(folder, "cover");
@@ -1533,7 +1534,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
 
   async function openDoor() {
-    door = createServer({ requestTimeout: 0 }, (request, response) => answerPage(request, response, false));
+    door = createServer(patience, (request, response) => answerPage(request, response, false));
     await new Promise((r, no) => door.once("error", no).listen(0, "127.0.0.1", r));
     tor = startTor({ folder, port: door.address().port, onChange: (now) => { link = { ...now, qr: now.address && qrOf(`http://${now.address}`) }; show(); } });
   }
@@ -1611,6 +1612,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
   const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
+    const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
+    late.unref();
+    request.on("close", () => clearTimeout(late));
     const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     response.setHeader("cross-origin-resource-policy", "same-origin");
     response.setHeader("x-content-type-options", "nosniff");
@@ -1661,12 +1665,16 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         return settle();
       }
       if (request.method !== "POST" || !request.url.startsWith("/api/")) return json(404, { error: "Nothing here" });
-      if (request.url === "/api/media") return json(200, await takeFile(request));
+      if (request.url === "/api/media") {
+        clearTimeout(late);
+        request.setTimeout(idle, () => request.destroy());
+        try { return json(200, await takeFile(request)); } finally { request.setTimeout(0); }
+      }
       const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, PHOTO_MAX), request.headers["content-type"]);
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
     } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work" }); }
   }
-  const page = createServer({ requestTimeout: 0 }, (request, response) => answerPage(request, response, true));
+  const page = createServer(patience, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   if (data.broadcast) settle();
   if (data.phonesOn) settleDoor();
