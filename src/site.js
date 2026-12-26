@@ -535,13 +535,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     renewStamp(looking, topic);
     const says = outline(looking), mine = seal(key, says).then((bytes) => net.leave(note, bytes)).then(() => { if (says.stamp && !session.stamped.has(keys.pub)) { session.stamped.add(keys.pub); leaveNotes(session, keys.pub); } });
     const [others] = await Promise.all([net.lookup(topic), net.announce(topic, note), mine]);
-    const queue = inTurn(session, others.filter((k) => !k.equals(note.publicKey))).reverse();
+    const queue = inOrder(session, others.filter((k) => !k.equals(note.publicKey))).reverse();
     await Promise.all(Array.from({ length: 10 }, async () => {
       for (let k; (k = queue.pop()); ) await other(session, looking, k).catch(() => {});
     }));
   }
 
-  function inTurn(session, keys) {
+  function inOrder(session, keys) {
     const mine = [], known = [], strange = [], plain = [];
     for (const k of keys) {
       const pub = b64(sealingPub(k));
