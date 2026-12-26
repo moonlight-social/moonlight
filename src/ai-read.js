@@ -22,7 +22,11 @@ const listed = new Map();
 export function lensOn({ v, data, salt, out }) {
   const hidden = new Set(out), seenBy = (key) => !hidden.has(key);
   const ref = (kind, ...parts) => `${kind}_${createHash("sha256").update(JSON.stringify([salt, kind, ...parts])).digest("hex").slice(0, 12)}`;
-  const persons = v.people.filter((p) => seenBy(p.key)), sites = v.sites.filter((p) => seenBy(p.key)), groups = v.groups.filter((g) => seenBy(g.id));
+  const persons = v.people.filter((p) => seenBy(p.key)), sites = v.sites.filter((p) => seenBy(p.key)), leftNames = new Set([...v.people, ...v.blocked].filter((p) => !seenBy(p.key)).flatMap((p) => [p.name, nameOf(p)]).filter(Boolean).map(low));
+  const groups = v.groups.filter((g) => seenBy(g.id)).map((g) => {
+    const writers = g.mine ? new Map(data.groups[g.id].messages.map((m) => [m.id, m.by])) : null, messages = g.messages.filter((m) => m.mine || (writers ? seenBy(writers.get(m.id)) : !leftNames.has(low(m.name ?? ""))));
+    return { ...g, messages, unread: Math.min(g.unread, messages.filter((m) => !m.mine).length), present: g.names.filter((name, i) => (g.mine ? seenBy(g.members[i]) : !leftNames.has(low(name ?? "")))) };
+  });
   const kindNow = (p) => (p.follower ? "follower" : p.following ? "following" : "contact");
   const pools = () => [
     ...persons.map((p) => ({ kind: kindNow(p), id: ref("p", p.key), key: p.key, name: nameOf(p), username: handleOf(p), one: p })),
@@ -113,7 +117,7 @@ export function lensOn({ v, data, salt, out }) {
   const requestOf = (x) => ({ id: x.id, name: x.name, ...(x.one.username && { by_username: true }), ...worded(false, x.one.text, SHORT) });
   const summary = (x) => {
     const p = x.one;
-    if (x.kind === "group") return { id: x.id, name: x.name, made_by_me: p.mine, people: p.names.map((name) => name || "Someone"), unread: p.unread };
+    if (x.kind === "group") return { id: x.id, name: x.name, made_by_me: p.mine, people: p.present.map((name) => name || "Someone"), unread: p.unread };
     if (x.kind === "request") return requestOf(x);
     if (x.kind === "found") return { id: x.id, name: x.name, ...(x.username && { username: x.username }), ...(x.sought ? { state: p.state } : { topic: p.word }), ...worded(false, p.text, SHORT), ...(p.asked || p.waits ? { already_asked: true } : {}), ...((p.open || p.follow) && { can_be_followed: true }), ...(p.former && { warning: `This username used to lead to ${p.former}` }) };
     if (x.kind === "blocked") return { id: x.id, name: x.name, ...(p.at && { blocked: clock(p.at) }) };

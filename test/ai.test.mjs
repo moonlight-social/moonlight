@@ -2,9 +2,10 @@ import http from "node:http";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { call, ok, until } from "./help.mjs";
@@ -20,7 +21,7 @@ async function rowan(t, port, more = {}, limits = {}) {
   writeFileSync(join(folder, "data.json"), JSON.stringify({
     ownerKey: randomUUID(), me, name: "Rowan", page: { title: "Boats", text: "Film and small boats" },
     people: { [mirren.pub]: known("Mirren", [said("Are you coming at six?")]), [ailsa.pub]: known("Ailsa", [said("A quiet word about six")]) },
-    groups: { [group]: { name: "Rowing club", members: [mirren.pub], messages: [] }, [quiet]: { name: "Quiet corner", members: [ailsa.pub], messages: [{ id: randomUUID(), by: ailsa.pub, text: "Six by the wall", at: Date.now() - 5000 }] } },
+    groups: { [group]: { name: "Rowing club", members: [mirren.pub, ...more.rowers?.(ailsa.pub) ?? []], messages: more.rowers ? [{ id: randomUUID(), by: ailsa.pub, text: "Ailsa rows at six", at: Date.now() - 6000 }, { id: randomUUID(), by: mirren.pub, text: "Mirren rows at six", at: Date.now() - 5500 }] : [] }, [quiet]: { name: "Quiet corner", members: [ailsa.pub], messages: [{ id: randomUUID(), by: ailsa.pub, text: "Six by the wall", at: Date.now() - 5000 }] } },
     posts: [{ id: randomUUID(), rev: 1, at: Date.now() - 9000, text: "Low water at six", media: [], comments: [{ id: randomUUID(), by: mirren.pub, text: "Lovely", at: Date.now() - 4000 }, { id: randomUUID(), by: ailsa.pub, text: "Six again", at: Date.now() - 3000 }] }],
     pay: { key: SECRET, currency: "gbp", test: true, tips: false }, ...more,
   }));
@@ -126,15 +127,17 @@ test("a request waits on the person's page, runs exactly once, and stops when so
 });
 
 test("a conversation left out can't be read, found or acted in", { timeout: 60_000 }, async (t) => {
-  const one = await rowan(t, PORT + 3), { site } = one, ai = await aiApp(t, one.folder);
+  const one = await rowan(t, PORT + 3, { rowers: (key) => [key] }), { site } = one, ai = await aiApp(t, one.folder);
   await ok(site, "ai-switch", { on: true });
   const before = await ai.use("people"), ailsa = before.people.find((p) => p.name === "Ailsa"), message = (await ai.use("read_conversation", { with: "Ailsa" })).messages[0], waits = await ai.use("send_message", { to: "Ailsa", text: "Hello" });
   await ok(site, "ai-leave-out", { key: one.ailsa, on: true });
   await ok(site, "ai-leave-out", { key: one.quiet, on: true });
   assert.equal((await one.approve(waits.id)).status, 409, "what was waiting there stops");
   const post = (await ai.use("read_posts", { whose: "mine" })).posts[0];
-  const all = JSON.stringify([await ai.use("catch_up", { hours: 720 }), await ai.use("search", { words: "six" }), await ai.use("people"), await ai.use("people", { list: "groups" }), await ai.use("read_posts", { id: post.id }), await ai.use("read_posts"), await ai.use("my_moonlight")]);
+  const all = JSON.stringify([await ai.use("catch_up", { hours: 720 }), await ai.use("search", { words: "six" }), await ai.use("people"), await ai.use("people", { list: "groups" }), await ai.use("read_posts", { id: post.id }), await ai.use("read_posts"), await ai.use("my_moonlight"), await ai.use("read_conversation", { with: "Rowing club" }), await ai.use("send_message", { to: "Rowing club", text: "Out at six" })]);
+  assert.deepEqual(one.waiting().at(-1).card.rows, [["People", "Mirren, Ailsa"]], "the card still tells the person everyone who gets it");
   assert.doesNotMatch(all, /Ailsa|quiet word|Quiet corner|by the wall|Six again/);
+  assert.match(all, /Mirren rows at six/);
   assert.match(all, /Lovely/, "the rest is still there");
   const missing = (who) => `Nobody here is called "${who}". They may be left out of AI access, or not found yet`;
   assert.equal(await ai.refused("read_conversation", { with: "Nobody" }), missing("Nobody"));
@@ -169,6 +172,10 @@ test("a file is what the card showed, and never Moonlight's own", { timeout: 60_
   writeFileSync(notes, "High water 06:12");
   symlinkSync(join(folder, "data.json"), link);
   mkdirSync(join(pictures, "folder"));
+  const hard = join(pictures, "hard.txt"), loud = join(dirname(folder), basename(folder).toUpperCase(), "data.json");
+  linkSync(join(folder, "data.json"), hard);
+  assert.match(await ai.refused("send_message", { to: "Mirren", file: hard }), /own files/, "a second name for the same file");
+  if (existsSync(loud)) assert.match(await ai.refused("send_message", { to: "Mirren", file: loud }), /own files/, "the folder in capitals");
   for (const [file, why] of [[join(folder, "data.json"), /own files/], [link, /own files/], [join(folder, "ai.json"), /own files/], [join(pictures, "missing.txt"), /no such file/], [join(pictures, "folder"), /isn't a file/], ["tide table.txt", /full path/]]) assert.match(await ai.refused("send_message", { to: "Mirren", file }), why);
   const other = join(pictures, "other.txt");
   symlinkSync(notes, other);
@@ -185,6 +192,7 @@ test("a file is what the card showed, and never Moonlight's own", { timeout: 60_
   const saved = await ai.use("open_file", { id: (await ai.use("read_conversation", { with: "Mirren" })).messages.at(-1).id, save: true });
   await ok(site, "ai-approve", { id: saved.id });
   assert.equal((await ai.use("approvals", { id: saved.id })).result.saved_in, join(pictures, "tide table 2.txt"), "a file already there isn't written over");
+  if (process.platform === "darwin") assert.match(execFileSync("/usr/bin/xattr", ["-p", "com.apple.quarantine", join(pictures, "tide table 2.txt")]).toString(), /Moonlight/, "the computer treats it as downloaded");
 });
 
 test("no tool gives or takes a secret, and no answer holds one", { timeout: 60_000 }, async (t) => {

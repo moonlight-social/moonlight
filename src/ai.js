@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 import { TOOLS } from "./ai-tools.js";
 import { onlyHere, plan, takesFile } from "./ai-ask.js";
 import { clock, lensOn, stop, Trouble } from "./ai-read.js";
@@ -35,6 +36,11 @@ function typeOf(path, name) {
   if (head.toString("latin1", 0, 4) === "RIFF" && head.toString("latin1", 8, 12) === "WEBP") return "image/webp";
   if (head.toString("latin1", 4, 8) === "ftyp" && [".mp4", ".m4v"].includes(ends)) return "video/mp4";
   return head.readUInt32BE(0) === 0x1a45dfa3 && ends === ".webm" ? "video/webm" : "application/octet-stream";
+}
+
+function markCarried(path) {
+  if (process.platform === "darwin") execFileSync("/usr/bin/xattr", ["-w", "com.apple.quarantine", `0081;${Math.floor(Date.now() / 1000).toString(16)};Moonlight;`, path], { stdio: "ignore" });
+  if (process.platform === "win32") writeFileSync(`${path}:Zone.Identifier`, "[ZoneTransfer]\r\nZoneId=3\r\n");
 }
 
 const nodeNow = () => (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map((folder) => join(folder, process.platform === "win32" ? "node.exe" : "node")).find((path) => { try { return realpathSync(path) === realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
@@ -71,14 +77,19 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     stir();
   }
 
+  const isSame = (a, b) => a.dev === b.dev && a.ino === b.ino;
+  function isOurs(path, about) {
+    const home = statSync(folder, { bigint: true }), self = statSync(path, { bigint: true });
+    for (let at = dirname(path); ; at = dirname(at)) { if (isSame(statSync(at, { bigint: true }), home)) return true; if (at === dirname(at)) break; }
+    return about.nlink > 1 && readdirSync(folder, { recursive: true }).some((name) => { try { return isSame(statSync(join(folder, name), { bigint: true }), self); } catch { return false; } });
+  }
   function stage(given, id) {
     if (typeof given !== "string" || !given.trim()) stop("Give the full path of a file on this computer");
     const asIs = given.startsWith("~/") ? join(homedir(), given.slice(2)) : given;
     if (!isAbsolute(asIs)) stop("Give the file's full path");
     let from, about;
     try { from = realpathSync(asIs); about = statSync(from); } catch { stop("There's no such file, or Moonlight can't read it"); }
-    const inside = relative(realpathSync(folder), from);
-    if (!inside.startsWith("..") && !isAbsolute(inside)) stop("Moonlight's own files can't be sent");
+    if (isOurs(from, about)) stop("Moonlight's own files can't be sent");
     if (!about.isFile()) stop("That isn't a file");
     if (!about.size) stop("That file is empty");
     if (!hasRoom(about.size)) stop("Not enough space");
@@ -96,7 +107,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
   function review(now = lens()) {
     for (const one of waiting()) if (!stands(one, now)) end(one, "changed", { why: "Something it was about changed, so it was stopped" });
   }
-  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, one.made.card.to?.username, ...one.made.card.rows.map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
+  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, one.made.card.to?.username, ...one.made.card.rows.filter(([label]) => label !== "People").map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
 
   const RESULTS = { url: "stripe_link", paid: "already_paid", running: "already_subscribed", folder: "saved_in", looks: "looks" };
   async function carryOut(one, given = {}) {
@@ -120,6 +131,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     for (let n = 2; existsSync(path); n++) path = join(base, `${basename(called, ends)} ${n}${ends}`);
     const { from, bytes } = bytesOf(at);
     if (from) copyFileSync(from, path, constants.COPYFILE_EXCL); else writeFileSync(path, bytes, { flag: "wx" });
+    try { markCarried(path); } catch { rmSync(path, { force: true }); stop("Moonlight couldn't mark that file as downloaded. Save it from the page instead"); }
     return path;
   }
 
