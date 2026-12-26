@@ -495,11 +495,13 @@ What the AI reads goes to the company that runs it, and that company may keep it
 2. Open Moonlight's folder in Claude Code, in a terminal or in the Code tab of the Claude desktop app. Say that you trust the folder.
 3. Say "Catch me up".
 
-You are talking to the Moonlight agent. It answers questions from this guide, and helps with Cloudflare for your public page and your own domain. The folder is the one that holds the start file.
+You are talking to the Moonlight agent. It helps with Cloudflare for your public page and your own domain. The folder is the one that holds the start file.
 
 **Claude Code in any other folder:** copy the first line in Settings and run it in a terminal.
 
 **Chats in the Claude desktop app:** copy the second line. In that app, open Settings, then Developer, then Edit Config. Paste the line, save the file and start the app again. If the file already holds other servers, add only the `moonlight` part. Other apps that start local MCP servers can use this line too.
+
+**To get help:** ask how to do something in Moonlight, such as "How do I sell a post?" Each connected AI app can read this guide, even while Moonlight is stopped or "AI access" is off.
 
 **With more than one account:** turn on "AI access" in each account an AI should use. The Moonlight agent uses the first account on the computer. For another, switch to it and copy its own line from Settings.
 

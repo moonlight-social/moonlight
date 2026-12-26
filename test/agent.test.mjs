@@ -90,7 +90,7 @@ test("Claude Code opened in the folder is the Moonlight agent, within its limits
   };
   const off = await open("Catch me up", { use: "mcp__moonlight__catch_up" }, { say: "AI access is off." });
   assert.deepEqual(off.hello.mcp_servers.map(({ name, status }) => [name, status]), [["moonlight", "connected"]], "nothing to paste or approve");
-  assert.equal(off.hello.tools.filter((name) => name.startsWith("mcp__moonlight__")).length, 20);
+  assert.equal(off.hello.tools.filter((name) => name.startsWith("mcp__moonlight__")).length, 21);
   assert.deepEqual(off.hello.tools.filter((name) => /Bash|PowerShell|Write|Edit|Agent|Task/.test(name)), [], "it can't run a command or change a file");
   for (const name of ["moonlight-guide", "moonlight-cloudflare", "cloudflare", "wrangler"]) assert.ok(off.hello.skills.includes(name), name);
   assert.ok(off.first.includes("You are the Moonlight agent") && !off.first.includes("This code holds no comments"), "the agent's words are read, and the ones for people who change the code aren't");

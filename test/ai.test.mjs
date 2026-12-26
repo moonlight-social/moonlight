@@ -87,13 +87,27 @@ test("the script speaks the protocol an AI app expects", { timeout: 60_000 }, as
   assert.equal((await ai.ask("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
   assert.equal((await ai.ask("server/discover", {})).error.code, -32601, "a newer client falls back");
   const { tools } = (await ai.ask("tools/list")).result;
-  assert.equal(tools.length, 20);
+  assert.equal(tools.length, 21);
   assert.ok(tools.every((one) => one.description && one.inputSchema.type === "object" && one.inputSchema.additionalProperties === false));
   assert.doesNotMatch(JSON.stringify(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties), inputSchema.properties.setting?.enum])), /key|token|passphrase|pairing|approve"|decline"/, "no tool takes a secret or gives approval");
-  assert.deepEqual(tools.filter((one) => one.annotations.readOnlyHint).map((one) => one.name), ["catch_up", "read_conversation", "search", "read_posts", "people", "my_moonlight", "approvals"], "only a tool that changes nothing is marked read-only");
+  assert.deepEqual(tools.filter((one) => one.annotations.readOnlyHint).map((one) => one.name), ["catch_up", "read_conversation", "search", "read_posts", "people", "my_moonlight", "guide", "approvals"], "only a tool that changes nothing is marked read-only");
   await ok(site, "ai-switch", { on: true });
   for (const [tool, args, why] of [["send_message", {}, /Give `to`/], ["send_message", { to: "Mirren", text: 4 }, /should be string/], ["send_message", { to: "Mirren", text: "x", approve: true }, /no `approve`/], ["change_settings", { setting: "ai_access", on: true }, /should be one of/], ["change_settings", { setting: "__proto__", on: true }, /should be one of/], ["approve", { id: "a" }, /No such tool/], ["read_conversation", { with: "Mirren", limit: 5000 }, /from 1 to 50/], ["send_message", { to: "Mirren", text: "a".repeat(2001) }, /up to 2000/]]) assert.match(await ai.refused(tool, args), why);
   assert.equal(site.view().ai.requests.length, 0);
+});
+
+test("an AI app answers from the user guide, with Moonlight stopped and AI access off", { timeout: 60_000 }, async (t) => {
+  const ai = await aiApp(t, mkdtempSync(join(tmpdir(), "moonlight-ai-guide-"))), whole = readFileSync(join(import.meta.dirname, "../src/agent/skills/moonlight-guide/guide.md"), "utf8");
+  const { section } = (await ai.ask("tools/list")).result.tools.find((one) => one.name === "guide").inputSchema.properties;
+  assert.deepEqual(section.enum, whole.split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3)), "every section, in order");
+  const read = async (name) => { const { isError, content } = await ai.raw("guide", { section: name }); assert.ok(!isError, name); return content[0].text; };
+  assert.match(await read("Post something"), /^## Post something\n[^]*up to 4 photos or videos/);
+  let at = 0;
+  for (const name of section.enum) { const part = await read(name), found = whole.indexOf(part, at); assert.ok(found >= at && part.startsWith(`## ${name}`), name); at = found + part.length; }
+  assert.equal(whole.slice(at).trim(), "", "nothing is left out");
+  for (const args of [{}, { section: "Something else" }, { section: "../../../package.json" }]) assert.match(await ai.refused("guide", args), /no such section.*Post something/);
+  assert.match(await ai.refused("catch_up", {}), /AI access is off/, "everything else still waits for the switch");
+  assert.match(ai.hello.instructions, /read "guide" first/);
 });
 
 test("a request waits on the person's page, runs exactly once, and stops when something changed", { timeout: 120_000 }, async (t) => {

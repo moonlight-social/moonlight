@@ -68,6 +68,8 @@ Moonlight writes the agent's files into its folder each time it starts: `.mcp.js
 2. For Claude Code in any other folder, copy the first line and run it in a terminal. For the Claude desktop app, open Settings, then Developer, then Edit Config. Paste the second line into that file, save it and start the app again. If the file already holds other servers, add only the `moonlight` part beside them.
 3. Ask the app to catch you up. Moonlight must be running.
 
+Each connected app can also read the user guide, so you can ask it how to do anything in Moonlight. That works even while Moonlight is stopped or "AI access" is off.
+
 ### What it reads and does
 
 What the AI reads goes to the company that runs it, and may be kept there. That includes messages that later disappear from Moonlight. In Settings, or in a conversation's menu, you can leave a conversation out. The AI then can't read it, find it or act in it. What that person writes in a shared group or in comments on your posts is left out too. In a group someone else made, Moonlight knows the other members only by name. If one of them changes their name, the AI can read what they write there, so leave that group out as well.
