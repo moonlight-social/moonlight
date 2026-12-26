@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -10,9 +10,14 @@ const folder = process.argv[2] ?? join(homedir(), ".moonlight"), { version } = J
 const send = (value) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...value })}\n`);
 const says = (text, isError = false) => ({ content: [{ type: "text", text }], ...(isError && { isError: true }) });
 
+function doorway() {
+  const rooms = join(folder, "accounts"), at = existsSync(join(folder, "data.json")) || !existsSync(rooms) ? folder : readdirSync(rooms).sort().map((id) => join(rooms, id)).find((room) => existsSync(join(room, "ai.json"))) ?? folder;
+  return JSON.parse(readFileSync(join(at, "ai.json"), "utf8"));
+}
+
 async function ask(tool, args) {
   let door;
-  try { door = JSON.parse(readFileSync(join(folder, "ai.json"), "utf8")); } catch { return says("Moonlight isn't running, or AI access is off. Ask the person to start Moonlight and turn on AI access in its Settings.", true); }
+  try { door = doorway(); } catch { return says("Moonlight isn't running, or AI access is off. Ask the person to start Moonlight and turn on AI access in its Settings.", true); }
   let answer;
   try {
     const response = await fetch(`http://127.0.0.1:${door.port}/api/ai`, { method: "POST", headers: { authorization: `Bearer ${door.key}`, "content-type": "application/json" }, body: JSON.stringify({ tool, arguments: args }), signal: AbortSignal.timeout(WITHIN) });

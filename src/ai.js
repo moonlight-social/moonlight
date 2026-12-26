@@ -45,7 +45,7 @@ function markCarried(path) {
 
 export const nodeNow = () => (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map((folder) => join(folder, process.platform === "win32" ? "node.exe" : "node")).find((path) => { try { return realpathSync(path) === realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
 
-export function startAi({ folder, port, data, limits = {}, save, show, look, run, adopt, followers, bytesOf, hasRoom, tidyName, downloads, refuse }) {
+export function startAi({ folder, home = folder, port, data, limits = {}, save, show, look, run, adopt, followers, bytesOf, hasRoom, tidyName, downloads, refuse }) {
   const kept = { on: false, free: false, out: [], ...data.ai }, asked = new Map(), waiters = new Set(), staged = join(folder, "asked"), file = join(folder, "ai.json"), lasts = limits.approvalLasts ?? LASTS;
   kept.salt ??= randomBytes(16).toString("base64url");
   data.ai = kept;
@@ -79,9 +79,9 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
 
   const isSame = (a, b) => a.dev === b.dev && a.ino === b.ino;
   function isOurs(path, about) {
-    const home = statSync(folder, { bigint: true }), self = statSync(path, { bigint: true });
-    for (let at = dirname(path); ; at = dirname(at)) { if (isSame(statSync(at, { bigint: true }), home)) return true; if (at === dirname(at)) break; }
-    return about.nlink > 1 && readdirSync(folder, { recursive: true }).some((name) => { try { return isSame(statSync(join(folder, name), { bigint: true }), self); } catch { return false; } });
+    const top = statSync(home, { bigint: true }), self = statSync(path, { bigint: true });
+    for (let at = dirname(path); ; at = dirname(at)) { if (isSame(statSync(at, { bigint: true }), top)) return true; if (at === dirname(at)) break; }
+    return about.nlink > 1 && readdirSync(home, { recursive: true }).some((name) => { try { return isSame(statSync(join(home, name), { bigint: true }), self); } catch { return false; } });
   }
   function stage(given, id) {
     if (typeof given !== "string" || !given.trim()) stop("Give the full path of a file on this computer");
@@ -240,7 +240,9 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     return { ok: true };
   }
 
+  const slug = () => data.name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || basename(folder), called = () => (home === folder ? "moonlight" : `moonlight-${slug()}`);
   return {
+    waiting: () => waiting().map((one) => ({ id: one.id, title: one.made.card.title })),
     start() { if (kept.on) open(); },
     holds: (given) => key !== null && timingSafeEqual(digest(given), digest(key)),
     answer, settle,
@@ -251,7 +253,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
       review(lens(v));
       return {
         on: true, free: kept.free, out: kept.out,
-        lines: { code: `claude mcp add --scope user moonlight -- ${[nodeNow(), SCRIPT, resolve(folder)].map(quote).join(" ")}`, app: JSON.stringify({ mcpServers: { moonlight: { command: nodeNow(), args: [SCRIPT, resolve(folder)] } } }) },
+        lines: { code: `claude mcp add --scope user ${called()} -- ${[nodeNow(), SCRIPT, resolve(folder)].map(quote).join(" ")}`, app: JSON.stringify({ mcpServers: { [called()]: { command: nodeNow(), args: [SCRIPT, resolve(folder)] } } }) },
         requests: [...asked.values()].filter((one) => !one.dismissed && (["waiting", "running"].includes(one.state) || (["changed", "expired", "failed", "approved", "declined"].includes(one.state) && Date.now() - one.ended < SHOWN_FOR))).map((one) => ({ id: one.id, state: one.state, why: one.why, at: one.at, card: one.made.card, here: one.made.steps.some((x) => onlyHere(x.action)), picture: one.made.steps.some((x) => x.body === "$picture"), url: one.result?.stripe_link, folder: one.result?.saved_in, ...(one.file && { file: { name: one.file.name, folder: one.file.folder, size: one.file.size, type: one.file.type, picture: one.file.picture, video: one.file.video, details: one.file.details } }) })),
       };
     },

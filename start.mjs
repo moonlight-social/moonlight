@@ -4,7 +4,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { startSite } from "./src/site.js";
+import { startAccounts } from "./src/accounts.js";
 import { RELEASE_KEY, startUpdates } from "./src/release.js";
 import { makeAgentFolder } from "./src/agent-folder.js";
 
@@ -13,7 +13,7 @@ const taken = await new Promise((r) => { const s = connect(port, "127.0.0.1"); s
 if (taken) { console.error(`Something is already running on port ${port}. If it is Moonlight, stop it first with Ctrl+C.`); process.exit(1); }
 if (!process.argv[2] && !existsSync(home) && existsSync(before)) renameSync(before, home);
 const root = import.meta.dirname, releaseKey = process.env.MOONLIGHT_RELEASE_KEY ?? RELEASE_KEY, version = JSON.parse(readFileSync(join(root, "package.json"))).version;
-const folder = process.argv[2] ?? home, fromGit = existsSync(join(root, ".git")), site = await startSite({
+const folder = process.argv[2] ?? home, fromGit = existsSync(join(root, ".git")), site = await startAccounts({
   folder, port, root,
   updates: /^[0-9a-f]{64}$/.test(releaseKey) && !fromGit ? (changed, serve) => startUpdates({ folder, root, key: releaseKey, version, changed, serve }) : null,
   restart: async () => { await site.stop(); process.exit(75); },

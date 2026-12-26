@@ -44,8 +44,9 @@ export async function openBrowser(t, width, height) {
     asked.set(id, (answer) => (answer.error ? failed(new Error(answer.error.message)) : done(answer.result)));
     line.send(JSON.stringify({ id, method, params, sessionId }));
   });
-  return async (url, inPage) => {
+  const tabs = new Set(), open = async (url, inPage) => {
     const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    tabs.add(targetId);
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await send("Page.enable", {}, sessionId);
@@ -56,6 +57,8 @@ export async function openBrowser(t, width, height) {
     assert.equal(ran.exceptionDetails, undefined, ran.exceptionDetails?.exception?.description);
     return ran.result.value;
   };
+  open.shut = async () => { for (const targetId of tabs) { tabs.delete(targetId); await send("Target.closeTarget", { targetId }); } };
+  return open;
 }
 
 const pack = (value) => { const head = Buffer.from(JSON.stringify(value)), size = Buffer.alloc(4); size.writeUInt32BE(head.length); return Buffer.concat([size, head]); };

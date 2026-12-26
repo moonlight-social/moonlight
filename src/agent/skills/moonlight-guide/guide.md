@@ -91,6 +91,26 @@ To change your name, press the pencil beside Username in Profile. Your old name 
 
 A username says who holds the name now. It doesn't prove who they are, so compare it with the one on a website you trust.
 
+## Use more than one account
+
+You can keep separate accounts on one computer, such as one for friends and one for your work. Each has its own name, photo, contacts, messages, posts and username.
+
+1. On your computer, press your picture and name at the bottom of the menu. On a narrow screen, open Profile and press your name at the top.
+2. Press "Add account".
+3. Enter a name for the new account and press Continue.
+
+To switch, press your picture and name again and choose an account. You can't switch while you are on a call. The number beside an account counts its new messages and what its AI asks.
+
+While Moonlight is open in your browser, every account is online unless you hide it. An alert names the account it is for. When someone calls another of your accounts, press Switch, then answer.
+
+**Usernames:** each account can have its own username, and they can all be in one Cloudflare account. When you register the second, Moonlight offers the Cloudflare token your other account already uses. To use a different one, choose "New token".
+
+**Settings:** each account has its own privacy settings, Stripe key, public page, AI access and other devices. A phone you add to one account shows that account alone.
+
+Nobody is told that two accounts are yours. People connected to both can see that they share an internet address, unless you use a VPN.
+
+You can have up to 10 accounts. To remove one, see "Delete Moonlight".
+
 ## Find one person by username
 
 1. Open Search.
@@ -476,6 +496,8 @@ You are talking to the Moonlight agent. It answers questions from this guide, an
 
 **Chats in the Claude desktop app:** copy the second line. In that app, open Settings, then Developer, then Edit Config. Paste the line, save the file and start the app again. If the file already holds other servers, add only the `moonlight` part. Other apps that start local MCP servers can use this line too.
 
+**With more than one account:** turn on "AI access" in each account an AI should use. The Moonlight agent uses the first account on the computer. For another, switch to it and copy its own line from Settings.
+
 **Things to say:** "Tell Mirren I'll be there at six." "Post this photo and allow sharing." "Find people interested in film photography and ask the best three to connect."
 
 **To approve something:** open "Your AI asks" on Moonlight's page. Each card shows the person, the words, the price and any file. Press Approve or Decline. A request ends after an hour, or when something it is about changes.
@@ -500,11 +522,11 @@ Everything is kept in a folder named `.moonlight` in your home folder. Nothing b
 
 Do not run Moonlight from two copies of the folder at the same time.
 
-For a second person on the same computer, open a terminal in the Moonlight folder and run `node start.mjs <folder> <port>`. Give that person their own folder and a different port, such as `8872`.
+The folder holds all your accounts. For a second person on the same computer, open a terminal in the Moonlight folder and run `node start.mjs <folder> <port>`. Give that person their own folder and a different port, such as `8872`.
 
 ## Update Moonlight
 
-Moonlight checks for a new version when it starts and every ten minutes. When one is ready, open Settings and press Install under Updates. Moonlight downloads it and restarts itself, after any call you are on.
+Moonlight checks for a new version when it starts and every ten minutes. When one is ready, open Settings and press Install under Updates. Moonlight downloads it and restarts itself, after any call you are on. One update covers all your accounts.
 
 Nothing is installed until you press Install. You can cancel until the download finishes. If it says "Waiting for someone who has it", nobody online has the rest of the update yet. Leave Moonlight running and it carries on by itself.
 
@@ -526,6 +548,8 @@ On a narrow screen, such as a phone, open Settings with the gear button on the P
 This deletes your messages, posts, contacts and keys from the computer. An AI app can't do this for you. It also deletes your public page and your username, and removes access from your other devices. If you sell subscriptions, or pay for one, Moonlight asks you to end those first and gives you the links.
 
 If Cloudflare or Stripe doesn't answer, everything stays on your computer so you can try again. Messages and posts that other people already have stay with them.
+
+If you have more than one account, the row says "Delete this account" and only the open account goes. Moonlight and your other accounts stay, so there is no folder to put in the bin.
 
 A copy holds your private keys, so keep it safe. The note inside it says how to come back. If you connected another AI app, remove Moonlight from that app yourself.
 

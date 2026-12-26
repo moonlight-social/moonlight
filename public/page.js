@@ -6,15 +6,17 @@ import { sharesOn } from "/share.js";
 import { isMeantAsHandle } from "/handle.js";
 import { tidyTyped, usernamesOn } from "/username.js";
 import { aiOn } from "/ai.js";
+import { accountsOn } from "/accounts.js";
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
 const given = new URLSearchParams(location.hash.slice(1)).get("key");
 if (given) { localStorage.setItem("key", given); history.replaceState(null, "", "/"); }
 addEventListener("hashchange", () => { if (location.hash.startsWith("#key=")) location.reload(); });
-const call = (action, body, type) => fetch(`/api/${action}`, {
+const KEY = localStorage.getItem("key");
+const call = (action, body, type, key = KEY) => fetch(`/api/${action}`, {
   method: body === undefined ? "GET" : "POST",
-  headers: { authorization: `Bearer ${localStorage.getItem("key")}`, ...(type && { "content-type": type }) },
+  headers: { authorization: `Bearer ${key}`, ...(type && { "content-type": type }) },
   body: body === undefined ? undefined : type ? body : JSON.stringify(body),
 });
 
@@ -119,11 +121,11 @@ function faceOf(p) {
   if (kept?.src) URL.revokeObjectURL(kept.src);
   if (!p.faceId) { delete ui.faces[p.key]; return null; }
   const mine = (ui.faces[p.key] = { id: p.faceId, src: null });
-  (p.group ? call("group-face", { group: p.key }) : call("their-face", { key: p.key })).then(async (r) => { if (r.ok && ui.faces[p.key] === mine) { mine.src = URL.createObjectURL(await r.blob()); render(); } }).catch(() => {});
+  (p.account ? call("account-face", { id: p.account }) : p.group ? call("group-face", { group: p.key }) : call("their-face", { key: p.key })).then(async (r) => { if (r.ok && ui.faces[p.key] === mine) { mine.src = URL.createObjectURL(await r.blob()); render(); } }).catch(() => {});
   return null;
 }
 function avatar(p, small, open) {
-  const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
+  const n = [...(p.tone ?? p.key)].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
   return h("span", { class: `av ${small ? "s" : ""}`, onclick: open, title: open ? "Open contact" : undefined, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", p.page ? null : h("i", { class: p.online ? "on" : "" }));
 }
 const copy = async (text) => {
@@ -132,7 +134,7 @@ const copy = async (text) => {
 };
 const copyKey = (text) => round(ui.copied === text ? "tick" : "copy", ui.copied === text ? "Copied" : "Copy", () => copy(text));
 const start = async (run) => { if (s.hidden) await call("hide", { on: false }); return run(); };
-const names = usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go: (...at) => go(...at), render: () => render(), ui, state: () => s });
+const names = usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go: (...at) => go(...at), render: () => render(), ui, state: () => s, lenders: () => accounts.lenders() });
 const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
 const isLinked = (p) => !p.follower && !p.following;
 const followMark = (p) => (p.follower || p.following ? [" ", h("span", { class: "tiny soft kind", text: p.follower ? "Follower" : p.helps ? "Supporting" : "Following" })] : []);
@@ -156,14 +158,15 @@ const SPLIT = ["messages", "chat", "newgroup", "members"];
 function nav() {
   const on = { chat: "messages", theirs: "feed", pages: "feed" }[route.name] ?? route.name;
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
-  const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group"));
+  const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group")), profile = item("profile", "Profile", ico("person")), elsewhere = accounts.mark();
+  if (elsewhere) profile.append(elsewhere);
   for (const wide of [settings, contacts]) wide.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, item("profile", "Profile", ico("person")), item("visibility", "Privacy", moon(mode())), settings);
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, profile, item("visibility", "Privacy", moon(mode())), settings, accounts.opener("me"));
 }
 const alerted = new Map();
-function alertNow(about, mark, body) {
+function alertNow(about, mark, body, account = accounts.called()) {
   alerted.get(about)?.close();
-  try { alerted.set(about, new Notification("Moonlight", { body, tag: `${about} ${mark}` })); } catch {}
+  try { alerted.set(about, new Notification(accounts.several() ? `Moonlight · ${account}` : "Moonlight", { body, tag: `${about} ${mark}` })); } catch {}
 }
 const note = () => null;
 const updateCard = h("div", { class: "update" });
@@ -174,7 +177,7 @@ function drawUpdate() {
   if (!u) return;
   if (updating === "install" && u.state !== "available") updating = "";
   if (updating === "cancel" && u.state !== "installing") updating = "";
-  if (u.state === "restart" && !s.call) { updating = "restart"; ui.reload = true; }
+  if (u.state === "restart" && !s.call && !s.accounts?.some((one) => one.call)) { updating = "restart"; ui.reload = true; }
   const now = JSON.stringify([u, updating, s.phone]);
   if (now === drawnUpdate) return;
   drawnUpdate = now;
@@ -414,7 +417,7 @@ function profile() {
       picture("Photo", "photo", "mine", s.hasPhoto), picture("Background", "cover", "back", s.hasCover),
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = ui.wantOpen = false; render(); })));
   };
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Profile" }), note(),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Profile" }), accounts.opener("chip me narrow")), note(),
     h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red"))),
     names.mine()));
 }
@@ -604,7 +607,7 @@ function post(p, who) {
 }
 const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
 const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
-const leave = leaveOn({ h, btn, round, field, two, call, many: (...of) => many(...of), wordmark: () => wordmark(), scene: (...of) => scene(...of), state: () => s });
+const leave = leaveOn({ h, btn, round, field, two, call, many: (...of) => many(...of), wordmark: () => wordmark(), scene: (...of) => scene(...of), several: () => accounts.several(), enter: (key) => accounts.enter(key), state: () => s });
 const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
 const passing = sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money, mediaOf, toContact, personOf: (key) => s?.people.find((p) => p.key === key), ui, render: () => render() });
 const ai = aiOn({ h, ico, own, star: STAR, btn, round, avatar, two, many: (...of) => many(...of), copyKey, sizeOf, act, call, plain, tiny: (m) => tiny(m), hold: (start) => hold(start), nameOf, ui, state: () => s, render: () => { last = ""; render(); }, alertNow, opened: () => showCall() });
@@ -1009,18 +1012,18 @@ function settings() {
   const siteState = !site ? null : site.trouble ?? (site.state === "waiting" ? "Waiting for Cloudflare" : site.state === "updating" ? "Updating…" : `Updated ${when(site.at)}`);
   const adding = !site && ui.web.adding ? h("form", { class: "col", onsubmit: (e) => {
       e.preventDefault();
-      const { token, account, address, username } = e.target, body = { token: token.value, account: account?.value };
+      const { address, username } = e.target, body = names.wayIn(e.target);
       if (address) return cloudCall("adding", "web-on", { ...body, name: address.value });
       const name = tidyTyped(username.value);
       cloudCall("adding", "username-reserve", { ...body, name, page: true, sure: ui.web.looks === name });
     } },
-      names.tokenField("Cloudflare token"),
+      ...names.tokenFields("Cloudflare token"),
       ui.web.accounts ? names.accountField(ui.web.accounts) : null,
       ui.web.plain ? field("Address", h("span", { class: "ends" }, h("input", { type: "text", name: "address", "data-keep": "cloud-address", autocomplete: "off", autocapitalize: "off", spellcheck: false, maxLength: 58, required: true, value: slug }), h("span", { class: "soft", text: ".pages.dev" })))
         : names.nameField(owned.suggested, "Your page's address", "cloud-name", true),
       ui.web.looks ? h("p", { class: "small", role: "status", text: `@${ui.web.looks} looks taken` }) : null,
       h("button", { type: "button", class: "link", text: ui.web.plain ? "Use a username" : "Use an address without a username", onclick: () => { ui.web.plain = !ui.web.plain; ui.web.looks = null; render(); } }),
-      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : ui.web.looks ? "Try anyway" : "Turn on" }), names.getToken())) : null;
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : ui.web.looks ? "Try anyway" : "Turn on" }), names.lent() ? null : names.getToken())) : null;
   const open = s.phone ? [h("div", {}, two("Public page", siteState ?? "Add it on your computer"))] : [
     h("label", {}, two("Public page", siteState), h("input", { type: "checkbox", checked: Boolean(site || ui.web.adding), disabled: Boolean(busy), onchange: (e) => { if (!site && owned.name) return void cloudCall("adding", "web-on", {}); ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
     site ? h("div", {}, h("a", { class: "grow any", href: site.address, target: "_blank", rel: "noopener noreferrer", text: site.address.slice(8) }), copyKey(site.address)) : null,
@@ -1061,7 +1064,7 @@ function welcome() {
     h("ul", { class: "points" }, point(`Everything is stored on ${COMPUTER}`), point("You're visible only when you choose"), point("You're reachable only while Moonlight is running")),
     note(),
     field("Your name", h("input", { type: "text", name: "name", "data-keep": "welcome-name", maxLength: 40, required: true, autocomplete: "off" })),
-    h("button", { class: "btn red big", text: "Continue" })));
+    h("button", { class: "btn red big", text: "Continue" }), accounts.cancel()));
 }
 function signIn() {
   return h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", {}, wordmark()), h("p", { role: "status", text: gate.text }),
@@ -1227,6 +1230,7 @@ function syncCall() {
   if (c.state !== "in" && kit.mic && !kit.reader) openMedia();
   if (c.state === "on" && was !== "on" && kit.mic) speak();
 }
+const accounts = accountsOn({ h, btn, round, avatar, ico, call, ring, nameOf, ui, state: () => (gate ? null : s), render: () => render(), tell: (...what) => { if (ui.alerts && "Notification" in window && Notification.permission === "granted") alertNow(...what); } });
 async function hold(start) {
   if (kit.busy) return;
   Object.assign(kit, { busy: true, ended: false });
@@ -1241,10 +1245,10 @@ const hangUp = () => { kit.ended = true; act("call-end", { call: s.call?.id }).c
 function showCall() {
   const c = !gate && s?.call, home = document.querySelector("dialog[open]") ?? document.body;
   for (const e of [kit.stage, toast]) if (e.parentNode !== home) home.append(e);
-  const now = c ? JSON.stringify([c.key, c.id, c.state, s.phone, Boolean(kit.mic), ui.callSmall, ui.muted, ui.camOn, ui.theirVideo, nameOf(s.people.find((p) => p.key === c.key) ?? {})]) : "";
+  const now = c ? JSON.stringify([c.key, c.id, c.state, s.phone, Boolean(kit.mic), ui.callSmall, ui.muted, ui.camOn, ui.theirVideo, nameOf(s.people.find((p) => p.key === c.key) ?? {})]) : gate ? "" : accounts.callId();
   if (now === kit.drawn) return;
   kit.drawn = now;
-  kit.stage.replaceChildren(...(c ? [callView()] : []));
+  kit.stage.replaceChildren(...[c ? callView() : gate ? null : accounts.bar()].filter(Boolean));
 }
 document.addEventListener("close", showCall, true);
 setInterval(() => { if (s?.call?.state === "on") for (const e of document.querySelectorAll("[data-clock]")) e.textContent = span(s.call.since); }, 1000);
@@ -1272,6 +1276,7 @@ function render() {
   tip.draw();
   subscribe.draw();
   ai.draw();
+  accounts.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();
@@ -1324,10 +1329,10 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); accounts.hear(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
-  if (leave.over()) break;
+  if (leave.over() || accounts.moving()) break;
   if (leave.busy()) { await new Promise((r) => setTimeout(r, 500)); continue; }
   if (s?.call) { s.call = null; syncCall(); }
   lost = HERE ? "Moonlight isn't running on this computer." : "Can't reach your computer. Trying again. If it has just come back on, close your Tor browser and open it again.";

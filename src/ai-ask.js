@@ -3,7 +3,7 @@ import { KEPT_MOST } from "./web.js";
 import { handleOf, isMeantAsHandle, looksLike, readHandle, whyNot } from "../public/handle.js";
 import { fadeSaid, isContact, nameOf, priceSaid, stop } from "./ai-read.js";
 
-const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(pay-|web-|moonlight-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
+const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(account-|pay-|web-|moonlight-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
 export const onlyHere = (action) => COMPUTER.test(action);
 const step = (action, body = {}) => ({ action, body });
 const within = (text, most, what) => (text !== undefined && text.trim().length > most ? stop(`${what} holds up to ${most} characters. This has ${text.trim().length}`) : text?.trim());

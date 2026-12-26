@@ -5,7 +5,7 @@ export const KEPT_MOST = 1;
 const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
-export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
+export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend = () => null }) {
   const cloud = cloudflareAt(base), hashes = new Map(), runs = new WeakMap();
   let joining = false, ending = null, clearing = null, stopped = false;
   const held = () => data.username.held, all = () => [data.web, ...held()].filter((site) => site?.project), saved = () => all()[0];
@@ -95,8 +95,13 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
     try { return await work(); } finally { joining = false; }
   };
   const tidyToken = (token) => { if (typeof token !== "string" || !TOKEN.test(token.trim())) throw new CloudTrouble("token", "That isn't a Cloudflare token"); return token.trim(); };
-  async function wayIn({ token, account }) {
+  async function wayIn({ token, account, from }) {
     const site = saved();
+    if (!site && from !== undefined) {
+      const lent = lend(from);
+      if (!lent) throw new CloudTrouble("token", "That account has no Cloudflare token");
+      return { token: lent.token, account: await cloud.accountFor(lent.token, lent.account) };
+    }
     if (site && !token) return { token: site.token, account: site.account };
     const key = tidyToken(token);
     return { token: key, account: await cloud.accountFor(key, site ? site.account : typeof account === "string" ? account.trim() : "") };
@@ -160,7 +165,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       if (data.web) throw new CloudTrouble("refused", "Your page is already on");
       if (ask.name === undefined && held().length) { data.web = { named: true }; return; }
       const project = typeof ask.name === "string" ? ask.name.trim().toLowerCase() : "";
-      if (ask.token !== undefined || !saved()) tidyToken(ask.token);
+      if (ask.token !== undefined || !(saved() || ask.from !== undefined)) tidyToken(ask.token);
       if (!NAME.test(project)) throw new CloudTrouble("refused", "Use letters, numbers and dashes in the address");
       const { token, account } = await wayIn(ask), address = await cloud.make(token, account, project);
       data.web = { token, account, project, address };
@@ -240,5 +245,6 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       return site ? { ...this.stateOf(site), ...(shown().named && { named: true }) } : null;
     },
     hasToken: () => Boolean(saved()),
+    token: () => { const site = saved(); return site ? { token: site.token, account: site.account } : null; },
   };
 }

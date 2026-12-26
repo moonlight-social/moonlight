@@ -16,6 +16,8 @@ Keep the window that opened while you use Moonlight. Closing it, or pressing Ctr
 
 Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. To move to another computer, stop Moonlight, copy that folder to the new computer's home folder and start Moonlight there. Never run two copies of one folder at once. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
+One person can keep up to 10 accounts in one Moonlight. Press your name at the bottom of the menu to switch or to add one. The first account's files are in `.moonlight` itself, and each other account has a folder of its own in `.moonlight/accounts`. Each has its own keys, contacts, posts, username, Stripe key, AI access and other devices. All of them are online while Moonlight is open on any one, unless hidden. Several usernames can be in one Cloudflare account. People connected to two of your accounts can see that both have the same internet address, unless you use a VPN.
+
 `npm test` drives made-up people over Holepunch's live network, in about ten minutes. The tests that open the page use Chrome or Chromium without showing a window, and fail where neither is installed.
 
 ## Set it up with Claude
