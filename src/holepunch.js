@@ -64,7 +64,8 @@ export async function joinHolepunch() {
         next();
       });
       await server.listen(keys);
-      return { count: () => here.size, async stop() { for (const socket of [...queue.splice(0), ...here]) socket.destroy(); await server.close().catch(() => {}); } };
+      const announcing = setInterval(() => server.refresh(), ANNOUNCE_AGAIN);
+      return { count: () => here.size, async stop() { clearInterval(announcing); for (const socket of [...queue.splice(0), ...here]) socket.destroy(); await server.close().catch(() => {}); } };
     },
     call(key, keyPair) {
       return new Promise((done) => {
