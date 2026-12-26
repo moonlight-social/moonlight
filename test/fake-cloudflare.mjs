@@ -3,14 +3,17 @@ import { createServer } from "node:http";
 import { blake3 } from "../src/blake3.js";
 
 export const TOKEN = "made-up-token-for-this-test-0001", NO_PAGES = "made-up-token-without-pages-0002", ACCOUNT = "0123456789abcdef0123456789abcdef";
+export const OTHER_TOKEN = "made-up-token-of-another-account", OTHER_ACCOUNT = "fedcba9876543210fedcba9876543210";
 const PROJECT = /^\/accounts\/([^/]+)\/pages\/projects(?:\/([^/]+)(?:\/(.+))?)?$/;
 
 export async function fakeCloudflare(t) {
   const projects = new Map(), assets = new Map(), calls = [], passes = new Map();
+  const idOf = (account, name) => (account === ACCOUNT ? name : `${account}/${name}`);
   const fake = {
-    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"]]), accounts: [ACCOUNT], down: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
+    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
+    at: (host) => [...projects].find(([, one]) => one.subdomain === host)?.[0],
     get(name, path) {
       const manifest = fake.files(name), at = path === "/" ? "/index.html" : path, found = manifest[at] ?? manifest["/404.html"];
       return { status: manifest[at] ? 200 : 404, bytes: assets.get(found)?.bytes ?? Buffer.alloc(0), type: assets.get(found)?.type };
@@ -18,12 +21,12 @@ export async function fakeCloudflare(t) {
     everything: () => [...assets.values()].map((one) => one.bytes.toString("latin1")).join("\n") + fake.sent,
   };
   function serve(request, response) {
-    const [, , host, ...rest] = request.url.split("/"), path = `/${rest.join("/")}`, name = fake.domains.get(host) ?? /^([^.]+)\.pages\.dev$/.exec(host)?.[1], swap = fake.swaps.get(path);
+    const [, , host, ...rest] = request.url.split("/"), path = `/${rest.join("/")}`, name = fake.domains.get(host) ?? fake.at(host), swap = fake.swaps.get(`${host}${path}`) ?? fake.swaps.get(path);
     fake.reads.push({ host, path, at: Date.now(), headers: request.headers });
     if (fake.down || !projects.has(name)) return response.writeHead(fake.down ? 503 : 404).end();
     if (swap) return swap(response, fake.get(name, path));
     const { status, bytes, type } = fake.get(name, path);
-    response.writeHead(status, { "content-type": type }).end(bytes);
+    response.writeHead(status, type && { "content-type": type }).end(bytes);
   }
   const server = createServer(async (request, response) => {
     if (request.url.startsWith("/site/")) return serve(request, response);
@@ -50,21 +53,24 @@ export async function fakeCloudflare(t) {
     }
     const right = fake.tokens.get(key);
     if (!right) return refuse(403, 9109, "Invalid access token");
-    if (pathname === "/accounts") return give(fake.accounts.map((id) => ({ id, name: "Made up" })));
+    if (pathname === "/accounts") return give((key === OTHER_TOKEN ? [OTHER_ACCOUNT] : fake.accounts).map((id) => ({ id, name: "Made up" })));
     const [, account, name, rest] = PROJECT.exec(pathname) ?? [];
     if (!account) return refuse(404, 7003, "No route for the URI");
-    if (account !== ACCOUNT || right === "none" || (right === "read" && request.method !== "GET")) return refuse(403, 10000, "Authentication error");
+    if (account !== (key === OTHER_TOKEN ? OTHER_ACCOUNT : ACCOUNT) || right === "none" || (right === "read" && request.method !== "GET")) return refuse(403, 10000, "Authentication error");
     if (!name) {
-      if (request.method === "GET") return give([...projects.values()].map((one) => ({ name: one.name })));
+      if (request.method === "GET") return give([...projects.values()].filter((one) => one.account === account).map((one) => ({ name: one.name })));
       const made = JSON.parse(body);
       if (!/^[a-z0-9][a-z0-9-]*$/.test(made.name) || !made.production_branch) return refuse(400, 8000001, "Invalid project");
-      projects.set(made.name, { name: made.name, branch: made.production_branch, subdomain: `${made.name}.pages.dev`, deployments: [] });
-      return give({ id: randomUUID(), ...projects.get(made.name) });
+      if (projects.has(idOf(account, made.name))) return refuse(409, 8000002, "A project with this name already exists. Choose a different project name.");
+      const taken = fake.at(`${made.name}.pages.dev`) !== undefined, one = { name: made.name, account, branch: made.production_branch, subdomain: `${made.name}${taken ? `-${randomUUID().slice(0, 3)}` : ""}.pages.dev`, deployments: [] };
+      projects.set(idOf(account, made.name), one);
+      if (fake.lost === "create") { fake.lost = null; return request.socket.destroy(); }
+      return give({ id: randomUUID(), name: one.name, subdomain: one.subdomain, production_branch: one.branch });
     }
-    const project = projects.get(name);
+    const held = idOf(account, name), project = projects.get(held);
     if (!project) return refuse(404, 8000007, "Project not found. The specified project name does not match any of your existing projects.");
     if (!rest && request.method === "GET") return give({ name, subdomain: project.subdomain });
-    if (!rest && request.method === "DELETE") { projects.delete(name); return give({}); }
+    if (!rest && request.method === "DELETE") { if (fake.lost === "delete") return refuse(503, 10001, "Service unavailable"); projects.delete(held); return give({}); }
     if (rest === "upload-token") { const jwt = randomUUID(); passes.set(jwt, name); return give({ jwt }); }
     if (rest === "deployments" && request.method === "GET") {
       const page = Number(searchParams.get("page")), each = Number(searchParams.get("per_page"));

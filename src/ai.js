@@ -107,9 +107,9 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
   function review(now = lens()) {
     for (const one of waiting()) if (!stands(one, now)) end(one, "changed", { why: "Something it was about changed, so it was stopped" });
   }
-  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, one.made.card.to?.username, ...one.made.card.rows.filter(([label]) => label !== "People").map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
+  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, one.made.card.to?.username, ...one.made.card.rows.filter(([label]) => !["People", "Warning"].includes(label)).map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
 
-  const RESULTS = { url: "stripe_link", paid: "already_paid", running: "already_subscribed", folder: "saved_in", looks: "looks" };
+  const RESULTS = { url: "stripe_link", paid: "already_paid", running: "already_subscribed", folder: "saved_in" };
   async function carryOut(one, given = {}) {
     let media = null;
     const results = {};
@@ -121,7 +121,9 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
       if (ask.media?.[0] === "$file") ask.media = [fill()];
       if (given.preview && action === "post-create" && ask.price) ask.preview = given.preview;
       const { type, bytes } = await run(action, Buffer.from(JSON.stringify(ask)));
-      if (type === "application/json") for (const [name, value] of Object.entries(JSON.parse(bytes))) if (Object.hasOwn(RESULTS, name)) results[RESULTS[name]] = value;
+      const answer = type === "application/json" ? JSON.parse(bytes) : {};
+      if (answer.looks === "taken") stop("That username looks taken, so nothing was reserved");
+      for (const [name, value] of Object.entries(answer)) if (Object.hasOwn(RESULTS, name)) results[RESULTS[name]] = value;
     }
     return Object.keys(results).length ? results : { done: true };
   }

@@ -22,7 +22,7 @@ import { DISK, PLACES, startFlock, UPLOAD } from "./flock.js";
 import { startNames } from "./username.js";
 import { startAi } from "./ai.js";
 import { onlyHere } from "./ai-ask.js";
-import { readHandle } from "../public/handle.js";
+import { isMeantAsHandle } from "../public/handle.js";
 import { dayOf, onTopic, startStamps, toPerson } from "./stamp.js";
 import { sharedFile, startShares } from "./share.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
@@ -313,6 +313,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   data.openFollow ??= false;
   data.pay ??= null;
   data.web ??= null;
+  data.username = { on: false, shown: true, site: "", held: [], ...data.username };
   data.owed ??= [];
   data.stories ??= [];
   data.follows ??= {};
@@ -429,7 +430,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     seen: Object.entries(seen).filter(([p, o]) => typeof o.word === "string" && !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).sort(([, a], [, b]) => Number(b.stamped) - Number(a.stamped)).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: [...Object.entries(data.people).filter(([, p]) => p.asks).map(([key, p]) => ({ key, name: p.name ?? "", text: p.text })), ...Object.entries(data.asking).sort(([, a], [, b]) => Number(a.plain === true) - Number(b.plain === true)).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text, ...(data.via[pub] === names.mine.keys.pub && { username: true }) }))],
     ...names.view(),
-    people: Object.entries(data.people).filter(([key, p]) => !p.follower || flock.matters(key, p)).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, code, handle, site, rev, whole: _, heard, relayed, ...p }]) => ({ key, ...p, ...names.aboutOf({ code, handle, site }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
+    people: Object.entries(data.people).filter(([key, p]) => !p.follower || flock.matters(key, p)).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, named, rev, whole: _, heard, relayed, ...p }]) => ({ key, ...p, ...names.aboutOf({ signs, named }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
     sites: reader.view(),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
@@ -446,16 +447,17 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   };
   const isHere = (key) => Boolean(online?.lines.has(key));
   let followDoor = null;
-  function drawn(address) {
-    const before = data.rev, page = drawPage({ data, photoFile, mediaDir, author, door: followDoor.key, kindOf, address });
+  function drawn(address, whole = Boolean(data.web)) {
+    const before = data.rev, page = drawPage({ data, photoFile, mediaDir, author, door: followDoor.key, kindOf, address, whole, card: names.card() });
     if (data.rev !== before) save();
     return page;
   }
-  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage });
-  const pageNow = () => (data.web?.live ? data.web.address : null), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
+  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name) });
+  const pageNow = () => web.pageAt(), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
+  const reading = { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES };
   const reader = startReader({
     folder, data, limits, from: pagesFrom, author, stamps, save, show, isHere, hasRoom, flock: () => flock, signed: () => share?.met(), isUp: () => state === "online", keptFile: (key, id) => join(keptOf(key), id), refuse: (status, why) => { throw new Refusal(status, why); },
-    tools: { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES },
+    tools: reading,
   });
   const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message) : e; });
 
@@ -495,8 +497,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   async function takeDown(session, only) {
     const gone = [...session.left].filter(([pub]) => !only || pub === only);
     for (const [pub] of gone) session.left.delete(pub);
-    if (gone.some(([, left]) => left.also)) delete session.face;
-    await Promise.all(gone.flatMap(([, left]) => [session.net.unannounce(left.topic, left.note), ...[left.note, ...(left.also ?? [])].map((note) => session.net.leave(note, Buffer.alloc(0)))]));
+    await Promise.all(gone.flatMap(([, { topic, note }]) => [session.net.unannounce(topic, note), session.net.leave(note, Buffer.alloc(0))]));
   }
 
   function tick(session) {
@@ -511,8 +512,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         state = session.net.ready() ? "online" : "connecting"; trouble = null; show();
         followDoor.settle(session);
         reader.look(session);
+        names.tend().catch(() => {});
         const active = lookings().filter((t) => t.on);
-        for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub && (t.word !== null || names.announces(t)))) await takeDown(session, pub);
+        for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub)) await takeDown(session, pub);
         session.here.clear();
         await Promise.all(active.map((t) => (t.word === null ? names.look(session, t) : look(session, t))));
         const spent = Math.min(Date.now() - session.looked, 60_000);
@@ -1161,7 +1163,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       if (!photo) dropFace(key); else if (photo !== person.faceId) fetchFace(key, photo);
       if (!person.follower || flock.matters(key, person)) save();
       show();
-      names.heard(key, call).catch(() => {});
+      names.heard(key, call);
       fetchPosts(key);
       given.look(key).catch(() => {});
       share.check(key);
@@ -1615,8 +1617,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       data[action === "photo" ? "photoType" : "coverType"] = type;
       if (action === "photo") { data.photoId = randomBytes(6).toString("base64url"); helloAll(); }
     } else if (action.startsWith("username-")) {
-      const face = action === "username-face", given = await names.act(action, face ? {} : JSON.parse(body.toString() || "{}"), body, type);
-      if (given) return given;
+      const given = await names.act(action, JSON.parse(body.toString() || "{}"), { follow: reader.follow, askCloud }), held = data.username.held[0];
+      if (given) { save(); show(); return given.bytes ? given : { type: "application/json", bytes: JSON.stringify(given) }; }
+      if (["username-reserve", "username-give-up"].includes(action) && held?.live) tellPage();
     } else if (action.startsWith("group-photo/")) {
       const id = action.slice(12), g = Object.hasOwn(data.groups, id) && data.groups[id];
       if (!g) throw new Refusal(404, "That group has gone");
@@ -1745,12 +1748,12 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (!data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
         if (ask.on === true) data.pay.tips = true; else { delete data.pay.tips; taken.stop(); }
         helloAll();
-      } else if (action === "web-on") await askCloud(web.turnOn(ask));
+      } else if (action === "web-on") { await askCloud(web.turnOn(ask)); if (web.pageAt()) tellPage(); }
       else if (action === "web-token") await askCloud(web.changeToken(ask));
       else if (action === "web-off") { await askCloud(web.turnOff(ask)).finally(() => { save(); show(); web.notice(); }); tellPage(); }
       else if (action === "site-leave") reader.leave(ask.key);
       else if (action === "web-save") {
-        try { return { type: "application/json", bytes: JSON.stringify({ folder: saveFolder(drawn(), pagesIn) }) }; }
+        try { return { type: "application/json", bytes: JSON.stringify({ folder: saveFolder(drawn("", true), pagesIn) }) }; }
         catch (e) { throw new Refusal(507, e.code === "ENOSPC" ? "Not enough space" : "The folder couldn't be saved"); }
       } else if (action === "group-create" || action === "group-members") {
         const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key) && isLinked(data.people[key])), name = flat(ask.name, 40);
@@ -1827,7 +1830,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (words) { setTopics(words, false); data.topics.forEach(forget); }
         for (const t of data.topics) if (!t.on) begin(t);
         hurry();
-      } else if (action === "stop") { data.topics.forEach(forget); names.turn(false); hurry(); }
+      } else if (action === "stop") { data.topics.forEach(forget); names.asking(false); hurry(); }
       else if (action === "topic-add" && names.find(ask.word)) { save(); show(); return { type: "application/json", bytes: '{"username":true}' }; }
       else if (action === "topic-add") {
         const words = wordsOf(ask.word).filter((word) => !data.topics.some((t) => t.word === word && t.on));
@@ -1847,7 +1850,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         hurry();
       }
       else if (action === "broadcast") { if (ask.on === true && data.hidden) throw new Refusal(400, "You can't stay visible while you're hidden"); data.broadcast = ask.on === true; settle(); }
-      else if (action === "hide") { data.hidden = ask.on === true; if (data.hidden) { data.broadcast = false; names.turn(false); } updater?.serve(!data.hidden); settle(); }
+      else if (action === "hide") { data.hidden = ask.on === true; if (data.hidden) { data.broadcast = false; } updater?.serve(!data.hidden); settle(); }
       else if (action === "name") {
         if (!flat(ask.name, 40)) throw new Refusal(400, "Give a name");
         data.name = flat(ask.name, 40);
@@ -2024,7 +2027,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
   const wordsOf = (text) => {
     const words = [...new Set(sameWords(clip(text, 600)).split(",").map((word) => flat(word, TOPIC_TEXT)).filter(Boolean))];
-    if (words.some(readHandle)) throw new Refusal(400, "A username isn't a topic");
+    if (words.some(isMeantAsHandle)) throw new Refusal(400, "A username isn't a topic");
     return words;
   };
   function begin(topic) {
@@ -2211,8 +2214,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     keptFile: (key, id) => join(keptOf(key), id), ownFile: (id) => join(mediaDir, id), refuse: (status, message) => { throw new Refusal(status, message); },
     tools: { flat, isId, tidyPrice, tidyPreview, kindOf, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, textMax: POST_TEXT, kinds: KINDS },
   });
-  names = await startNames({ data, seen, websites, tools: {
-    save, show, hurry, helloAll, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached: (key) => flock.reached(key), onlineNow: () => online, jpegSize, flat, clip,
+  names = await startNames({ data, seen, author, web, websites, from: pagesFrom, limits, tools: {
+    save, show, hurry, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached: (key) => flock.reached(key), onlineNow: () => online, isLinked, reading,
     refuse: (status, text) => { throw new Refusal(status, text); },
   } });
   flock = await startFlock({ folder, data, limits, save, show, site: {
@@ -2254,6 +2257,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       endCall(false);
       await web.stop();
       await reader.stop();
+      names.stop();
       await updater?.stop().catch(() => {});
       for (const p of pages) p.end();
       pages.clear();

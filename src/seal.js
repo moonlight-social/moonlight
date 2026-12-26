@@ -25,13 +25,11 @@ export function sameWords(words) {
 export const wordsKey = (words, label) => derive(enc.encode(words), label);
 
 const aes = (key) => subtle.importKey("raw", key, "AES-GCM", false, ["encrypt", "decrypt"]);
-export async function sealBytes(key, bytes) {
+export async function seal(key, value) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  return Buffer.concat([iv, Buffer.from(await subtle.encrypt({ name: "AES-GCM", iv }, await aes(key), bytes))]);
+  return Buffer.concat([iv, Buffer.from(await subtle.encrypt({ name: "AES-GCM", iv }, await aes(key), enc.encode(JSON.stringify(value))))]);
 }
-export const unsealBytes = async (key, bytes) => Buffer.from(await subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, await aes(key), bytes.subarray(12)));
-export const seal = (key, value) => sealBytes(key, enc.encode(JSON.stringify(value)));
-export const unseal = async (key, bytes) => JSON.parse(dec.decode(await unsealBytes(key, bytes)));
+export const unseal = async (key, bytes) => JSON.parse(dec.decode(await subtle.decrypt({ name: "AES-GCM", iv: bytes.subarray(0, 12) }, await aes(key), bytes.subarray(12))));
 
 const HEAD = 12, TAIL = 16;
 export const SEALED_MORE = HEAD + TAIL;

@@ -1,4 +1,5 @@
 import { FADES, PERSON_DOES } from "./ai-tools.js";
+import { handleOf, isMeantAsHandle, looksLike, readHandle, whyNot } from "../public/handle.js";
 import { fadeSaid, isContact, nameOf, priceSaid, stop } from "./ai-read.js";
 
 const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(pay-|web-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
@@ -10,7 +11,11 @@ const cents = (amount) => (typeof amount === "number" && Number.isFinite(amount)
 const priced = (amount, { least, most, currency }) => { const price = cents(amount); return price >= least && price <= most ? price : stop(`Choose from ${priceSaid(least, currency)} to ${priceSaid(most, currency)}`); };
 const picture = (file) => (!file ? stop("Give the picture's path") : file.picture ? file : stop("Use a JPEG, PNG or WebP picture"));
 const changed = (label, was, now) => (was === now ? [] : [[label, now || "None", was || "None"]]);
+const nameFrom = (text) => { const name = readHandle(text) ?? String(text ?? "").trim().toLowerCase().replace(/^[@＠]/u, ""), why = whyNot(name); return why ? stop(why) : name; };
+const topicsFrom = (list) => list?.map((word) => word.trim()).filter(Boolean).map((word) => (isMeantAsHandle(word) ? stop("A username isn't a topic") : word));
 const only = (args, list, what) => (list.filter((name) => args[name] !== undefined && args[name] !== false).length > 1 ? stop(what) : null);
+
+const OUT_OF_REACH = { contact: "They're already connected", self: "That's the person's own username", none: "Nobody has that username", away: "Moonlight couldn't look that up. Try again later", looking: "Still looking. Try again in a moment", blocked: "The person blocked them" };
 
 const makers = {
   send_message({ to, text, view_once: once, reply_to: answers }, lens, file) {
@@ -96,9 +101,9 @@ const makers = {
   },
   find_people({ topics, username, page, stop: end, remove }, { v }) {
     only({ topics, username, page }, ["topics", "username", "page"], "Search one way at a time");
-    if (username) return { card: { title: "Look up username", rows: [["Username", `@${username.replace(/^@/, "").trim()}`]] }, steps: [step("topic-add", { word: `@${username.replace(/^@/, "").trim()}` })] };
+    if (username) { const handle = handleOf(nameFrom(username)); return { card: { title: "Look up username", rows: [["Username", handle]] }, steps: [step("topic-add", { word: handle })] }; }
     if (page) return { card: { title: "Follow page", rows: [["Address", page.trim()]] }, steps: [step("site-follow", { address: page.trim() })] };
-    const words = [...new Set((topics ?? []).map((word) => word.trim()).filter(Boolean))];
+    const words = [...new Set(topicsFrom(topics) ?? [])];
     if (end || remove) {
       const known = words.map((word) => v.topics.find((t) => t.word.toLowerCase() === word.toLowerCase())?.word ?? stop(`"${word}" isn't on the profile`));
       if (!known.length && remove) stop("Say which topics");
@@ -113,22 +118,29 @@ const makers = {
     const { v } = lens, from = (...kinds) => lens.find(person, kinds), plain = (x, title, steps, rows = [], more = {}) => ({ card: { title, to: face(x), rows, ...more }, steps: [steps] });
     if (!PERSON_DOES.includes(act)) stop("No such action");
     const said = (x) => (x.one.text ? { about: x.one.text } : {});
+    const alike = (...names) => { const known = v.people.find((p) => !p.follower && [p.name, p.username?.slice(1)].filter(Boolean).some((one) => names.filter(Boolean).some((name) => looksLike(name, one)))); return known ? [["Warning", `May not be your contact ${known.name || known.username}`]] : []; };
+    const warned = (o) => (o.former !== undefined ? [["Warning", `@${o.name} used to belong to ${o.former || "someone else"}`]] : alike(o.called, o.now));
+    const reachable = (x) => { const why = OUT_OF_REACH[x.one.state]; if (why) stop(why); };
     if (act === "ask_to_connect") {
       const x = from("found", "following", "follower", "contact");
       if (x.kind === "contact") stop("They're already connected");
       if (x.kind !== "found") return plain(x, "Ask to connect", step("connect", { key: x.key }));
       if (x.one.asked || x.one.waits) stop("They've already been asked");
-      if (x.sought && x.one.state !== "found") stop(`That username is ${x.one.state}`);
-      return plain(x, "Ask to connect", x.sought && x.one.name && !x.one.pub ? step("username-ask", { name: x.one.name }) : step("ask", { pub: x.one.pub }), x.one.former ? [["Warning", `This username used to lead to ${x.one.former}`]] : x.one.word ? [["Topic", x.one.word]] : [], said(x));
+      if (!x.sought) return plain(x, "Ask to connect", step("ask", { pub: x.one.pub }), [["Topic", x.one.word]], said(x));
+      reachable(x);
+      if (!x.one.asks) stop("They aren't taking requests by username");
+      return plain(x, "Ask to connect", step("username-ask", { name: x.one.name }), warned(x.one), said(x));
     }
     if (act === "accept_request" || act === "decline_request") {
       const x = from("request"), yes = act === "accept_request";
-      return plain(x, yes ? "Accept request" : "Decline request", x.one.key ? step(yes ? "connect" : "connect-decline", { key: x.one.key }) : step(yes ? "accept" : "decline", { pub: x.one.pub }), [], said(x));
+      return plain(x, yes ? "Accept request" : "Decline request", x.one.key ? step(yes ? "connect" : "connect-decline", { key: x.one.key }) : step(yes ? "accept" : "decline", { pub: x.one.pub }), yes && x.one.pub ? alike(x.one.name) : [], said(x));
     }
     if (act === "follow") {
       const x = from("found");
+      if (x.sought) reachable(x);
+      if (x.one.state === "following") stop("They're already followed");
       if (!x.one.open && !x.one.follow) stop("They don't let anyone follow them");
-      return plain(x, "Follow", x.sought && !x.one.pub ? step("username-follow", { name: x.one.name }) : step("follow", { pub: x.one.pub }), [], said(x));
+      return plain(x, "Follow", x.sought ? step("username-follow", { name: x.one.name }) : step("follow", { pub: x.one.pub }), x.sought ? warned(x.one) : [], said(x));
     }
     if (act === "unfollow") return plain(from("page"), "Unfollow", step("site-leave", { key: from("page").key }));
     if (act === "unblock") return plain(from("blocked"), "Unblock", step("unblock", { key: from("blocked").key }));
@@ -172,7 +184,7 @@ const makers = {
     if ([worded, photo !== undefined, background !== undefined, remove !== undefined].filter(Boolean).length !== 1) stop("Change the words, or one picture, at a time");
     if (remove) return { card: { title: remove === "photo" ? "Remove photo" : "Remove background", danger: true, rows: [] }, steps: [step(remove === "photo" ? "photo-remove" : "cover-remove")] };
     if (!worded) { picture(file); return { card: { title: photo ? "Change photo" : "Change background", rows: [] }, steps: [step(photo ? "photo" : "cover", "$picture")] }; }
-    const words = topics?.map((word) => word.trim()).filter(Boolean), next = { name: within(name, 40, "A name") ?? v.name, title: within(title, 80, "A title") ?? v.page.title, text: within(description, 280, "A description") ?? v.page.text }, was = v.topics.map((t) => t.word).join(", ");
+    const words = topicsFrom(topics), next = { name: within(name, 40, "A name") ?? v.name, title: within(title, 80, "A title") ?? v.page.title, text: within(description, 280, "A description") ?? v.page.text }, was = v.topics.map((t) => t.word).join(", ");
     if (!next.name) stop("Give a name");
     if (words?.some((word) => word.includes(","))) stop("Give each topic by itself");
     const rows = [...changed("Name", v.name, next.name), ...changed("Title", v.page.title, next.title), ...changed("About you", v.page.text, next.text), ...(words ? changed("Topics", was, words.join(", ")) : [])];
@@ -197,13 +209,22 @@ const makers = {
       },
       public_page: () => {
         if (needs() === Boolean(v.web)) stop(`It's already ${on ? "on" : "off"}`);
-        if (!on) return act("Delete public page", "web-off", {}, [["Address", v.web.address]], { danger: true });
-        return v.username?.hasToken ? act("Turn on public page", "web-on", {}, [["Address", v.username.link]]) : stop("The person turns this on in Settings, because it needs their Cloudflare token");
+        if (!on) return act(v.web.named ? "Turn off public page" : "Delete public page", "web-off", {}, [["Address", v.web.address], ...(v.web.named ? [["Username", "Kept"]] : [])], { danger: true });
+        return v.username.name ? act("Turn on public page", "web-on", {}, [["Address", v.username.link]]) : stop("The person turns this on in Settings, because it needs their Cloudflare token");
       },
       save_public_page: () => act("Save as a website", "web-save"),
-      username: () => (typeof value !== "string" || !value.trim() ? stop("Give the name as `value`") : v.username?.hasToken ? act("Reserve username", "username-reserve", { name: value.replace(/^@/, "").trim() }, [["Username", `@${value.replace(/^@/, "").trim()}`, v.username.handle || "None"]]) : stop("The person reserves a username in Profile, because it needs their Cloudflare token")),
-      give_up_username: () => { const held = [v.username?.name, ...(v.username?.kept ?? []).map((one) => one.name)].filter(Boolean), name = String(value ?? "").replace(/^@/, "").trim(); return held.includes(name) && v.username.hasToken !== undefined ? act("Give up username", "username-give-up", { name }, [["Username", `@${name}`]], { danger: true }) : stop("Give a username the person holds as `value`"); },
-      username_website: () => (v.username?.hasToken !== undefined ? act("Change setting", "username-save", { site: String(value ?? ""), shown: v.username.shown }, [["Website", String(value ?? "") || "None", v.username.site || "None"]]) : stop("The person does this in Profile")),
+      username: () => {
+        if (!v.username.hasToken) stop("The person reserves a username in Profile, because it needs their Cloudflare token");
+        const name = nameFrom(value);
+        return name === v.username.name ? stop("That's already their username") : act("Reserve username", "username-reserve", { name }, [["Username", handleOf(name), v.username.handle || "None"]]);
+      },
+      give_up_username: () => {
+        const name = nameFrom(value), held = [v.username.name, ...v.username.kept.map((one) => one.name)].filter(Boolean);
+        if (!held.includes(name)) stop("Give a username the person holds as `value`");
+        if (v.web?.named && held.length === 1) stop("Turn off the public page first");
+        return act("Give up username", "username-give-up", { name }, [["Username", handleOf(name)], ["Afterwards", "Someone else could take it"]], { danger: true });
+      },
+      username_website: () => (v.username.name ? act("Change setting", "username-save", { site: String(value ?? ""), shown: v.username.shown }, [["Website", String(value ?? "") || "None", v.username.site || "None"]]) : stop("They have no username")),
       share_places: () => limit("Direct sharing", "places"),
       share_upload_gb: () => limit("Upload a day", "upload", " GB"),
       share_storage_gb: () => limit("Storage", "disk", " GB"),

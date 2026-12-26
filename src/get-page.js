@@ -9,11 +9,12 @@ import { pipeline } from "node:stream/promises";
 
 const IDLE = 20_000, SLOWEST = 20_000;
 const NEAR = ["localhost", "local", "internal", "intranet", "lan", "home", "corp", "arpa", "onion"];
-const near = new BlockList(), mapped = new BlockList();
-mapped.addSubnet("::ffff:0:0", 96, "ipv6");
-for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]]) near.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 96], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) near.addSubnet(net, bits, "ipv6");
-export const isNear = (address, family) => (family === 6 ? near.check(address, "ipv6") || mapped.check(address, "ipv6") : near.check(address, "ipv4"));
+const near = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3]]) near.addSubnet(net, bits, "ipv4");
+const open = new BlockList();
+open.addSubnet("2000::", 3, "ipv6");
+for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]]) near.addSubnet(net, bits, "ipv6");
+export const isNear = (address, family) => (family === 6 ? !open.check(address, "ipv6") || near.check(address, "ipv6") : near.check(address, "ipv4"));
 
 export class PageTrouble extends Error { constructor(kind) { super(kind); this.kind = kind; } }
 
@@ -52,7 +53,8 @@ export function pageGetter(from) {
       await pipeline(reply, async function* (chunks) {
         for await (const chunk of chunks) { size += chunk.length; if (size > most) throw new PageTrouble("large"); sum.update(chunk); yield chunk; }
       }, to ? createWriteStream(to, { mode: 0o600 }) : new Writable({ write(chunk, _, next) { parts.push(chunk); next(); } }));
-      return { size, hash: sum.digest("hex"), text: to ? null : Buffer.concat(parts).toString("utf8") };
+      const bytes = Buffer.concat(parts);
+      return { size, hash: sum.digest("hex"), bytes, get text() { return bytes.toString("utf8"); } };
     } catch (e) {
       if (e instanceof PageTrouble) throw e;
       throw new PageTrouble(e.code === "ENOTFOUND" ? "lost" : "away");
