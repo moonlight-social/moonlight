@@ -4,41 +4,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "../src/holepunch.js";
-import { b64, derive, keysFrom, newKeys, seal, shared, unseal, wordsKey } from "../src/seal.js";
+import { joinHolepunch } from "../src/holepunch.js";
+import { b64, newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { call, lineTo, ok, openPage, step, until } from "./help.mjs";
-
-const keysOf = (seed) => { const pair = pairOfKeys(seed); return keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)); };
-const topicOf = (word) => { const seed = randomBytes(32); return { word, on: true, seed: b64(seed), keys: keysOf(seed) }; };
-
-async function meeting(t, net, { word, keys: { pub: host } }) {
-  const [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")], here = [];
-  const again = setInterval(() => here.forEach((p) => p.say().catch(() => {})), 20_000);
-  t.after(() => clearInterval(again));
-  return async (name, seed = randomBytes(32)) => {
-    const note = pairOfKeys(seed), keys = keysOf(seed), secret = await shared(keys, host);
-    const place = async (from, to) => ({ keys: pairOfKeys(await derive(secret, `note ${from} ${to}`)), key: await derive(secret, `seal ${from} ${to}`) });
-    const [toHost, fromHost] = [await place(keys.pub, host), await place(host, keys.pub)], me = { pub: keys.pub, name, text: `${name}'s profile` };
-    me.say = async (text = me.text) => { me.text = text; await net.leave(note, await seal(outline, { name, text, at: Date.now() })); await net.announce(topic, note); };
-    me.tell = async (value) => net.leave(toHost.keys, await seal(toHost.key, value));
-    me.told = async () => { const bytes = await net.read(fromHost.keys.publicKey); return bytes?.length ? unseal(fromHost.key, bytes) : null; };
-    me.prove = async (lasting) => ({ type: "met", key: lasting.pub, proof: b64(await derive(await shared(lasting, host), `holds ${lasting.pub} ${keys.pub} ${host}`)) });
-    await me.say();
-    here.push(me);
-    return me;
-  };
-}
-async function readTwiceMore(site, who) {
-  for (const text of [`${who.name}, read again`, `${who.name}, read a third time`]) {
-    await who.say(text);
-    await until(() => site.view().seen.some((o) => o.pub === who.pub && o.text === text), `Rowan's site reads "${text}"`, 360);
-  }
-}
-async function untilTold(check, what, seconds = 360) {
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) if (await check()) return step(what);
-  assert.fail(`never: ${what}`);
-}
+import { keysOf, meeting, readTwiceMore, topicOf, untilTold } from "./strangers.mjs";
 
 test("a connection can't fill a site with unread messages or with answers it never collects", { timeout: 600_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [rowan, mallory] = [await newKeys(), await newKeys()], group = randomUUID();
@@ -131,7 +101,7 @@ test("made-up requests fill only their own topic's 100 places, and give way once
     asking: Object.fromEntries(guests.map((pub, n) => [pub, { name: `Guest ${n + 1}`, text: "", ...(n < 2 && { away: n === 0 ? week : week - 3_600_000 }) }])),
     via: Object.fromEntries(guests.map((pub) => [pub, busy.keys.pub])),
   }));
-  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 1 }), net = await joinHolepunch();
+  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 1, limits: { asksADay: 200, plainAsks: 200 } }), net = await joinHolepunch();
   t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   await until(() => a.view().state === "online", "Rowan is online on two topics, with 100 requests waiting by one of them", 180);

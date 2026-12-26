@@ -34,7 +34,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   const secret = unb64(data.me.secret), door = pairOfKeys(await derive(secret, "visits")), sender = pairOfKeys(await derive(secret, "feed")), myVisits = b64(door.publicKey);
   const visitorPair = async (key) => pairOfKeys(await derive(await shared(data.me, key), "visitor"));
   const inGroup = (key) => Object.values(data.groups).some((g) => g.members.includes(key)) || Object.values(data.joined).some((g) => g.host === key);
-  const matters = (key, person) => Boolean(person.messages.length || person.note || person.checked || person.talk || person.fading?.after || inGroup(key));
+  const matters = (key, person) => Boolean(person.messages.length || person.note || person.checked || person.talk || person.fading?.after || person.wants || person.asks || person.agreed || person.refused || inGroup(key));
 
   for (const [key, person] of Object.entries(data.people)) {
     if (!person.follower) { if (book.has(key)) book.drop(key); continue; }

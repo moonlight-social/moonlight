@@ -60,13 +60,13 @@ export async function openBrowser(t, width, height) {
 
 const pack = (value) => { const head = Buffer.from(JSON.stringify(value)), size = Buffer.alloc(4); size.writeUInt32BE(head.length); return Buffer.concat([size, head]); };
 
-export async function visitTo(net, mine, theirPub, visits) {
+export async function visitTo(net, mine, theirPub, visits, reply = () => ({ ok: true })) {
   const socket = await net.call(Buffer.from(visits, "base64url"), pairOfKeys(await derive(await shared(mine, theirPub), "visitor"))), waiting = new Map(), welcomed = Promise.withResolvers();
   let welcome = false;
   socket.on("data", (frame) => {
     if (!welcome) { welcome = true; return void welcomed.resolve(); }
     const value = JSON.parse(frame.subarray(4, 4 + frame.readUInt32BE(0)));
-    if (value.type === "call") socket.write(pack({ type: "answer", id: value.id, ok: true })); else waiting.get(value.id)?.(value);
+    if (value.type === "call") socket.write(pack({ type: "answer", id: value.id, ...reply(value) })); else waiting.get(value.id)?.(value);
   });
   socket.on("close", () => welcomed.reject(new Error("turned away")));
   socket.write(JSON.stringify({ visit: mine.pub }));
