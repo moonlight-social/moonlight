@@ -54,7 +54,7 @@ describe("the public page", { concurrency: true }, () => {
     step(`uploaded: ${Object.keys(fake.files("rowan")).join(" ")}`);
     step(html(fake).split("<main")[1]);
     const names = Object.keys(fake.files("rowan"));
-    assert.deepEqual(names.map((name) => name.replace(/photo-[\w-]+/, "photo")).sort(), ["/404.html", "/index.html", `/media/${shots[0]}.webp`, "/photo.webp"]);
+    assert.deepEqual(names.map((name) => name.replace(/photo-[\w-]+/, "photo")).sort(), ["/404.html", "/index.html", `/media/${shots[0]}.webp`, "/moonlight.json", "/photo.webp"]);
     assert.ok(fake.get("rowan", `/media/${shots[0]}.webp`).bytes.equals(tide));
     for (const shows of ["Rowan", "Walks &#38; &#60;b&#62;birds&#60;/b&#62;", "Low tide this morning", "estuary birds", "https://mymoonlight.social", `og:image" content="https://rowan.pages.dev/media/${shots[0]}.webp`]) assert.ok(html(fake).includes(shows), shows);
     assert.ok(!/<script|<form|<iframe|<link rel="stylesheet/i.test(html(fake)));

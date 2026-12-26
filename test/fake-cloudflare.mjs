@@ -8,7 +8,7 @@ const PROJECT = /^\/accounts\/([^/]+)\/pages\/projects(?:\/([^/]+)(?:\/(.+))?)?$
 export async function fakeCloudflare(t) {
   const projects = new Map(), assets = new Map(), calls = [], passes = new Map();
   const fake = {
-    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"]]), accounts: [ACCOUNT], down: false, stale: false, slow: false, silent: false, sent: "",
+    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"]]), accounts: [ACCOUNT], down: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
     get(name, path) {
@@ -17,7 +17,16 @@ export async function fakeCloudflare(t) {
     },
     everything: () => [...assets.values()].map((one) => one.bytes.toString("latin1")).join("\n") + fake.sent,
   };
+  function serve(request, response) {
+    const [, , host, ...rest] = request.url.split("/"), path = `/${rest.join("/")}`, name = fake.domains.get(host) ?? /^([^.]+)\.pages\.dev$/.exec(host)?.[1], swap = fake.swaps.get(path);
+    fake.reads.push({ host, path, at: Date.now(), headers: request.headers });
+    if (fake.down || !projects.has(name)) return response.writeHead(fake.down ? 503 : 404).end();
+    if (swap) return swap(response, fake.get(name, path));
+    const { status, bytes, type } = fake.get(name, path);
+    response.writeHead(status, { "content-type": type }).end(bytes);
+  }
   const server = createServer(async (request, response) => {
+    if (request.url.startsWith("/site/")) return serve(request, response);
     const parts = []; for await (const part of request) parts.push(part);
     const body = Buffer.concat(parts), { pathname, searchParams } = new URL(request.url, "http://fake"), key = request.headers.authorization?.slice(7), type = request.headers["content-type"] ?? "";
     const entry = { method: request.method, path: pathname, at: Date.now(), agent: request.headers["user-agent"] };

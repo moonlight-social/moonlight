@@ -12,4 +12,6 @@ Each test file drives real sites over Holepunch's public network with made-up pe
 
 A wait in a test is a ceiling, about three times what the step takes when the file runs alone. That leaves room for every file to run at once. To show that a site refused something, wait for a later thing the site can only have done afterwards. A new test never sleeps for a fixed time and then looks.
 
+`test/older.test.mjs` takes 0.7.0 from the git history and runs it beside this version. It is skipped where there is no git history. `test/fake-cloudflare.mjs` also serves the uploaded page to readers, at `/site/<host>/<path>`.
+
 `startSite` takes `limits`, so that a test can lower a limit it can't reach with made-up people. Only `test/limits.test.mjs` and `test/crowd.mjs` pass it. `test/crowd.mjs` makes a creator and followers for the tests of followers and supporters.

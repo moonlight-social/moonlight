@@ -60,8 +60,8 @@ A device counts as an open page only while its browser is showing it, so tick "S
 23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
 24. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 25. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
-
-19. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
+26. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
+27. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -83,7 +83,20 @@ Unticking the box deletes the page and its uploads from Cloudflare, once you con
 
 "Save as a website" writes the same page to a new folder in Downloads, for any other host. It needs no Cloudflare account.
 
-## Sell a post
+## Follow from the page
+
+In Search, enter the page's address under "Follow a page". Home shows its public posts straight away, even while the creator is offline. An address on the creator's own domain works as well as one ending in `.pages.dev`. Contacts lists each page you follow, with an Unfollow button.
+
+If "Let anyone follow you" is ticked in the creator's Settings, your computer then asks to follow them. That completes when you are both online. From then on you also get the posts for followers, and you can react, comment and buy. If it isn't ticked, you keep getting public posts only.
+
+Beside the page, Moonlight uploads a file named `moonlight.json`. It holds the 50 newest public posts, the names of their files, and a signature made by the creator's computer. It also lists the ids of deleted posts that were once public. Your computer checks the signature, and refuses a file that is changed, older than the last one it read, or signed by someone else. It checks each photo and video against the signed list too. Whoever holds the Cloudflare account can take the page away, but can't put words in the creator's mouth.
+
+A post keeps one id however it reaches you, so Home shows it once. The creator's computer gives each post a number, and a higher one each time the post changes. The highest number wins, and your own clock plays no part. If two copies have the same number, the one from the creator or a supporter is kept.
+
+Your computer reads the page only when neither the creator nor a supporter gives you the posts. That is about every half hour. It is about every three hours while a supporter is connected, and never while you are Hidden. A read shows your internet address to Cloudflare, or to whoever runs the host, as opening the page in a browser does. The request holds no name, no key, no cookie and nothing that says it comes from Moonlight. Your computer reads only from the page's own address, follows no redirect, and stops a download that is too large or too slow.
+
+An edit or a deletion reaches you by whichever route is first, and an older copy can't undo it. A post changed from Public to "Connections and followers" stays with a follower who has it, and goes from someone who only follows the page. If the page is turned off, its posts go from people who only follow the page.
+
 
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
@@ -111,6 +124,11 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
 - Search engines and visitors can keep a public post after you take it down. Cloudflare holds a copy of what is on the page, and can remove it.
+- Nobody can count the people who only follow a page. They are not in the follower count, and the creator can't see or block them. Someone blocked can still read the public page, as anyone can, but their follow never completes.
+- The first time you follow a page, you trust the address. Someone who holds the Cloudflare account could put another person's page there before then. Once you follow, they can't replace the creator. They could only hold back what is new, or show an older page to someone new.
+- A follow from the page needs the address the page opens at. An address that only redirects, such as one with `www.` in front, is refused.
+- A change reaches someone who only follows the page at their next read, up to about 40 minutes later. A page that has gone is read once more before its posts go.
+- Followers get posts from the page only once both copies have a version of Moonlight that has this. Older versions keep working beside it, and don't read the page.
 - Cloudflare takes files of up to 25 MB, so a larger photo or video can't be Public unless the post is paid.
 - The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
 - Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
@@ -126,7 +144,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
-- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. A follower can message the person they follow.
+- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, or by their page's address. A follower can message the person they follow.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.

@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PAGE_FILE_MAX } from "./cloudflare.js";
+import { LIST_FILE, writeList } from "./page-list.js";
 
 const HOME = "https://mymoonlight.social", ENDS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm" };
 const PRIVATE_CODE = /^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){3}$/;
@@ -52,8 +53,8 @@ ${body}
 </main></body></html>
 `;
 
-export function drawPage({ data, photoFile, mediaDir, address = "" }) {
-  const posts = data.posts.filter((post) => post.public === true && !tooLarge(post)).map(openPost);
+export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, address = "" }) {
+  const open = data.posts.filter((post) => post.public === true && !tooLarge(post)), posts = open.map(openPost);
   const name = safe(data.name || "Moonlight"), about = data.page.text, photo = data.photoType ? `photo-${data.photoId}.${ENDS[data.photoType]}` : null;
   const topics = data.topics.filter((topic) => topic.on === true && !PRIVATE_CODE.test(topic.word)).map((topic) => topic.word);
   const shot = posts.flatMap((post) => post.media ?? []).find((m) => !isFilm(m.type)), picture = shot ? nameFor(shot) : photo, link = address && `${address}/`;
@@ -66,15 +67,16 @@ export function drawPage({ data, photoFile, mediaDir, address = "" }) {
   const body = [
     `<header class="who">${photo ? `<img src="${photo}" alt="${name}">` : ""}<div><h1>${name}</h1></div></header>`,
     about && `<p class="about">${safe(about)}</p>`,
-    topics.length && `<section class="find"><h2>${data.openFollow ? "Follow" : "Find"} me on Moonlight</h2><p class="soft">Search for</p><ul>${topics.map((word) => `<li>${safe(word)}</li>`).join("")}</ul><a class="btn" href="${HOME}">Get Moonlight</a></section>`,
+    `<section class="find"><h2>Follow me on Moonlight</h2><p class="soft">Paste this page's address into Search</p>${topics.length ? `<p class="soft">Or search for</p><ul>${topics.map((word) => `<li>${safe(word)}</li>`).join("")}</ul>` : ""}<a class="btn" href="${HOME}">Get Moonlight</a></section>`,
     ...posts.map(drawPost),
     `<footer>Made with <a href="${HOME}">Moonlight</a></footer>`,
   ].filter(Boolean).join("\n");
   const html = shell(name, head, body), lost = shell("Not found", "", `<h1>Not found</h1><p><a href="/">${name}</a></p>`);
   const written = (file, text) => ({ name: file, type: "text/html; charset=utf-8", read: () => Buffer.from(text) });
   const kept = (file, type, from) => ({ name: file, type, lasting: true, from, read: () => readFileSync(from) });
-  const files = [written("index.html", html), written("404.html", lost), ...(photo ? [kept(photo, data.photoType, photoFile)] : []), ...posts.flatMap((post) => post.media ?? []).map((m) => kept(nameFor(m), m.type, join(mediaDir, m.id)))];
-  return { files, headers: HEADERS, sum: createHash("sha256").update(HEADERS).update(html).update(lost).digest("base64url") };
+  const list = writeList({ data, author, door, kindOf, photo, photoFile, posts: open, nameFor, mediaFile: (id) => join(mediaDir, id) });
+  const files = [written("index.html", html), written("404.html", lost), { ...written(LIST_FILE, list), type: "application/json" }, ...(photo ? [kept(photo, data.photoType, photoFile)] : []), ...posts.flatMap((post) => post.media ?? []).map((m) => kept(nameFor(m), m.type, join(mediaDir, m.id)))];
+  return { files, headers: HEADERS, sum: createHash("sha256").update(HEADERS).update(html).update(lost).update(list).digest("base64url") };
 }
 
 export function saveFolder({ files }, within) {

@@ -3,7 +3,7 @@ import { cloudflareAt, CloudTrouble } from "./cloudflare.js";
 const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
-export function keepOnline({ data, base, draw, save, show }) {
+export function keepOnline({ data, base, draw, save, show, up }) {
   const cloud = cloudflareAt(base), hashes = new Map();
   let timer = null, running = null, stopper = null, leaving = false, joining = false, fails = 0;
   const due = (site) => site.sum !== draw(site.address).sum;
@@ -31,7 +31,9 @@ export function keepOnline({ data, base, draw, save, show }) {
         let live;
         try { live = await cloud.send(site, page, { signal, still, hashes, unsure }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
         if (!live) continue;
+        const first = !site.live;
         Object.assign(site, { sum: page.sum, live, at: Date.now(), stale: true });
+        if (first) up();
         break;
       }
       delete site.trouble;

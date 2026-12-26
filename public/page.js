@@ -1,3 +1,4 @@
+import { isWebAddress, sitesOn } from "/sites.js";
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
 const given = new URLSearchParams(location.hash.slice(1)).get("key");
@@ -111,7 +112,7 @@ function faceOf(p) {
 }
 function avatar(p, small, open) {
   const n = [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
-  return h("span", { class: `av ${small ? "s" : ""}`, onclick: open, title: open ? "Open contact" : undefined, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", h("i", { class: p.online ? "on" : "" }));
+  return h("span", { class: `av ${small ? "s" : ""}`, onclick: open, title: open ? "Open contact" : undefined, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", p.page ? null : h("i", { class: p.online ? "on" : "" }));
 }
 const copy = async (text) => {
   try { await navigator.clipboard.writeText(text); ui.copied = text; setTimeout(() => { if (ui.copied === text) { ui.copied = null; render(); } }, 2500); } catch { ui.note = "Couldn't copy"; }
@@ -131,6 +132,7 @@ const when = (at) => (sameDay(at, Date.now()) ? clock(at) : dayOf(at));
 const mode = () => (s.hidden ? "hidden" : s.topics.some((t) => t.on) ? "open" : "met");
 const MODES = { open: "Open to new people", met: "Connections only", hidden: "Hidden" };
 const stateLine = () => (s.hidden || s.state === "online" ? "" : `Going online…${s.trouble ? ` ${s.trouble}. Trying again.` : ""}`);
+const pagesNow = sitesOn({ h, btn, avatar, nameLine, call, go, ui, render });
 const person = () => s.people.find((p) => p.key === route.key);
 const group = () => s.groups.find((g) => g.id === route.key);
 const unread = () => [...s.people, ...s.groups].reduce((n, p) => n + p.unread, 0);
@@ -559,18 +561,18 @@ function rewrite(p) {
     title ? field("Title", title) : null, text, audience(open, (now) => { ui.reaching = now; render(); }), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
 }
 function post(p, who) {
-  const by = who ?? { key: "me", name: s.name || "You" }, open = who ? () => toContact(who.key) : () => go("pages");
+  const by = who ?? { key: "me", name: s.name || "You" }, open = who?.page ? () => pagesNow.visit(who) : who ? () => toContact(who.key) : () => go("pages");
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
   const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
-    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}${p.public ? " · Public" : ""}` }))),
+    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who?.page ? "Open page" : who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}${p.public ? " · Public" : ""}` }))),
       who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; ui.reaching = null; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
     !who && ui.rewriting === p.id ? rewrite(p) : null,
     p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
     p.locked ? lockedBody(p, who) : null,
     p.text && (who || ui.rewriting !== p.id) ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
-    p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
+    p.locked || who?.page ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
     talk ? h("div", { class: "talk" },
       (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), supporterMark(c), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
@@ -823,7 +825,7 @@ const posts = (list) => { const found = sift(list); return list.length ? [seek()
 const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
 const which = () => h("div", { class: "seg", role: "group", "aria-label": "Posts" }, [["feed", "All posts"], ["pages", "Your posts"]].map(([name, label]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: label, onclick: () => go(name) })));
 function feed() {
-  const all = [...s.posts.map((p) => [p, null]), ...s.people.flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
+  const all = [...s.posts.map((p) => [p, null]), ...[...s.people, ...s.sites].flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
   if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), h("p", { class: "last", text: "No posts yet" })));
   return h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), posts(all)));
 }
@@ -877,18 +879,19 @@ function contacts() {
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head" }, h("h1", { text: "Contacts" }), people.length ? btn("New group", () => go("newgroup")) : null), note(),
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map(row)) : null,
+    pagesNow.list(s.sites),
     s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
       h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
     s.followers ? h("section", { class: "sec followers", style: "gap:8px" }, h("h2", { text: many(s.followers, "follower") }), s.followers > s.newest.length ? search : null,
       shownNow.length ? shownNow.map((p) => row(full(p))) : h("p", { class: "small soft", text: "Nothing matches" }),
       more ? h("div", { class: "acts" }, btn("Show more", () => moreFollowers(ui.crowd?.query ?? "", (ui.crowd?.list ?? s.newest).length))) : null) : null,
-    people.length || s.followers ? null : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
+    people.length || s.followers || s.sites.length ? null : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
 }
 
 function find() {
   const start = async (run) => { if (s.hidden) await call("hide", { on: false }); return run(); };
-  const word = h("input", { type: "text", "data-keep": "topic", maxLength: 80, placeholder: "Add a topic", "aria-label": "Add a topic", required: true });
-  const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
+  const word = h("input", { type: "text", "data-keep": "topic", maxLength: 300, placeholder: "Add a topic", "aria-label": "Add a topic", required: true });
+  const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(isWebAddress(text) ? await pagesNow.follow(text) : await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
   const who = (o) => nameLine(o.name, o.text);
   const code = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => "0123456789abcdefghjkmnpqrstvwxyz"[byte & 31]).join("").replace(/(.{4})(?=.)/g, "$1-");
   const result = (o) => h("div", { class: "plain" }, who(o), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")));
@@ -905,7 +908,7 @@ function find() {
     s.hidden ? h("p", { class: "small", text: "You're hidden. Searching makes you visible." }) : null,
     s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, who(o), btn("Accept", () => act("accept", { pub: o.pub }), "red"), btn("Decline", () => act("decline", { pub: o.pub }))))) : null,
     h("form", { class: "adder", onsubmit: add }, word, round("dice", "Private code", () => start(() => act("topic-add", { word: code() }))), h("button", { class: "round red", "aria-label": "Search", title: "Search" }, ico("find", 20))),
-    s.topics.map(topic)));
+    s.topics.map(topic), pagesNow.form()));
 }
 
 function visibility() {
