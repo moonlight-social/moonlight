@@ -200,11 +200,11 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
 - A follower is counted only once their computer has proved its lasting key. Settings shows how many there are.
 - A feed has been tried with 13 followers on one computer, not with thousands of real ones. Moonlight has been started with 100,000 made-up follower records.
-- A follower gets a new post from a supporter within seconds, but learns of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
+- A follower gets a new post from a supporter within seconds. They learn of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
 - A new or unticked follower may wait for a supporter they can reach. Where none is online, they wait for one of the creator's own places.
 - Taking a follower's access away sends the 50 newest posts to every other follower again, in the new feed. The same happens once the list of what a feed held passes 100 MB.
 - The creator's posts take up twice the space on the creator's computer once someone follows, and a supporter's copies do on theirs.
-- Someone running changed software could keep a feed's key and give it to others, who could then read that feed until a new one starts.
+- Someone running changed software could keep a feed's key and give it to others. Those people could then read that feed until a new one starts.
 - A follower on a version before this one is served over a link of their own. It takes one of the same places, in turns of 10 minutes. They can't help share. Their messages to the person they follow wait on their computer, and only an updated copy can ask to connect from there.
 - Stopping on battery has been tested with a stand-in for the battery. Reading the computer's own power has been tried on a Mac on mains power only.
 - The calculation makes made-up people cost time, and does not stop someone with powerful computers. On a topic anyone can search, that person can use up a day's 20 requests, and over days fill that topic's 100 places. Real requests on that topic then wait, and requests on other topics are still taken. Removing the topic clears its requests. The same person can add made-up followers. Each must prove a key of its own, and can be blocked from its conversation's menu. A private code avoids both.
