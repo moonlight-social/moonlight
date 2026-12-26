@@ -122,7 +122,7 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
   function website(u) {
     if (!ui.editSite) return u.site ? h("div", { class: "own" }, siteRow(u, {}), h("div", { class: "acts" }, btn("Edit website", () => { ui.editSite = true; render(); }))) : h("div", { class: "acts" }, btn("Add website", () => { ui.editSite = true; render(); }));
     const site = h("input", { type: "text", "data-keep": "username-site", maxLength: 200, autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "yourwebsite.com", value: u.site });
-    return h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); if (await act("username-save", { site: site.value, shown: u.shown })) { ui.editSite = false; render(); } } },
+    return h("form", { class: "site", onsubmit: async (e) => { e.preventDefault(); if (await act("username-save", { site: site.value, shown: u.shown })) { ui.editSite = false; render(); } } },
       field("Your website", site, "Put your username link on its home page, so people can check it's you"), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editSite = false; render(); })));
   }
   function mine() {
