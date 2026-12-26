@@ -166,7 +166,7 @@ function drawUpdate() {
   }
   const at = (name) => updateCard.querySelector(name), put = (name, text) => { if (at(name).textContent !== text) at(name).textContent = text; };
   updateCard.dataset.phase = phase === "installing" && u.waiting ? "waiting" : phase;
-  const news = { available: "Update", installing: `Updating ${share}%`, restart: "Restart to update", restarting: "Restarting" }[phase];
+  const news = { available: `Update to ${u.next}`, installing: `Updating ${share}%`, restart: "Restart to update", restarting: "Restarting" }[phase];
   behind.hidden = !news;
   behind.title = `Version ${u.next ?? u.version}`;
   if (news && behind.lastChild.textContent !== news) behind.lastChild.textContent = news;
