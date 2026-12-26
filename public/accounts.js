@@ -1,10 +1,12 @@
+export const followed = ({ count, name }) => (count === 1 ? `${name || "Someone"} followed you` : `${count.toLocaleString()} new followers`);
+
 export function accountsOn({ h, btn, round, avatar, ico, call, ring, nameOf, ui, state, render, tell }) {
   const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Accounts", tabIndex: -1 }, inside);
   const heard = new Map(), asked = new Set();
   let drawn = "", rung = null, moving = false;
   document.body.append(sheet);
   const all = () => state()?.accounts ?? [], others = () => all().filter((one) => !one.mine), several = () => all().length > 1, mine = () => all().find((one) => one.mine);
-  const called = (one) => one?.name || "New account", counted = (one) => one.chats.reduce((sum, chat) => sum + chat.unread, 0) + one.asks.length;
+  const called = (one) => one?.name || "New account", counted = (one) => one.chats.reduce((sum, chat) => sum + chat.unread, 0) + one.asks.length + one.joined.count;
   const face = (one, small) => avatar(one.mine ? { key: "me", tone: `account ${one.id}`, name: one.name, page: true } : { key: `account ${one.id}`, name: one.name, faceId: one.faceId, page: true, account: one.id }, small);
   const badge = (count) => (count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const busy = () => moving || ["in", "out", "on"].includes(state()?.call?.state);
@@ -62,7 +64,8 @@ export function accountsOn({ h, btn, round, avatar, ico, call, ring, nameOf, ui,
       rung = id;
     }
     for (const account of others()) {
-      const before = heard.get(account.id), now = Object.fromEntries(account.chats.map((chat) => [chat.key, chat.unread]));
+      const before = heard.get(account.id), now = Object.fromEntries([...account.chats.map((chat) => [chat.key, chat.unread]), ["", account.joined.count]]);
+      if (before && account.joined.count > before[""]) tell("followers", Date.now(), followed(account.joined), called(account));
       if (before) for (const chat of account.chats) if (chat.unread > (before[chat.key] ?? 0)) tell(chat.key, chat.at, `New message from ${nameOf(chat)}`, called(account));
       heard.set(account.id, now);
       for (const request of account.asks) if (!asked.has(request.id)) { asked.add(request.id); if (document.hidden) tell("ai", request.id, `Your AI asks: ${request.title}`, called(account)); }

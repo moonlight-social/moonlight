@@ -15,8 +15,9 @@ const PORT = Number(process.env.PORT ?? 12160);
 const openContacts = async () => {
   const find = async (pick, what) => { for (let i = 0; i < 1000; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 10)); } throw new Error(`never: ${what}`); };
   const button = (label) => find(() => [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label), label);
-  (await button("Contacts")).click();
-  const count = (await find(() => document.querySelector(".followers h2"), "the followers")).textContent, rows = () => document.querySelectorAll(".followers .contact").length, first = rows(), opened = performance.now();
+  (await button("Profile")).click();
+  (await button("100,000 Followers")).click();
+  const count = (await find(() => document.querySelector(".followers") && document.querySelector(".seg [aria-pressed=true]"), "the followers")).textContent, rows = () => document.querySelectorAll(".followers .contact").length, first = rows(), opened = performance.now();
   (await button("Show more")).click();
   await find(() => rows() > first, "more followers");
   const search = document.querySelector("[data-keep=followers]"), more = rows();
@@ -26,7 +27,7 @@ const openContacts = async () => {
   return { count, first, more, found: document.querySelector(".followers strong").textContent, supporters: document.querySelector(".supporters h2").textContent, opened };
 };
 
-test("with 100,000 followers Moonlight starts and opens Contacts in under 3 seconds", { timeout: 120_000 }, async (t) => {
+test("with 100,000 followers Moonlight starts and opens Followers in under 3 seconds", { timeout: 120_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), day = Math.floor(Date.now() / 86_400_000);
   const days = Object.fromEntries(Array.from({ length: 14 }, (_, n) => [day - n, 40_000 + n]));
   writeFileSync(join(folder, "followers.json"), JSON.stringify(Object.fromEntries(Array.from({ length: 100_000 }, (_, n) => [randomBytes(32).toString("base64url"), { name: `Walker ${n}`, at: 1, days, ...(n % 1000 === 0 && { helps: true, picks: "11" }) }]))));
@@ -34,8 +35,8 @@ test("with 100,000 followers Moonlight starts and opens Contacts in under 3 seco
   const open = await openBrowser(t, 1100, 800), began = Date.now(), a = await startSite({ folder, port: PORT }), started = Date.now() - began;
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
   const { opened, ...seen } = await open(`${a.url}/#key=${a.key}`, openContacts);
-  step(`started in ${started} ms, and Contacts was open ${Math.round(opened)} ms after the page was asked for`);
-  assert.deepEqual(seen, { count: "100,000 followers", first: 50, more: 100, found: "Walker 99999", supporters: "100 supporters" });
+  step(`started in ${started} ms, and Followers was open ${Math.round(opened)} ms after the page was asked for`);
+  assert.deepEqual(seen, { count: "Followers 100,000", first: 50, more: 100, found: "Walker 99999", supporters: "100 supporters" });
   assert.ok(started + opened < 3000);
 });
 
@@ -75,14 +76,16 @@ const helpOut = async () => {
   const places = await box("Direct sharing"), before = helping();
   places.value = "120";
   places.dispatchEvent(new Event("change"));
-  (await button("Contacts")).click();
-  const rows = () => [...document.querySelectorAll(".contact")], row = (await find(() => rows().find((r) => r.textContent.includes("Mirren")), "Mirren")), kind = () => rows().find((r) => r.textContent.includes("Mirren"))?.querySelector(".kind").textContent;
+  (await button("Profile")).click();
+  (await button("1 Following")).click();
+  const rows = () => [...document.querySelectorAll(".contact")], row = (await find(() => rows().find((r) => r.textContent.includes("Mirren")), "Mirren")), kind = () => rows().find((r) => r.textContent.includes("Mirren"))?.querySelector(".kind")?.textContent ?? "";
   const unticked = kind();
   row.querySelector("[aria-label=More]").click();
   (await button("More")).click();
   const tick = await box("Help share"), words = tick.closest("label").innerText.split("\n"), off = tick.checked;
   tick.click();
-  (await button("Contacts")).click();
+  (await button("Profile")).click();
+  (await button("1 Following")).click();
   await find(() => kind() === "Supporting", "Supporting");
   (await button("Settings")).click();
   const upload = await box("Upload a day, GB");
@@ -98,7 +101,7 @@ test("a follower ticks Help share, and Settings changes what is shared", { timeo
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
   const seen = await open(`${a.url}/#key=${a.key}`, helpOut);
   step(`on the page: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen, { before: false, unticked: "Following", words: ["Help share", "Mirren's followers can see your internet address"], off: false, places: "120", after: true });
+  assert.deepEqual(seen, { before: false, unticked: "", words: ["Help share", "Mirren's followers can see your internet address"], off: false, places: "120", after: true });
   await until(() => a.view().sharing.upload === 3, "Settings keeps the day's upload", 15);
   assert.deepEqual([a.view().people[0].helps, a.view().sharing], [true, { places: 120, upload: 3, disk: 5 }]);
 });

@@ -25,9 +25,9 @@ export async function pageDoor({ data, author, flock, flat, show, stamps, plainF
     const { follow: key } = ask;
     if (!flock.isPub(key) || key === data.me.pub || data.blocked[key] || !(await visitorPair(data.me, key)).publicKey.equals(socket.remotePublicKey)) return socket.destroy();
     const proof = await holding(data.me, key, author.by, flock.myVisits), follows = flock.book.has(key);
-    if (!wanted() || data.blocked[key] || (data.people[key] && !follows)) return socket.destroy();
+    if (!wanted() || data.blocked[key] || (data.people[key] && !data.people[key].following && !follows)) return socket.destroy();
     if (!follows && !(await stamps.holds(toPerson(key, data.me.pub), ask.work)) && !roomToday()) return socket.destroy();
-    if (!wanted() || data.blocked[key] || (data.people[key] && !flock.book.has(key))) return socket.destroy();
+    if (!wanted() || data.blocked[key] || (data.people[key] && !data.people[key].following && !flock.book.has(key))) return socket.destroy();
     if (!flock.book.has(key)) { flock.follow(key, flat(ask.name, 40), true); show(); }
     socket.end(pack({ ok: true, proof }));
   }

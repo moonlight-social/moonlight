@@ -34,9 +34,10 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   const secret = unb64(data.me.secret), door = pairOfKeys(await derive(secret, "visits")), sender = pairOfKeys(await derive(secret, "feed")), myVisits = b64(door.publicKey);
   const visitorPair = async (key) => pairOfKeys(await derive(await shared(data.me, key), "visitor"));
   const inGroup = (key) => Object.values(data.groups).some((g) => g.members.includes(key)) || Object.values(data.joined).some((g) => g.host === key);
-  const matters = (key, person) => Boolean(person.messages.length || person.note || person.checked || person.talk || person.fading?.after || person.wants || person.asks || person.agreed || person.refused || inGroup(key));
+  const matters = (key, person) => Boolean(person.messages.length || person.note || person.checked || person.talk || person.fading?.after || person.wants || person.back || person.shut || person.asks || person.agreed || person.refused || inGroup(key));
 
   for (const [key, person] of Object.entries(data.people)) {
+    if (person.following) continue;
     if (!person.follower) { if (book.has(key)) book.drop(key); continue; }
     if (!book.has(key)) book.add(key, { name: person.name, at: Date.now(), old: true, ...(person.mayPhoto === false && { withheld: true }) });
     delete person.talk;
@@ -216,6 +217,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     let key = null;
     try { key = JSON.parse(frame).visit; } catch {}
     if (!isPub(key) || !book.has(key) || !(await visitorPair(key)).publicKey.equals(socket.remotePublicKey) || session !== now || !book.has(key)) return socket.destroy();
+    if (site.isHere(key) && data.people[key]?.visits && data.me.pub < key) return socket.destroy();
     const one = book.get(key);
     if (one.old) moved(key);
     site.dropLink(key);
@@ -232,11 +234,12 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
       if (received ? quiet > VISIT_IDLE || Date.now() - began > VISIT_LONGEST : quiet > VISIT_QUIET && !line.waiting.size && !site.busy(key)) socket.destroy();
     }, 250);
     visits.set(socket, key);
-    socket.on("close", () => { clearInterval(timer); visits.delete(socket); if (received) { if (session && book.has(key)) seenNow(key); letGo(key); } else planNext(key); });
+    if (received && data.people[key]?.visits) askFeed(key).catch(() => {});
+    socket.on("close", () => { clearInterval(timer); visits.delete(socket); if (received) { if (session && book.has(key)) seenNow(key); letGo(key); } if (!received || data.people[key]?.visits) planNext(key); });
   }
   async function askFeed(key) {
     const before = data.people[key];
-    if (!before?.visits) return;
+    if (!before?.visits || before.left) return;
     const got = (before.posts ?? []).filter((post) => post.bought && !post.locked && post.media.every((m) => m.have)).map((post) => post.id).slice(0, 200);
     const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have));
     const told = await site.callSite(key, { ask: "feed", peer: followed.peer(), helps: before.helps === true, lacks, got }), person = data.people[key];
@@ -291,7 +294,14 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     carried: (key) => Boolean(followed.drive(key)?.core.peers.length),
     async placed(key, call) { if (data.people[key]?.visits) followed.dial(key, call.direct === true && isHex(call.peer) ? Buffer.from(call.peer, "hex") : null); return { ok: true }; },
     async blockFor(key, call) { return Number.isSafeInteger(call.index) && call.index >= 0 && data.people[key]?.helps ? followed.block(key, call.feed, call.index) : null; },
-    follow(key, name, visitsNow) { book.add(key, { name, at: Date.now(), ...(!visitsNow && { old: true }) }); if (!visitsNow) { old.add(key); dealSoon(); } openEntrance(); },
+    follow(key, name, visitsNow, at = Date.now()) {
+      const person = data.people[key];
+      if (person?.left && !person.visits) { for (const mark of ["left", "following", "withheld"]) delete person[mark]; Object.assign(person, { follower: true, mayPhoto: true }); }
+      if (person?.following && !person.withheld) person.mayPhoto = true;
+      book.add(key, { name, at, ...(!visitsNow && { old: true }) });
+      if (!visitsNow) { old.add(key); dealSoon(); }
+      openEntrance();
+    },
     drop(key) { book.drop(key); old.delete(key); linked.delete(key); lately.delete(key); deal(); },
     unfollow(key) { clearTimeout(timers.get(key)); timers.delete(key); reached.delete(key); followed.dial(key, null); return followed.set(key, []); },
     async leaveFeed(key, name) {

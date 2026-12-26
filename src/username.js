@@ -128,7 +128,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
       if (state === "away") named.next = Date.now() + Math.min(SOON, nameEvery);
       else if (list?.by === signs) { person.named = { told: name, name, names: list.names, site: list.site, next: Date.now() + nameEvery }; for (const one of new Set([named.told, name])) remember(one, list, person.name); }
       else {
-        person.named = { told: named.told, next: Date.now() + nameEvery, ...(named.lost ? { lost: named.lost } : list && named.name && { lost: named.told }) };
+        person.named = { told: named.told, next: Date.now() + nameEvery, ...(named.lost ? { lost: named.lost } : (named.name || named.was) && (list ? { lost: named.told } : { was: true })) };
       }
       save(); show();
     } finally { tending = false; }

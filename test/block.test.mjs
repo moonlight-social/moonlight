@@ -34,8 +34,9 @@ test("someone blocked can't reach or see the person who blocked them, until unbl
   const word = `test-${randomUUID()}`;
   await ok(a, "look", { words: word, text: "new outline A" });
   await ok(b, "look", { words: word, text: "new outline B" });
-  await until(() => b.view().seen.length, "B finds A's new outline");
-  await ok(b, "ask", { pub: b.view().seen[0].pub });
+  await until(() => b.view().met.length, "B finds A's new outline");
+  assert.deepEqual([b.view().seen, b.view().met[0].bond], [[], "connected"], "knows it is A, and offers nothing new");
+  await ok(b, "ask", { pub: b.view().met[0].pub });
   await until(() => a.view().asking.length, "B asks to meet");
   await ok(a, "accept", { pub: a.view().asking[0].pub });
   await until(() => Object.keys(JSON.parse(readFileSync(join(folders[0], "data.json"))).met).length, "A's site finds out it is B");

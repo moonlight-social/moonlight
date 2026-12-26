@@ -59,14 +59,19 @@ const lookAtFollowers = async () => {
   (await labelled("Settings")).click();
   const seen = { count: (await find(() => document.querySelector(".count"), "the number of followers")).textContent, settingsFit: fits() };
   (await inNav("Messages")).click();
+  const listed = () => ({ title: document.querySelector(".main h1").textContent, names: [...document.querySelectorAll(".contact strong")].map((x) => x.textContent), fits: fits() });
   (await labelled("Contacts")).click();
   await find(() => document.querySelector(".contact"), "the contacts");
-  seen.contacts = [...document.querySelectorAll(".contact")].map((row) => [row.querySelector("strong").textContent, row.querySelector(".kind")?.textContent ?? ""]);
-  seen.contactsFit = fits();
+  seen.lists = [listed()];
+  (await inNav("Profile")).click();
+  (await find(() => [...document.querySelectorAll(".tally button")].find((b) => b.textContent === "1 Follower"), "the count on the profile")).click();
+  seen.lists.push(listed());
+  (await find(() => document.querySelector(".seg [aria-pressed=false]"), "Following")).click();
+  seen.lists.push(listed());
   return seen;
 };
 
-test("Settings shows how many people follow, and Contacts marks who follows whom", { timeout: 270_000 }, async (t) => {
+test("Settings shows how many people follow, and contacts, followers and following each have a list", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 1;
   const person = (name, more) => ({ name, text: "", mayPhoto: true, messages: [], ...more });
   writeFileSync(join(folder, "data.json"), JSON.stringify({
@@ -78,7 +83,7 @@ test("Settings shows how many people follow, and Contacts marks who follows whom
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtFollowers);
   step(`on the page: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen, { count: "1 follower", settingsFit: true, contacts: [["Finn", ""], ["Isla", "Following"], ["Mirren", "Follower"]], contactsFit: true });
+  assert.deepEqual(seen, { count: "1 follower", settingsFit: true, lists: [{ title: "Contacts", names: ["Finn"], fits: true }, { title: "Followers", names: ["Mirren"], fits: true }, { title: "Following", names: ["Isla"], fits: true }] });
 });
 
 const lookAtLogo = async () => {
@@ -249,4 +254,29 @@ test("editing a message keeps the one being written, and the keyboard keeps its 
   t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
   const seen = await (await openBrowser(t, 390, 844))(`${a.url}/#key=${a.key}`, lookAtEditing);
   assert.deepEqual(seen, { options: "Message options", sure: "Keep", kept: "Message options", edit: ["Ten works", true] });
+});
+
+const searchPosts = async () => {
+  const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${pick}`); };
+  const out = [];
+  await find(() => document.querySelectorAll(".post").length === 3);
+  for (const word of ["tide", "(made-up)", "<b>", "nowhere", ""]) {
+    const box = document.querySelector("[data-keep=query]");
+    box.value = word;
+    box.dispatchEvent(new Event("input"));
+    out.push([[...document.querySelectorAll(".post .body")].map((x) => x.textContent), [...document.querySelectorAll(".post mark")].map((x) => x.textContent)]);
+  }
+  return { hint: document.querySelector("[data-keep=query]").placeholder, out };
+};
+
+test("searching posts keeps the ones that match, and marks the words", { timeout: 120_000 }, async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 9, post = (text, at) => ({ id: randomUUID(), at, text, media: [], likes: {}, comments: [] }), now = Date.now();
+  const [tide, odd, theirs] = ["Tide at six. The tide turns early.", "What? <b>A (made-up) price</b>", "Low water"];
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", posts: [post(tide, now - 1000), post(odd, now - 2000)], people: { [(await newKeys()).pub]: { name: "Tidewell", text: "", messages: [], shares: true, posts: [post(theirs, now - 3000)] } } }));
+  const a = await startSite({ folder, port });
+  t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+  assert.deepEqual(await (await openBrowser(t, 1100, 900))(`${a.url}/#key=${a.key}`, searchPosts), {
+    hint: "Search posts",
+    out: [[[tide, theirs], ["Tide", "tide", "Tide"]], [[odd], ["(made-up)"]], [[odd], ["<b>"]], [[], []], [[tide, odd, theirs], []]],
+  });
 });

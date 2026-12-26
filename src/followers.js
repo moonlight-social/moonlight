@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
-const DAY = 86_400_000, DAYS = 14, PICKS = 20, RECENT = 3, SHOWN = 50, LATER = 30_000;
+const DAY = 86_400_000, DAYS = 14, PICKS = 20, RECENT = 3, SHOWN = 50, LATER = 30_000, COUNTED = 1000, KNOWN = 10_000;
 const dayOf = (at) => Math.floor(at / DAY);
 const addTo = (days, ms, at) => {
   days[dayOf(at)] = Math.round((days[dayOf(at)] ?? 0) + ms / 1000);
@@ -11,7 +11,7 @@ const total = (days, at) => Object.entries(days).reduce((sum, [day, seconds]) =>
 export function followerBook(file) {
   const all = new Map(existsSync(file) ? Object.entries(JSON.parse(readFileSync(file))) : []), helpers = new Set(), barred = new Set();
   for (const [key, one] of all) { if (one.helps) helpers.add(key); if (one.withheld) barred.add(key); }
-  let timer = null, newest = null;
+  let timer = null, newest = null, since = null;
   const save = () => {
     clearTimeout(timer);
     timer = null;
@@ -23,8 +23,8 @@ export function followerBook(file) {
     has: (key) => all.has(key),
     size: () => all.size,
     entries: () => all.entries(),
-    add(key, one) { all.set(key, { days: {}, ...one }); if (one.withheld) barred.add(key); newest = null; save(); },
-    drop(key) { helpers.delete(key); barred.delete(key); newest = null; if (all.delete(key)) save(); },
+    add(key, one) { all.set(key, { days: {}, ...one }); if (one.withheld) barred.add(key); newest = since = null; save(); },
+    drop(key) { helpers.delete(key); barred.delete(key); newest = since = null; if (all.delete(key)) save(); },
     save,
     withheld: () => barred.size,
     withhold(key, on) {
@@ -54,6 +54,13 @@ export function followerBook(file) {
       }).sort((a, b) => b.online - a.online || b.held - a.held);
     },
     newest: () => (newest ??= [...all.keys()].slice(-SHOWN).reverse()),
+    recent: () => [...all.keys()].slice(-KNOWN),
+    joined(after) {
+      if (since?.after === after) return since.keys;
+      const keys = [...all.keys()].slice(-COUNTED).filter((key) => all.get(key).at > after).reverse();
+      since = { after, keys };
+      return keys;
+    },
     find(query, from) {
       const words = query.trim().toLowerCase(), found = [];
       let skipped = 0;

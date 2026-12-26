@@ -137,13 +137,15 @@ const makers = {
       return plain(x, yes ? "Accept request" : "Decline request", x.one.key ? step(yes ? "connect" : "connect-decline", { key: x.one.key }) : step(yes ? "accept" : "decline", { pub: x.one.pub }), yes && x.one.pub ? alike(x.one.name) : [], said(x));
     }
     if (act === "follow") {
-      const x = from("found");
+      const x = from("found", "follower", "following");
+      if (x.kind === "following") stop("They're already followed");
+      if (x.kind === "follower") return plain(x, "Follow back", step("follow-back", { key: x.key }));
       if (x.sought) reachable(x);
       if (x.one.state === "following") stop("They're already followed");
       if (!x.one.open && !x.one.follow) stop("They don't let anyone follow them");
       return plain(x, "Follow", x.sought ? step("username-follow", { name: x.one.name }) : step("follow", { pub: x.one.pub }), x.sought ? warned(x.one) : [], said(x));
     }
-    if (act === "unfollow") return plain(from("page"), "Unfollow", step("site-leave", { key: from("page").key }));
+    if (act === "unfollow") { const x = from("page", "following"); return plain(x, "Unfollow", step(x.kind === "page" ? "site-leave" : "unfollow", { key: x.key })); }
     if (act === "unblock") return plain(from("blocked"), "Unblock", step("unblock", { key: from("blocked").key }));
     if (act === "hang_up") return v.call ? plain(from(...PEOPLE), "End call", step("call-end", { call: v.call.key === from(...PEOPLE).key ? v.call.id : stop("They aren't on the call") })) : stop("There's no call");
     const x = from(...PEOPLE), { key, one: p } = x, linked = () => (isContact(p) ? null : stop(`${x.name} isn't connected yet`));

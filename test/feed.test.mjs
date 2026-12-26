@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startSite } from "../src/site.js";
-import { call, ok, openPage, step, until } from "./help.mjs";
+import { call, ok, openPage, step, until, openBrowser } from "./help.mjs";
 
 const box = (type, ...parts) => { const head = Buffer.alloc(8), data = Buffer.concat(parts); head.writeUInt32BE(8 + data.length); head.write(type, 4, "latin1"); return Buffer.concat([head, data]); };
 const u32 = (...values) => { const bytes = Buffer.alloc(values.length * 4); values.forEach((value, i) => bytes.writeUInt32BE(value, i * 4)); return bytes; };
@@ -102,6 +102,45 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   step("done");
 });
 
+const LONG = "News from the harbour, every morning before the first boat leaves. Tides, weather, arrivals, and who is looking for crew this week, with a photograph of the water each day.";
+const followInSearch = async () => {
+  const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${pick}`); };
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Search")))).click();
+  const row = await find(() => document.querySelector(".topic .who")), line = row.querySelector(".one"), cut = line.scrollWidth > line.clientWidth;
+  row.click();
+  const sheet = await find(() => document.querySelector("dialog[open]")), whole = sheet.querySelector(".body").textContent, buttons = [...sheet.querySelectorAll(".about button")];
+  const choices = buttons.map((b) => b.textContent);
+  buttons[0].click();
+  const after = (await find(() => document.querySelector(".topic .plain > .soft"))).textContent;
+  return { cut, whole, choices, after, closed: !document.querySelector("dialog[open]") };
+};
+const rowsInSearch = async () => {
+  const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${pick}`); };
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Search")))).click();
+  await find(() => document.querySelector(".topic .bond"));
+  return [...document.querySelectorAll(".topic .plain")].map((row) => [row.querySelector("strong"), ...row.querySelector(".bond").children].map((x) => x.textContent).join(" "));
+};
+const readFollowers = async () => {
+  const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${pick}`); };
+  const item = (name) => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes(name)), names = () => [...document.querySelectorAll(".contact strong")].map((x) => x.textContent);
+  const badge = (await find(() => item("Profile")?.querySelector(".badge"))).textContent;
+  item("Contacts").click();
+  const contacts = names();
+  item("Profile").click();
+  (await find(() => [...document.querySelectorAll(".tally button")].find((b) => b.textContent === "1 Follower"))).click();
+  await find(() => names().length);
+  await find(() => !item("Profile").querySelector(".badge"));
+  return { badge, contacts, followers: names(), after: item("Profile").querySelector(".badge")?.textContent ?? "" };
+};
+const suggestedInSearch = async () => {
+  const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${pick}`); };
+  (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes("Search")))).click();
+  const card = await find(() => [...document.querySelectorAll(".topic")].find((x) => x.textContent.includes("Suggested topic"))), word = card.querySelector("strong").textContent;
+  card.querySelector("button").click();
+  await find(() => document.querySelector(".topic .radar"));
+  return word;
+};
+
 test("a person who lets anyone follow them is followed without being asked", { timeout: 450_000 }, async (t) => {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-")));
   const sites = await Promise.all(folders.map((folder, i) => startSite({ folder, port: Number(process.env.PORT ?? 8876) + 2 + i })));
@@ -111,17 +150,61 @@ test("a person who lets anyone follow them is followed without being asked", { t
   await Promise.all(sites.map(openPage));
   await ok(b, "post-create", { text: "Open to everyone" });
   await ok(a, "look", { words: word, text: "profile A" });
-  await ok(b, "look", { words: word, text: "profile B" });
+  await ok(b, "look", { words: word, text: LONG });
   await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other");
   assert.equal(a.view().seen[0].open, false, "B doesn't let anyone follow yet");
   assert.equal((await call(a, "follow", { pub: a.view().seen[0].pub })).status, 404, "so A can't follow B");
   await ok(b, "open-follow", { on: true });
   await until(() => a.view().seen[0]?.open, "B's profile says anyone may follow", 180);
-  await ok(a, "follow", { pub: a.view().seen[0].pub });
+  const { pub } = a.view().seen[0], open = await openBrowser(t, 1000, 760);
+  assert.deepEqual(await open(`${a.url}/#key=${a.key}`, followInSearch), { cut: true, whole: LONG, choices: ["Follow", "Ask to connect"], after: "Following…", closed: true }, "the whole description opens, and a follow is never called a request");
+  assert.deepEqual([a.view().seen[0].pub, a.view().seen[0].following], [pub, true]);
   await until(() => a.view().people[0]?.posts?.[0]?.text === "Open to everyone", "A gets B's post with nothing asked of B", 270);
   assert.equal(b.view().asking.length, 0, "B was never asked");
   assert.deepEqual([a.view().people[0].following, b.view().newest[0].follower, b.view().newest[0].mayPhoto, a.view().people[0].mayPhoto], [true, true, true, false], "a follower sees the posts of the person they follow, who doesn't see theirs");
+  await until(() => a.view().met[0]?.bond === "following" && b.view().met[0]?.bond === "follower", "both searches still show the other", 60);
+  assert.deepEqual([await open(`${a.url}/#key=${a.key}`, rowsInSearch), await open(`${b.url}/#key=${b.key}`, rowsInSearch)], [["Mirren Following Open"], ["Rowan Follower Follow back Ask to connect"]]);
+  assert.deepEqual([b.view().joined, a.view().joined.count], [{ count: 1, name: "Rowan" }, 0], "B is told who followed");
+  assert.deepEqual(await open(`${b.url}/#key=${b.key}`, readFollowers), { badge: "1", contacts: [], followers: ["Rowan"], after: "" });
+  assert.equal(b.view().joined.count, 0, "and once B has looked, nothing is new");
+  await ok(a, "topic-remove", { word }); await ok(b, "topic-remove", { word });
+  const again = `test-${randomUUID()}`;
+  await ok(a, "topic-add", { word: again }); await ok(b, "topic-add", { word: again });
+  for (const end = Date.now() + 120_000; !(a.view().met[0]?.word === again && b.view().met[0]?.word === again); await new Promise((r) => setTimeout(r, 50))) {
+    assert.deepEqual([a.view().seen, b.view().seen], [[], []], "a new search never offers to follow or connect again");
+    assert.ok(Date.now() < end, "never: each finds the other on a new topic");
+  }
+  assert.deepEqual([a.view().met[0].bond, b.view().met[0].bond], ["following", "follower"]);
+  await ok(a, "topic-remove", { word: again });
+  assert.equal((await call(a, "follow-back", { key: a.view().people[0].key })).status, 409, "A already follows B");
+  await ok(b, "follow-back", { key: b.view().newest[0].key });
+  await until(() => b.view().people[0]?.shut, "A takes no followers, and B is told");
+  assert.equal(a.view().followers, 0);
+  await ok(a, "open-follow", { on: true });
+  await ok(b, "follow-back", { key: b.view().newest[0].key });
+  await until(() => a.view().people[0].followsYou && b.view().people[0].followsYou && b.view().people[0].following, "each follows the other");
+  await ok(a, "post-create", { text: "From A" }); await ok(b, "post-create", { text: "From B" });
+  await until(() => a.view().people[0].posts?.some((post) => post.text === "From B") && b.view().people[0].posts?.some((post) => post.text === "From A"), "each reads the other's new post");
+  assert.deepEqual(await open(`${a.url}/#key=${a.key}`, suggestedInSearch), "moonlight");
+  assert.deepEqual(a.view().topics, [{ word: "moonlight", on: true }], "the suggested topic is searched only once pressed");
   step("done");
+});
+
+test("two people who follow each other still do after a restart, and one blocked and unblocked is no new follower", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8876) + 5, key = (await newKeys()).pub, visits = (await newKeys()).pub;
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", people: { [key]: { name: "Finn", text: "", mayPhoto: true, following: true, visits, messages: [] } } }));
+  writeFileSync(join(folder, "followers.json"), JSON.stringify({ [key]: { days: {}, name: "Finn", at: Date.now() - 60_000 } }));
+  let site = await startSite({ folder, port });
+  t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
+  const now = () => { const { people, followers, joined } = site.view(); return [people.map((p) => [p.following, p.followsYou, p.mayPhoto]), followers, joined.count]; };
+  assert.deepEqual(now(), [[[true, true, true]], 1, 0]);
+  await site.stop();
+  site = await startSite({ folder, port });
+  assert.deepEqual(now(), [[[true, true, true]], 1, 0]);
+  await ok(site, "block", { key });
+  assert.deepEqual(now(), [[], 0, 0]);
+  await ok(site, "unblock", { key });
+  assert.deepEqual(now(), [[[true, true, false]], 1, 0]);
 });
 
 test("an MP4 keeps its picture and sound, and loses everything else, before it is posted", async (t) => {
@@ -322,8 +405,9 @@ test("someone you follow gets access once they become a connection, unless you h
     if (unticked) for (const on of [true, false]) await ok(a, "share", { key: them.pub, on });
     await ok(a, "look", { words: word, text: "profile A" });
     await ok(b, "look", { words: word, text: "profile B" });
-    await until(() => a.view().seen.length && b.view().seen.length, "A and B see each other");
-    await ok(a, "ask", { pub: a.view().seen[0].pub });
+    await until(() => a.view().met.length && b.view().met.length, "A and B see each other, as people they know");
+    assert.deepEqual([a.view().seen, b.view().seen, a.view().met[0].bond, b.view().met[0].bond], [[], [], "following", "follower"]);
+    await ok(a, "ask", { pub: a.view().met[0].pub });
     await until(() => b.view().asking.length, "B is asked");
     await ok(b, "accept", { pub: b.view().asking[0].pub });
     await until(() => !A().following, "the person A followed is now a connection", 180);

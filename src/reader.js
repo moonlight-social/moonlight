@@ -10,14 +10,14 @@ import { isAuthor, isHex, tagOf } from "./signed.js";
 const EVERY = 30 * 60_000, SETTLES = 45_000, CARRIED = 6, HELD_MOST = 200_000_000, SITES_MOST = 200, LOST_AFTER = 2, AT_ONCE = 4, ASK_FIRST = 3000, ASK_SLOWEST = 5 * 60_000, FILE_TRIES = 3;
 const SAYS = { gone: "There's no Moonlight page there", lost: "There's no page at that address", away: "That page didn't answer. Try again.", moved: "There's no Moonlight page there", large: "That page can't be read", near: "That isn't a web address" };
 
-export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, stamps, refuse }) {
+export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, stamps, refuse, followNow }) {
   const { pageEvery = EVERY, pageSettles = SETTLES } = limits, get = pageGetter(from), dir = join(folder, "pages"), reading = new Map(), tags = new Map(), due = new Map(), asks = new Map(), stop = new AbortController();
   data.sites ??= {};
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const home = (site) => join(dir, site.by), fileOf = (site, id) => join(home(site), id);
   const siteOf = (key) => (Object.hasOwn(data.sites, key) ? data.sites[key] : null) ?? Object.values(data.sites).find((site) => site.key === key);
   const tagFor = (key) => { if (!tags.has(key)) tags.set(key, tagOf(key)); return tags.get(key); };
-  const isContact = (key) => Boolean(data.people[key]) && !data.people[key].follower;
+  const isContact = (key) => Boolean(data.people[key]) && !data.people[key].follower && !data.people[key].left;
   const listOf = (site) => (site.posts && !site.off ? site : null);
   const still = (site) => data.sites[site.by] === site && !stop.signal.aborted;
   const spread = () => pageEvery * (0.8 + Math.random() * 0.4);
@@ -116,14 +116,14 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     now.busy = true;
     asks.set(site.by, now);
     try {
-      const mayAsk = (key) => !data.people[key] && !data.blocked[key];
+      const mayAsk = (key) => !isContact(key) && !data.blocked[key];
       const told = await followThrough(session.net, site, { me: data.me, name: data.name, isPub: flock().isPub, mayAsk, stamps });
       if (!told || !still(site)) return;
       const { key, visits } = told;
       if (data.blocked[key]) return void remove(site);
       if (!visits && data.people[key]?.signs !== site.by) return;
-      const isNew = !data.people[key];
-      if (isNew) data.people[key] = { name: site.name, text: site.text, mayPhoto: false, messages: [], following: true, visits };
+      const isNew = Boolean(visits) && !isContact(key);
+      if (isNew) followNow(key, visits, { name: site.name, text: site.text });
       data.people[key].signs = site.by;
       signed();
       pairUp(site, key);

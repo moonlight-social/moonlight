@@ -128,8 +128,9 @@ If you see "Nobody has this username", check the spelling. "Couldn't look it up"
 People who search the same topic find each other. You must both be searching it, and both be online.
 
 1. Open Search.
-2. Type a topic in "Add a topic", such as `film photography`, and press the search button.
+2. Type a topic, such as `film photography`, and press the search button. While you have no topics, Search suggests `moonlight`, where new people can meet. Press the button beside it to search it.
 3. Wait for people to appear under the topic. A new person takes about 5 to 25 seconds to show.
+4. Press a person's name to read their whole description.
 
 You can search up to 10 topics at once. Beside each topic are buttons to pause it, copy it or remove it. A paused topic no longer shows you to people who search it.
 
@@ -144,7 +145,7 @@ Use a private code to find someone you already know, without being found by stra
 1. Open Search and press the dice button, named "Private code". Moonlight makes a code and starts searching it.
 2. Press Copy beside the code.
 3. Send the code to the other person some other way, such as by text or in person.
-4. The other person opens Search, pastes the code into "Add a topic" and presses the search button.
+4. The other person opens Search, pastes the code into the search box and presses the search button.
 5. When their name appears, one of you presses "Ask to connect" and the other presses Accept.
 
 Once you are connected, you can remove the code. The connection stays.
@@ -165,21 +166,27 @@ Some pairs of networks can't connect directly. This happens mostly with mobile n
 
 Following lets you see a person's posts without asking to connect. The person must allow it first. There are three ways.
 
-**From Search:** if a person allows followers, a Follow button shows beside their name. You must both be searching the same topic. Press Follow.
+**From Search:** if a person allows followers, a Follow button shows beside their name. You must both be searching the same topic. Press Follow. It changes to "Following…", then to "Following" once your computers have exchanged keys, usually within a minute. Nobody has to approve it. Press Open to see their posts.
+
+Someone you already follow, or who follows you, shows that beside their name in every search.
 
 **From their username:** search for their username, such as `@rowan`, and press Follow. You get their public posts, even while they are offline.
 
 **From their public page:** open Search, enter the page's address under "Follow a page" and press Follow. Their public posts appear on your Home screen straight away, even while they are offline. If they also let anyone follow them, the rest of their posts for followers arrive once you are both online.
 
-You can react and comment on the posts of a person you follow. You can't message or call them. To do that, open their conversation with the More button in Contacts, then press "Ask to connect".
+You can react and comment on the posts of a person you follow. You can't message or call them. To do that, open Profile, press Following, then press "Ask to connect" under their name.
 
-To stop following a page, open Contacts, find it under "Pages you follow" and press Unfollow.
+To see everyone you follow, open Profile and press Following. To stop following a person or a page, press Unfollow under their name, then Unfollow again. Their posts go from your computer, except any you paid for, and their follower count goes down once both computers are online. You can follow them again later. If you pay for a subscription, cancel it first.
 
 ## Let people follow you
 
-Open Settings and tick "Let anyone follow you". Your followers see your posts, and can react and comment. They can't message you unless you connect. Any number of people can follow you, and Settings shows how many do.
+Open Settings and tick "Let anyone follow you". Your followers see your posts, and can react and comment. They can't message you unless you connect. Any number of people can follow you, and your Profile shows how many do.
 
-Your computer sends your posts to a limited number of followers itself, 50 unless you change it in Settings. Followers who choose to help pass your posts on to the rest, even while your computer is off. These are your supporters. Contacts lists them, and a heart shows beside their comments.
+When someone new follows you, a number shows beside Profile. If you allowed alerts, your computer also says who it is. Open Profile and press Followers to see them.
+
+Under each name you can press "Follow back" to get their posts, or "Ask to connect" to message each other. Follow back works once their computer and yours are both online. If they don't let anyone follow them, it says "Not taking followers".
+
+Your computer sends your posts to a limited number of followers itself, 50 unless you change it in Settings. Followers who choose to help pass your posts on to the rest, even while your computer is off. These are your supporters. Your Followers page lists them first, and a heart shows beside their comments.
 
 To support someone you follow, open their conversation, press the More button and tick "Help share". Their followers can then see your internet address. Your computer passes on up to 2 GB a day and keeps up to 5 GB, and Settings lets you change both. It passes nothing on while it runs on battery.
 
@@ -200,7 +207,7 @@ Each photo or video can be up to 50 MB. A photo must be a JPEG, PNG or WebP, and
 
 To change the text or who it is for later, press the Edit button on the post. The post then shows "Edited". To remove it, press the Delete button, then Delete again. Other people's copies are deleted the next time your computers reach each other.
 
-"All posts" on Home shows everyone's posts, newest first. "Your posts" shows only yours. Use the search box to find a post by its words or by a person's name.
+"All posts" on Home shows everyone's posts, newest first. "Your posts" shows only yours. Use the search box to find a post by its words or by a person's name. It marks what matches in each post.
 
 ## Choose who sees your posts
 
@@ -346,7 +353,7 @@ Calls go directly between the two computers. They work on the computer Moonlight
 
 ## Contacts and notes
 
-Contacts lists everyone you are connected to, everyone who follows you and everyone you follow. Press a person's name to see their profile and posts. Press the Message button to open the conversation.
+Contacts lists everyone you are connected to. The people you follow and your followers are on your Profile, under Following and Followers. Press a person's name to see their profile and posts. Press the Message button to open the conversation.
 
 Press Note beside a person to write up to 1,000 characters about them. Only you see the note, and it stays on your computer.
 
@@ -601,7 +608,7 @@ A person using version 0.11.0 or earlier who buys a post with several photos or 
 
 **"Not enough space."** Free some disk space. Moonlight always leaves 500 MB free.
 
-**You can't message or call someone.** You must be connected. If you only follow each other, press "Ask to connect" in the conversation.
+**You can't message or call someone.** You must be connected. If one of you follows the other, open Profile, press Following or Followers, and press "Ask to connect" under their name.
 
 **There is no Call button.** The person must be online and connected to you, not only a follower. Use the computer Moonlight runs on.
 

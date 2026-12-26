@@ -324,6 +324,8 @@ describe("looking someone up", { concurrency: true }, () => {
     await until(() => mirren.person(rowan.key).username === "@rowan", "Mirren sees the username");
     await rowan.stop();
     fake.projects.delete("moonlight-rowan");
+    await until(() => !mirren.person(rowan.key).username, "the name stands empty, and Mirren no longer shows it", 60);
+    assert.equal(mirren.person(rowan.key).lostName, undefined);
     const mallory = await make("Rowan", about("Photographs"));
     await reserve(mallory, "rowan", OTHER_TOKEN);
     await until(() => mirren.person(rowan.key).lostName, "Mirren hears that the name is someone else's", 60);

@@ -277,8 +277,9 @@ describe("followers read the public page", { concurrency: true }, () => {
       const post = await find(() => document.querySelector(".post"), "the post in Home");
       seen.post = post.querySelector(".body").textContent;
       seen.answers = post.querySelectorAll(".react").length;
-      (await button("Contacts")).click();
-      seen.row = (await find(() => document.querySelector(".sites .contact"), "the page in Contacts")).textContent;
+      (await button("Profile")).click();
+      (await button("1 Following")).click();
+      seen.row = (await find(() => document.querySelector(".sites .contact"), "the page in Following")).textContent;
       seen.fits = document.documentElement.scrollWidth <= innerWidth;
       (await button("Unfollow")).click();
       (await find(() => [...document.querySelectorAll(".sites .btn.red")][0], "the second press")).click();
