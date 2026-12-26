@@ -236,5 +236,18 @@ describe("the public page", { concurrency: true }, () => {
     assert.equal(await said(await call(a, "post-edit", { id: a.view().posts[0].id, text: "", public: true })), why);
     await ok(a, "post-create", { media: [await upload(a, Buffer.alloc(most, 1), "image/jpeg")], public: true });
     assert.deepEqual(a.view().posts.map((p) => p.public === true), [true, false]);
+    const mixed = [await upload(a, picture("day")), await upload(a, Buffer.alloc(most + 1, 1), "image/jpeg")];
+    assert.equal(await said(await call(a, "post-create", { media: mixed, public: true })), why, "each file is checked, not only the first");
+    await ok(a, "post-create", { media: mixed });
+  });
+
+  test("a public post shows all four, in order", { timeout: 120_000 }, async (t) => {
+    const { site: a, fake } = await siteFor(t, PORT + 16), shots = [];
+    for (const name of ["dusk", "day", "night", "dusk"]) shots.push(await upload(a, picture(name)));
+    await ok(a, "post-create", { text: "Four from the sea wall", media: shots, public: true });
+    await ok(a, "web-on", { token: TOKEN, name: "Rowan" });
+    await until(() => isOn(a), "the page is up");
+    assert.deepEqual([...html(fake).matchAll(/<img src="media\/([\w-]+)\.webp" alt="Photo"/g)].map(([, id]) => id), shots);
+    for (const [n, name] of ["dusk", "day", "night", "dusk"].entries()) assert.ok(fake.get("rowan", `/media/${shots[n]}.webp`).bytes.equals(picture(name)));
   });
 });

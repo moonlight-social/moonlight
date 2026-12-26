@@ -32,14 +32,20 @@ export function openSigned(purpose, raw, { saidMax, textMax }) {
   } catch { return null; }
 }
 
-export function tidySigned({ by, who, id, rev, at, name, gone, price, title, kind, preview, media, edited }, text, { flat, tidyPrice, tidyPreview, mediaTypes, mediaMax, mediaEach, titleMax, kinds }) {
+export const holdsOf = ({ media }) => (media.length > 1 ? { holds: { photos: media.filter((m) => m.type.startsWith("image/")).length, videos: media.filter((m) => m.type.startsWith("video/")).length } } : {});
+export function tidyHolds({ holds }, most) {
+  const { photos, videos } = holds ?? {}, all = photos + videos;
+  return [photos, videos].every((n) => Number.isInteger(n) && n >= 0) && all > 1 && all <= most ? { holds: { photos, videos } } : {};
+}
+
+export function tidySigned({ by, who, id, rev, at, name, gone, price, title, kind, holds, preview, media, edited }, text, { flat, tidyPrice, tidyPreview, mediaTypes, mediaMax, mediaEach, titleMax, kinds }) {
   if (!isId(id)) return null;
   if (gone === true) return text ? null : { by, who, id, rev, gone: true };
   if (!Number.isFinite(at)) return null;
   const head = { by, who, id, rev, at, name: flat(name, 40) };
   if (price !== undefined) {
     const cost = tidyPrice(price), called = flat(title, titleMax);
-    return cost && called && kinds.includes(kind) && !text && media === undefined ? { ...head, locked: true, price: cost, title: called, kind, preview: tidyPreview(preview), text: "", media: [] } : null;
+    return cost && called && kinds.includes(kind) && !text && media === undefined ? { ...head, locked: true, price: cost, title: called, kind, ...tidyHolds({ holds }, mediaEach), preview: tidyPreview(preview), text: "", media: [] } : null;
   }
   if (!Array.isArray(media) || media.length > mediaEach || !(text.trim() || media.length)) return null;
   if (!media.every((m) => m && isHex(m.hash, 64) && mediaTypes.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= mediaMax)) return null;

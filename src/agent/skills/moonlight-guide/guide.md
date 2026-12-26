@@ -185,17 +185,18 @@ To support someone you follow, open their conversation, press the More button an
 
 ## Post something
 
-A post holds text, one photo or one video, or text with either. The people it is for see it on their Home screen.
+A post holds text, up to 4 photos or videos, or both. The people it is for see it on their Home screen.
 
 1. Open Home and press "New post".
-2. Drag in a photo or video, or press "Choose from this computer" or "Use the camera". For words alone, press "Post text only".
-3. For a photo, choose a shape: Original, Square, Portrait or Wide. You can zoom, and drag the photo to move it. Then press Next.
-4. Write a caption of up to 5,000 characters.
-5. Choose who it is for: "Connections and followers" or Public. If you take subscriptions, you can also choose Subscribers.
-6. Tick "Allow sharing" if other people may share it with their own followers.
-7. Press Share.
+2. Drag in up to 4 photos or videos, or press "Choose from this computer" or "Use the camera". For words alone, press "Post text only".
+3. For each photo, choose a shape: Original, Square, Portrait or Wide. You can zoom, and drag the photo to move it. Press a small picture below to go to that photo or video.
+4. To change the order, drag the small pictures, or press "Move left" or "Move right". Press Remove to take one out, or the plus to add more. Then press Next.
+5. Write one caption of up to 5,000 characters for the whole post.
+6. Choose who it is for: "Connections and followers" or Public. If you take subscriptions, you can also choose Subscribers.
+7. Tick "Allow sharing" if other people may share it with their own followers.
+8. Press Share.
 
-A photo or video can be up to 50 MB. A photo must be a JPEG, PNG or WebP, and a video must be an MP4. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
+Each photo or video can be up to 50 MB. A photo must be a JPEG, PNG or WebP, and a video must be an MP4. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
 
 To change the text or who it is for later, press the Edit button on the post. The post then shows "Edited". To remove it, press the Delete button, then Delete again. Other people's copies are deleted the next time your computers reach each other.
 
@@ -206,7 +207,7 @@ To change the text or who it is for later, press the Edit button on the post. Th
 You choose who each post is for when you write it, and you can change it when you edit it.
 
 - **Connections and followers:** everyone you are connected to, and everyone who follows you.
-- **Public:** the same people, and anyone on the web through your public page. A free photo or video can be up to 25 MB.
+- **Public:** the same people, and anyone on the web through your public page. In a free post, each photo or video can be up to 25 MB.
 - **Subscribers:** only people who pay your monthly price. This choice shows once you turn on subscriptions. Nobody else is told the post exists. You can't change a post for subscribers to Public.
 
 You can also stop one person seeing any of your posts:
@@ -257,7 +258,7 @@ A comment can be up to 500 characters. Each person can leave 10 comments on some
 A story is a photo, a video or a short text that lasts 24 hours. After that, each computer deletes its copy.
 
 1. Open Home and press "Add story". You can also press "New post" and choose "24-hour story".
-2. Add a photo or video, or choose text only. A story can have up to 500 characters of text.
+2. Add one photo or video, or choose text only. A story can have up to 500 characters of text.
 3. Press Share.
 
 Everyone who can see your posts sees your story at the top of Home. You can have 20 stories at a time. Open your own story to delete it early.
@@ -397,23 +398,26 @@ A post can have a price. The buyer pays you through your own Stripe account. Moo
 
 First, connect Stripe:
 
-1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
-2. In Moonlight, on your computer, open Settings and find Payments.
-3. Paste the key into "Stripe restricted key" and choose GBP, EUR, USD, AUD or CAD.
-4. Press "Save key".
+1. In Moonlight, on your computer, open Settings and find Payments.
+2. Press "Get a key". The steps show, and "Open Stripe" takes you to Stripe's API keys page.
+3. In Stripe, press "Create secret key", and say it's for your own integration.
+4. Choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+5. Press "Create key" and copy the key.
+6. Back in Moonlight, paste the key into "Stripe restricted key" and choose GBP, EUR, USD, AUD or CAD.
+7. Press "Save key".
 
 A key that starts with `rk_test_` takes no real money, so you can use one to try it.
 
 Then make a paid post:
 
-1. Press "New post" and add your photo, video or text.
+1. Press "New post" and add your photos, videos or text. One price covers the whole post.
 2. Tick Paywall.
 3. Enter a price and a title. Everyone who can see your posts sees the title before they pay.
 4. Press Share.
 
 The lowest price is £0.30, or 0.50 in the other currencies. The highest is 1,000. Your post shows its price and how many have sold.
 
-Until someone pays, their computer gets only the title, the price and a small blurred preview. Your computer must be online for someone to buy a post, and for the post to reach them. A buyer keeps what they paid for, even if you delete the post or remove their access.
+Until someone pays, their computer gets only the title, the price and a small blurred preview. If the post holds several photos or videos, it also shows how many. Your computer must be online for someone to buy a post, and for the post to reach them. A buyer keeps what they paid for, even if you delete the post or remove their access.
 
 Stripe sees who you are, the title and price of each sale, and the buyer's card details. Make refunds in Stripe. Stripe's rules say what may be sold, and they ban adult content.
 
@@ -431,10 +435,11 @@ A Tip button then shows on your profile, posts and stories. People choose 2, 5 o
 People can pay you a monthly price to see your posts for subscribers. That price opens every one, including older posts. Subscriptions have not been tried with a real Stripe account yet.
 
 1. Add your Stripe key with the extra permissions for subscriptions, as described in "Sell a post".
-2. In Stripe, open Settings, Billing, then Customer portal. Check that customers can cancel, then activate the link and copy it.
-3. In Moonlight, open Settings and press "Set up" beside Subscriptions.
-4. Enter the monthly price, paste the link and press "Turn on".
-5. When you write a post, choose Subscribers.
+2. In Moonlight, open Settings and press "Set up" beside Subscriptions.
+3. Press "Get the link", then "Open Stripe". Stripe's Customer portal settings open.
+4. Check that "Cancel subscription" is on, press "Activate link" and copy the link.
+5. Back in Moonlight, enter the monthly price, paste the link and press "Turn on".
+6. When you write a post, choose Subscribers.
 
 A Subscribe button then shows on your profile. If a payment is missed, the person keeps access for 3 days after the paid month ends. Then the posts are deleted from their computer.
 
@@ -568,6 +573,8 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 
 A person using a version before 0.7.0 can't get disappearing messages, view-once photos or stories. Those wait on your computer until the person updates. A person using a version before 0.8.0 sees no shared posts, tips or subscriptions.
 
+A person using version 0.11.0 or earlier who buys a post with several photos or videos gets only the first. The rest arrive once they update and you are both online.
+
 ## Fix a problem
 
 **Moonlight does not start and mentions Node.** Install the newest Node from [nodejs.org](https://nodejs.org), then open the start file again.
@@ -588,7 +595,7 @@ A person using a version before 0.7.0 can't get disappearing messages, view-once
 
 **Two people are online but never connect.** Their networks may not allow a direct connection. Try another network on one side, such as home Wi-Fi, or turn off a VPN.
 
-**A photo or video is refused.** A post takes a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB. If Moonlight can't read a video, save it again as an MP4.
+**A photo or video is refused.** A post takes up to 4 JPEG, PNG or WebP photos or MP4 videos, each of up to 50 MB. If Moonlight can't read a video, save it again as an MP4.
 
 **"Not enough space."** Free some disk space. Moonlight always leaves 500 MB free.
 

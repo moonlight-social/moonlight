@@ -13,10 +13,12 @@ export function sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money,
     if (p.key || !p.sharers.length) return null;
     return ui.barring === at ? h("span", { class: "acts" }, btn("Block", () => { ui.barring = null; act("pass-block", { by: p.by, id: p.id }); }, "red"), btn("Cancel", () => set(null))) : round("block", `Block ${nameOf(p)}`, () => set(at), "bare");
   }
+  const holds = ({ kind, holds: many }) => (many ? [[many.photos, "photo"], [many.videos, "video"]].filter(([n]) => n).map(([n, word]) => `${n} ${word}${n === 1 ? "" : "s"}`).join(", ") : { photo: "Photo", video: "Video", text: "Text" }[kind]);
   const lockedBody = (p) => h("div", { class: p.preview ? "locked" : "locked bare" }, p.preview ? h("img", { src: `data:image/jpeg;base64,${p.preview}`, alt: "" }) : null,
-    h("div", { class: "front" }, ico("lock", 26), h("span", { class: "small", text: { photo: "Photo", video: "Video", text: "Text" }[p.kind] }), h("strong", { text: money(p.price) })));
+    h("div", { class: "front" }, ico("lock", 26), h("span", { class: "small", text: holds(p) }), h("strong", { text: money(p.price) })));
   return {
     tick,
+    holds,
     button: (p, who) => (p.share && who ? key(p.share.mine, () => (p.share.mine ? undo(p.share.by, p.id) : act("pass-on", { key: who.key, post: p.id }))) : null),
     post: (p, mine) => h("article", { class: `post passed${p.key ? "" : " far"}` }, from(p, mine || !p.sharers.length), h("div", { class: "by" }, author(p), barring(p)),
       p.title ? h("h2", { class: "any", text: p.title }) : null,

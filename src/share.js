@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, createReadStream, existsSync, linkSync, mkdirSync, readdirSync, rmSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { isHex, openSigned, tagOf, tidySigned } from "./signed.js";
+import { holdsOf, isHex, openSigned, tagOf, tidySigned } from "./signed.js";
 
 export const LIVE_MAX = 30, GONE_SENT = 20;
 const GONE_KEPT = 500, GONE_FOR = 30 * 86_400_000, HEARD_MAX = 500, HOPS_MAX = 8, SAID_MAX = 8000, BYTES_EACH = 200_000_000, SENT_BYTES = 200_000, STATES_BYTES = 500_000, ASKED_MAX = 100, AGAIN = 15_000, WRONG_MAX = 3;
@@ -37,7 +37,7 @@ export async function startShares({ folder, data, author, newest, tools, save, s
     const before = post.pass && facts(post.pass);
     if (!on && (!before || before.gone)) return false;
     const text = on && !post.price ? post.text : "", head = { by: me, who: author.who, id: post.id };
-    const body = !on ? { gone: true } : { at: post.at, name: data.name, ...(post.price ? { price: post.price, title: post.title, kind: kindOf(post), preview: post.preview ?? null } : { media: post.media.map(({ id, type, size }) => ({ hash: post.sums[id], type, size })), ...(post.edited && { edited: true }) }) };
+    const body = !on ? { gone: true } : { at: post.at, name: data.name, ...(post.price ? { price: post.price, title: post.title, kind: kindOf(post), ...holdsOf(post), preview: post.preview ?? null } : { media: post.media.map(({ id, type, size }) => ({ hash: post.sums[id], type, size })), ...(post.edited && { edited: true }) }) };
     if (before) {
       const { rev, ...said } = JSON.parse(post.pass.said);
       if (text === post.pass.text && JSON.stringify(said) === JSON.stringify({ ...head, ...body })) return false;

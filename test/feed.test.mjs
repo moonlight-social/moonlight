@@ -37,7 +37,6 @@ test("posts reach the people who may open a page, and stay with them", { timeout
   assert.equal((await call(b, "media", Buffer.from("x"), "text/html")).status, 400, "a web page is refused as media");
   const film = mp4(randomBytes(1_300_000)), shot = randomBytes(40_000);
   const filmId = (await (await ok(b, "media", film, "video/mp4")).json()).id, shotId = (await (await ok(b, "media", shot, "image/jpeg")).json()).id;
-  assert.equal((await call(b, "post-create", { text: "Two files", media: [filmId, shotId] })).status, 400, "a post with two files is refused");
   await ok(b, "post-create", { text: "First light on the estuary", media: [filmId] });
   await ok(b, "post-create", { text: "The same morning", media: [shotId] });
   assert.deepEqual(b.view().posts.map((p) => p.media.length), [1, 1], "each post holds its one file");

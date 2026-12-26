@@ -177,19 +177,19 @@ An edit or a deletion reaches you by whichever route is first, and an older copy
 
 ## Sell a post
 
-A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
+A post can have a price, which covers all its photos and videos. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
-2. In Settings on your computer, under Payments, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
+1. In Settings on your computer, under Payments, press "Get a key" for the steps, then "Open Stripe". In Stripe, press "Create secret key" and choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+2. Back in Settings, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
 3. In a new post, choose Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
-Until someone pays, their computer gets only the title, the price and a preview at most 40 pixels wide. It also learns whether the post is a photo, a video or text.
+Until someone pays, their computer gets only the title, the price and a preview at most 40 pixels wide. It also learns whether the post is a photo, a video or text, and how many photos and videos a post of several has.
 
 When they press the button on the post, your computer asks Stripe for a payment link for them. They pay on Stripe's own page by card. Your computer then asks Stripe whether that link was paid, and sends the post. It asks every 5 seconds at first, and every 10 minutes after a quarter of an hour. Your computer must be online for someone to buy a post and for it to reach them.
 
-A buyer keeps what they paid for, even after you delete the post or take their access away. Deleting a post takes it off sale at once. Your computer keeps the file until everyone who paid has it and every open payment link has run out, a day later. A payment link left unpaid for a day is turned off. Make refunds in Stripe.
+A buyer keeps what they paid for, even after you delete the post or take their access away. Deleting a post takes it off sale at once. Your computer keeps the files until everyone who paid has all of them and every open payment link has run out, a day later. A payment link left unpaid for a day is turned off. Make refunds in Stripe.
 
 Stripe knows who you are, and sees the title and price of each sale and the buyer's card details. You see the buyer's payment details in Stripe. Moonlight sends Stripe no name, no key and nothing else from the post. Stripe's own rules say what may be sold, and they ban adult content.
 
@@ -211,8 +211,8 @@ A payment link left unpaid for a day is turned off, and you get no message. Unti
 People can pay you a monthly price to see your subscriber posts. You set one price, and it opens every subscriber post, old and new. To set it up:
 
 1. Give your Stripe key the three permissions for subscriptions, listed above. A key saved without them still sells posts and takes tips. Settings names each one it needs. If Stripe gives you a new key, remove the old one in Settings and enter the new one. Then set the monthly price again.
-2. In Stripe, open Settings, Billing, then Customer portal. Check that customers can cancel subscriptions, then activate the link and copy it. With a test key, do this in test mode.
-3. In Settings on your computer, under Payments, press Set up beside Subscriptions. Enter the monthly price, up to 1,000, and paste the link.
+2. In Settings on your computer, under Payments, press Set up beside Subscriptions, then "Get the link" for the steps. "Open Stripe" opens Stripe's Customer portal settings, in test mode when your key is a test key. Check that "Cancel subscription" is on, press "Activate link" and copy the link.
+3. Back in Settings, enter the monthly price, up to 1,000, and paste the link.
 4. In a new post, choose Subscribers.
 
 A Subscribe button with the price then shows on your profile, for everyone who may see your posts. They pay on Stripe's own page by card, and Stripe charges the card each month. Your computer must be online for someone to subscribe and for the posts to reach them. Someone who hasn't subscribed gets no subscriber post, and no sign that one exists.
@@ -258,7 +258,9 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - A follow from the page needs the address the page opens at. An address that only redirects, such as one with `www.` in front, is refused.
 - A change reaches someone who only follows the page at their next read, up to about 40 minutes later. A page that has gone is read once more before its posts go.
 - Followers get posts from the page only once both copies have a version of Moonlight that has this. Older versions keep working beside it, and don't read the page.
-- Cloudflare takes files of up to 25 MB, so a larger photo or video can't be Public unless the post is paid.
+- A post holds up to 4 photos or videos, each of up to 50 MB. A story, a message and a post made by an AI app hold one.
+- Someone on 0.11.0 or before who buys a post with several photos or videos gets only the first. The rest arrive once they update and both computers are online.
+- Cloudflare takes files of up to 25 MB, so a post with a larger photo or video can't be Public unless it is paid.
 - The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
 - Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
