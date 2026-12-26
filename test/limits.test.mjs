@@ -162,15 +162,15 @@ test("made-up requests fill only their own topic's 100 places, and give way once
   await until(() => saved().asking[guests[2]].away > kept[guests[2]].away, "the time away is stored with nobody touching the page", 360);
 });
 
-test("a made-up follow note keeps nothing on a site, and followers stop at the limit", { timeout: 1_200_000 }, async (t) => {
+test("a made-up follow note keeps nothing on a site, and followers have no limit", { timeout: 1_200_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), topic = topicOf(`test-${randomUUID()}`), rowan = await newKeys();
   const file = join(folder, "data.json"), saved = () => JSON.parse(readFileSync(file));
   writeFileSync(file, JSON.stringify({ ownerKey: randomUUID(), me: rowan, name: "Rowan", pausedForNames: true, openFollow: true, people: {}, followers: { early: true }, accepted: { early: true }, page: { title: "", text: "Rowan's profile" }, topics: [topic] }));
-  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 3, limits: { followersMax: 2 } }), net = await joinHolepunch();
+  const a = await startSite({ folder, port: Number(process.env.PORT ?? 8920) + 3 }), net = await joinHolepunch();
   t.after(async () => { await Promise.all([a.stop(), net.stop()]); rmSync(folder, { recursive: true }); });
   await openPage(a);
   await until(() => a.view().state === "online", "Rowan is online, and lets anyone follow", 180);
-  const arrive = await meeting(t, net, topic), followers = () => a.view().people.filter((p) => p.follower).map((p) => p.key);
+  const arrive = await meeting(t, net, topic), followers = () => a.view().newest.map((p) => p.key);
   const listed = (who) => a.view().seen.some((o) => o.pub === who.pub);
   const unlistedButThere = async (who) => { await ok(a, "name", { name: "Rowan" }); return [listed(who), saved().via[who.pub]]; };
 
@@ -187,27 +187,20 @@ test("a made-up follow note keeps nothing on a site, and followers stop at the l
   await until(() => listed(echo), "Rowan's site lists Echo, who has proved nothing yet", 360);
   await echo.tell(await echo.prove(first));
   await until(() => !listed(echo), "once Echo proves the first follower's key, Rowan's site stops listing Echo", 360);
-  assert.deepEqual([await unlistedButThere(echo), followers(), Object.values(saved().met)], [[false, topic.keys.pub], [first.pub], [first.pub]], "the same key proven under another made-up name is known, takes no second place and leaves no record");
+  assert.deepEqual([await unlistedButThere(echo), followers(), Object.values(saved().met)], [[false, topic.keys.pub], [first.pub], []], "the same key proven under another made-up name is known, isn't counted twice and leaves no record");
 
   await ghosts[1].tell(await ghosts[1].prove(second));
-  await until(() => followers().length === 2, "the second to prove a key takes the last place", 360);
-  await until(() => a.view().asking.length === 10, "the other 10 follow notes now wait as requests, since no place is left", 360);
-  const wisp = await arrive("Wisp");
-  await wisp.tell(await wisp.prove(third));
-  await until(() => a.view().asking.some((o) => o.pub === wisp.pub), "with every place taken, a third proven key waits as a request", 360);
-  assert.deepEqual([followers().sort(), a.view().followers, a.view().followersMax], [[first.pub, second.pub].sort(), 2, 2], "and is not made a follower");
-  await ok(a, "accept", { pub: wisp.pub });
-  await until(() => a.view().people.some((p) => p.key === third.pub && !p.follower), "once Rowan accepts it, the two are connected", 360);
+  await until(() => followers().length === 2, "the second to prove a key becomes a follower", 360);
+  const wisp = await arrive("Wisp"), reed = await arrive("Reed");
+  await Promise.all([wisp.tell(await wisp.prove(third)), reed.tell(await reed.prove(fourth))]);
+  await until(() => followers().length === 4, "and so do the third and the fourth", 360);
+  assert.deepEqual([followers().sort(), a.view().followers, a.view().asking.length], [[first, second, third, fourth].map((who) => who.pub).sort(), 4, 0], "with nobody left waiting");
 
   await ok(a, "block", { key: first.pub });
-  const reed = await arrive("Reed");
-  await reed.tell(await reed.prove(fourth));
-  await until(() => followers().includes(fourth.pub), "once Rowan blocks one follower, the next to prove a key takes the place", 360);
-  assert.deepEqual(followers().sort(), [second.pub, fourth.pub].sort());
-  await ok(a, "block", { key: second.pub });
+  assert.deepEqual(followers().sort(), [second, third, fourth].map((who) => who.pub).sort());
   const shade = await arrive("Shade");
   await until(() => listed(shade), "Rowan's site lists Shade, who has proved nothing yet", 360);
   await shade.tell(await shade.prove(first));
   await until(() => !listed(shade), "once Shade proves the blocked key, Rowan's site stops listing Shade", 360);
-  assert.deepEqual([await unlistedButThere(shade), followers(), Object.values(saved().met).filter((key) => key === first.pub).length], [[false, topic.keys.pub], [fourth.pub], 1], "a blocked key proven under another made-up name is known, takes no place though one is free, and leaves no record");
+  assert.deepEqual([await unlistedButThere(shade), followers().length, Object.values(saved().met)], [[false, topic.keys.pub], 3, []], "a blocked key proven under another made-up name is known, doesn't follow again, and leaves no record");
 });

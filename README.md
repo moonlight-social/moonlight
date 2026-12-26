@@ -16,7 +16,7 @@ Keep the window that opened while you use Moonlight. Closing it, or pressing Ctr
 
 Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. To move to another computer, stop Moonlight, copy that folder to the new computer's home folder and start Moonlight there. Never run two copies of one folder at once. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
-`npm test` drives made-up people over Holepunch's live network, in about six minutes. The tests that open the page use Chrome or Chromium without showing a window, and fail where neither is installed.
+`npm test` drives made-up people over Holepunch's live network, in about ten minutes. The tests that open the page use Chrome or Chromium without showing a window, and fail where neither is installed.
 
 ## Use it from another device
 
@@ -41,18 +41,26 @@ A device counts as an open page only while its browser is showing it, so tick "S
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs.
 5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
 6. Messages go over that direct link, each with text, one file of any type and size, or both. A photo or video of up to 50 MB arrives by itself. Any other file shows its name and size, and comes only when the other person presses Download. The browser then saves it, and Moonlight keeps a copy until the message is deleted. If the connection drops, the file carries on from where it stopped. The clean-up below applies to a JPEG, PNG or WebP photo and to an MP4 video. Every other file is sent exactly as it is, with any details stored inside it, and the page says so for a photo or video. The same direct link carries each person's name, title, description, photo, background picture and posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. A person's connections and followers can see them, until that person takes their access away. Each of those people's computers keeps the photo, and shows it beside the person's name.
-7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, or unticks a person, that person's copy is deleted the next time the two computers reach each other. A post they paid for stays. A person running changed software could keep theirs.
+7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, a connection's copy is deleted the next time the two computers reach each other. A follower's copy goes once the change reaches them through the feed. When the owner unticks a connection, that person's copies go too. A post they paid for stays. A person running changed software could keep theirs.
 8. A person who may see a post can react to it with one of six emoji, comment on it, and react to a comment. Each goes to the computer of the person who posted, so that person must be online. Everyone who may see the post then sees it, with the commenter's name and nobody's key. The person who posted can delete any comment on it. A post holds up to 100 comments, 10 from each other person.
 9. A group is kept on the computer of the person who made it, from their own connections. Each member sends to that computer, which passes the message on to the others, so a group works only while it is online. A message sent while it is offline waits on the sender's computer, and one for an offline member waits on the group's. Members see each other's names and never each other's keys. A group message holds text only. A member can leave, and the person who made the group can change its members or delete it. That person can also give the group a picture, and each member's computer keeps a copy of it.
 10. Two connected people can call each other from a conversation. A call carries sound, and video once either person turns their camera on. It goes over the same direct link, and no other computer carries it. Someone who only follows a person can't call them. A call is made on the computer Moonlight runs on, not from another device.
-11. Contacts lists everyone a person is connected to, and opens each one's posts. A note written on a contact stays on the writer's computer.
+11. Contacts lists everyone a person is connected to or follows, and opens each one's posts. Below them it lists supporters and followers, the 50 newest first, and searches the rest by name. A note written on a contact stays on the writer's computer.
 12. A sender can edit or delete a message, and anyone can reply to one. The change goes to the other computer, or waits until that computer is online. A deleted message shows "Deleted" on both sides, and its photo or video is removed from both computers. Deleting a message someone else sent you removes only your own copy. The person who made a group can delete any message in it. Someone running changed software could keep the original.
 13. Two connected people can have their messages disappear. Either one picks 5 minutes, 24 hours or 7 days in the conversation's menu, and it applies to both. Each message sent after that is deleted from both computers that long after the other person first sees it. A message no one has seen stays. Groups have no such timer.
 14. A photo or video of up to 50 MB can be sent to be viewed once. It opens a single time, and both computers then delete it, with its words. The sender sees "Opened".
 15. A story is a photo, a video or a short text that lasts 24 hours. Everyone who may see the person's posts gets it at the top of Home. Each computer deletes its copy when the 24 hours end, even while offline. A reply to a story arrives as a message. A person can have 20 stories at a time.
 16. The owner of a post can edit its text, and a paid post's title. Each copy then changes and shows "Edited". Someone who bought the post keeps the version they paid for.
 17. Each connection has a security code of 24 digits, shown in the conversation's menu. It is worked out from the two people's lasting keys, so both see the same one. The two compare it face to face or on a phone call. If it matches, each is connected to the other, with nobody standing in between. Ticking "Same as" under the code marks that contact as checked, and a tick shows beside their name.
-18. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+18. Any number of people can follow one person. A follower's computer visits the creator's briefly, hands over what waits, takes what is new, and leaves. It visits about every 30 seconds, and less often once there are more than 300 followers. At most 100 visits happen at once, and up to 400 more wait their turn.
+19. A follower gets posts and stories from an encrypted feed. It holds the creator's 50 newest posts and current stories, with their files. The creator's computer signs the feed, so a follower's computer refuses a piece that anyone has changed. It gives the feed's key to a follower only after checking who they are.
+20. The creator's computer sends the feed to a limited number of followers, 50 unless Settings says otherwise. Places go first to supporters, then in turns to followers who still need something. Supporters pass the feed on to everyone else, including while the creator's computer is off.
+21. A supporter is a follower who ticked "Help share" in the creator's conversation menu. It is off until they tick it. The creator's Contacts lists supporters by how much of the last 14 days they were online, then by how much of the feed they hold. Time online is measured against the creator's own. Before counting a supporter, the creator's computer asks theirs for one piece of the feed picked at random. A heart shows beside a supporter's name on their comments, and the creator's profile shows how many there are.
+22. A supporter passes on up to 2 GB a day and keeps up to 5 GB, for all the creators they help. Both can be changed in Settings. Their computer passes nothing on while it runs on battery or Moonlight is Hidden.
+23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
+24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
+25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
+26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -60,9 +68,9 @@ Settings has a light and a dark appearance. Auto follows the device.
 
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
-2. In Settings on your computer, under Paid posts, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
-3. In a new post, tick Paywall, then enter a price and a title.
+1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+2. In Settings on your computer, under Payments, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
+3. In a new post, choose Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
@@ -74,15 +82,58 @@ A buyer keeps what they paid for, even after you delete the post or take their a
 
 Stripe knows who you are, and sees the title and price of each sale and the buyer's card details. You see the buyer's payment details in Stripe. Moonlight sends Stripe no name, no key and nothing else from the post. Stripe's own rules say what may be sold, and they ban adult content.
 
+## Take tips
+
+A tip is any amount someone chooses to give you, once. It uses the same Stripe key as paid posts and needs no other permission.
+
+1. Add your Stripe key, as above.
+2. In Settings, under Payments, tick Tips.
+
+A Tip button then shows on your profile, your posts and your stories, for everyone who may see your posts. They choose 2, 5 or 10 in your currency, or enter another amount up to 1,000, and can add a note. The least is 0.30 in pounds and 0.50 in the other currencies. They pay on Stripe's own page by card.
+
+Your computer makes the payment link and asks Stripe whether it was paid, as it does for a paid post. It must be online for someone to start a tip. When Stripe says the tip was paid, their conversation shows "Tipped £5" with their note. Only your computer can add that message, and nobody else you know sees it. The person who tipped can't change or delete it.
+
+A payment link left unpaid for a day is turned off, and you get no message. Unticking Tips turns off every open link. A payment already under way can still finish, and still counts as a tip. Stripe sees the amount and the word "Tip", and never the note.
+
+## Take subscriptions
+
+People can pay you a monthly price to see your subscriber posts. You set one price, and it opens every subscriber post, old and new. To set it up:
+
+1. Give your Stripe key the three permissions for subscriptions, listed above. A key saved without them still sells posts and takes tips. Settings names each one it needs. If Stripe gives you a new key, remove the old one in Settings and enter the new one. Then set the monthly price again.
+2. In Stripe, open Settings, Billing, then Customer portal. Check that customers can cancel subscriptions, then activate the link and copy it. With a test key, do this in test mode.
+3. In Settings on your computer, under Payments, press Set up beside Subscriptions. Enter the monthly price, up to 1,000, and paste the link.
+4. In a new post, choose Subscribers.
+
+A Subscribe button with the price then shows on your profile, for everyone who may see your posts. They pay on Stripe's own page by card, and Stripe charges the card each month. Your computer must be online for someone to subscribe and for the posts to reach them. Someone who hasn't subscribed gets no subscriber post, and no sign that one exists.
+
+Your computer asks Stripe about each subscription once a day. If a payment is missed, the subscriber keeps access for 3 days after the paid month ends. Then their Moonlight deletes your subscriber posts, and keeps any posts they bought. If your computer was off when a payment was due, it asks Stripe before it ends anyone's access.
+
+To cancel, the subscriber presses the subscription button on your profile, then Cancel subscription. It opens Stripe's page, where they sign in with the email address they paid with. They keep access until the paid month ends.
+
+A new price is for new subscribers only. Turning subscriptions off closes them to new people, and current subscribers keep paying and keep access. Removing your key doesn't stop them either. Settings then shows how many are still running, and you end those in Stripe. Without a key, Moonlight can't tell who has paid, so access ends 3 days after the month last seen as paid.
+
+Stripe takes its card fee, and a further fee for subscriptions. The publisher of Moonlight takes nothing. Stripe sees the price and the words "Monthly subscription", and no post. Make refunds in Stripe.
+
 ## Limits
 
+- Subscriptions have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- Blocking a subscriber, or unticking them, takes their access away but doesn't stop the monthly charge. End it in Stripe. A subscriber who blocks you is shown the link to cancel.
+- Someone running changed software could keep subscriber posts after their subscription ends. They could also pass on the feed's key, which opens that feed until a new one starts. They get nothing posted after the new feed starts.
+- When a follower's subscription ends, the 50 newest subscriber posts are sent again to every other subscribed follower, in the new feed.
+- Moonlight keeps your 50 newest subscriber posts on a subscriber's computer, besides the 50 newest others.
+- Someone on a version without subscriptions sees no Subscribe button and gets no subscriber post.
+
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
-- People who are connected can see each other's internet address, unless they use a VPN.
+- People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
+- Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
+- Tips have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- One person can have 10 unpaid tips waiting. Each unpaid tip counts for about two days.
+- Someone on a version without tips sees no Tip button.
 - A message sent while a photo is on its way arrives after the photo.
 - Someone on a version before 0.5.0 sees the original of an edited or deleted message until they update. The change is sent once they do.
 - A new person's profile, and a request to connect, take about 5 to 25 seconds to arrive.
@@ -98,8 +149,16 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
-- Up to 500 people can follow one person. A place is taken only once the follower's computer has proved its lasting key. Each follower shows in Contacts, and Settings shows how many there are. After 500, someone who asks to follow shows as a request to connect.
-- On a topic anyone can search, one person can fill that topic's 100 places with made-up requests. Real requests on that topic then wait, and requests on other topics are still taken. Removing the topic clears its requests. The same person can take follower places with made-up followers. Each must prove a key of its own, and shows in Contacts. It can be blocked from its conversation's menu. A private code avoids both.
+- A follower is counted only once their computer has proved its lasting key. Settings shows how many there are.
+- A feed has been tried with 13 followers on one computer, not with thousands of real ones. Moonlight has been started with 100,000 made-up follower records.
+- A follower gets a new post from a supporter within seconds, but learns of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
+- A new or unticked follower may wait for a supporter they can reach. Where none is online, they wait for one of the creator's own places.
+- Taking a follower's access away sends the 50 newest posts to every other follower again, in the new feed. The same happens once the list of what a feed held passes 100 MB.
+- The creator's posts take up twice the space on the creator's computer once someone follows, and a supporter's copies do on theirs.
+- Someone running changed software could keep a feed's key and give it to others, who could then read that feed until a new one starts.
+- A follower on a version before this one is served over a link of their own. It takes one of the same places, in turns of 10 minutes. They can't help share.
+- Stopping on battery has been tested with a stand-in for the battery. Reading the computer's own power has been tried on a Mac on mains power only.
+- On a topic anyone can search, one person can fill that topic's 100 places with made-up requests. Real requests on that topic then wait, and requests on other topics are still taken. Removing the topic clears its requests. The same person can add made-up followers. Each must prove a key of its own, and can be blocked from its conversation's menu. A private code avoids both.
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - Moonlight keeps up to 500 MB of the photos and videos that arrive by themselves from one person's messages. After that, each new one waits for Download.
 - Moonlight takes no file that would leave less than 500 MB free on the disk.

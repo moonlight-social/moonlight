@@ -1,3 +1,6 @@
+import { subscribeOn } from "/subscribe.js";
+import { tipsOn } from "/tip.js";
+
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
 const given = new URLSearchParams(location.hash.slice(1)).get("key");
@@ -20,7 +23,7 @@ async function act(action, body = {}, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, crowd: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
   history.pushState(route, "");
   render();
 }
@@ -54,6 +57,8 @@ const PATHS = {
   reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
   once: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.4"/><path d="M10.5 9.5L12.5 8v8"/>', timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  heart: '<path fill="currentColor" d="M12 20C5 14.6 3.5 11.8 3.5 9a4.4 4.4 0 0 1 8.5-1.6A4.4 4.4 0 0 1 20.5 9c0 2.8-1.5 5.6-8.5 11z"/>',
+  tip: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5l-3.7-3.6a2.3 2.3 0 0 1 3.3-3.3l.4.4.4-.4a2.3 2.3 0 0 1 3.3 3.3z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -118,7 +123,9 @@ const copy = async (text) => {
 };
 const copyKey = (text) => round(ui.copied === text ? "tick" : "copy", ui.copied === text ? "Copied" : "Copy", () => copy(text));
 const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
-const followMark = (p) => (p.follower || p.following ? [" ", h("span", { class: "tiny soft kind", text: p.follower ? "Follower" : "Following" })] : []);
+const followMark = (p) => (p.follower || p.following ? [" ", h("span", { class: "tiny soft kind", text: p.follower ? "Follower" : p.helps ? "Supporting" : "Following" })] : []);
+const supporterMark = (one) => (one.supporter ? h("span", { class: "sure", role: "img", "aria-label": "Supporter", title: "Supporter" }, ico("heart", 14)) : null);
+const many = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 const nameLine = (name, text, mark) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), mark, h("span", { class: "small soft one", text }));
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -221,7 +228,7 @@ function listPane() {
       const m = p.messages.at(-1), key = p.id ?? p.key, from = !m ? "" : m.mine ? "You: " : p.id ? `${m.name || "Someone"}: ` : "";
       return h("button", { type: "button", class: "row", "aria-current": route.key === key ? "true" : undefined, onclick: () => go("chat", key) }, avatar(p.id ? { key, name: p.name, online: p.online, faceId: p.faceId, group: true } : p, false, p.id ? null : (e) => { e.stopPropagation(); toContact(key); }),
         h("span", { class: "grow" }, h("span", { class: "top" }, h("span", { class: "name", text: p.id ? p.name : nameOf(p) }), m ? h("span", { class: "tiny soft", text: when(m.at) }) : null),
-          h("span", { class: "line" }, h("span", { class: "last", text: m ? `${from}${lineOf(m)}` : p.id ? p.names.join(", ") : p.text }), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
+          h("span", { class: "line" }, h("span", { class: m?.tip ? "last tipped" : "last" }, m?.tip ? ico("tip", 16) : null, m ? `${from}${lineOf(m)}` : p.id ? p.names.join(", ") : p.text), p.unread ? h("span", { class: "badge", text: String(p.unread) }) : null)));
     })) : h("div", { class: "empty" }, h("p", { text: q ? "Nothing matches." : "No conversations yet" }), q ? null : btn("Search for people", () => go("find"), "red")));
 }
 
@@ -229,7 +236,7 @@ const EMOJI = "😀 😂 🥰 😍 😊 😉 😎 🤔 😅 😭 😡 😴 👍 
 const emojis = (input) => (ui.emoji ? h("div", { class: "emoji", role: "group", "aria-label": "Emoji" }, EMOJI.map((e) => h("button", { type: "button", text: e, onmousedown: (ev) => ev.preventDefault(), onclick: () => { input.setRangeText(e, input.selectionStart, input.selectionEnd, "end"); input.focus(); } }))) : null);
 const emojiKey = () => h("button", { type: "button", class: "round bare", "aria-label": "Emoji", "aria-expanded": String(ui.emoji), onclick: () => { ui.emoji = !ui.emoji; render(); } }, ico("smile"));
 const kindIn = (media) => (media?.type.startsWith("video/") ? "Video" : "Photo");
-const lineOf = (m) => (m.gone ? "Deleted" : m.once ? (m.opened ? "Opened" : `View once ${m.kind}`) : m.text || m.media?.name || kindIn(m.media));
+const lineOf = (m) => (m.gone ? "Deleted" : m.tip ? `Tipped ${money(m.tip)}` : m.once ? (m.opened ? "Opened" : `View once ${m.kind}`) : m.text || m.media?.name || kindIn(m.media));
 const sameMessage = (x, m) => x?.id === m.id && x.mine === m.mine;
 const picking = (m) => ui.acting && sameMessage(ui.acting, m);
 const drafts = new Map();
@@ -246,10 +253,11 @@ function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll }) {
   const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
   const act = (icon, label, run) => round(icon, label, run, "bare");
   return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
-    h("div", { class: `bub ${m.mine ? "mine" : ""} ${asFile ? "doc" : shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
+    h("div", { class: `bub ${m.mine ? "mine" : ""} ${m.tip ? "gift" : ""} ${asFile ? "doc" : shown ? "pic" : ""} ${m.gone ? "gone" : ""}` },
       m.mine || !messages.group ? null : h("strong", { class: "from", text: m.name || "Someone" }),
       quoted ? h("div", { class: `quote ${quoted.mine ? "own" : ""}` }, h("strong", { text: quoted.mine ? "You" : nameFor(quoted) }), h("span", { class: "one", text: lineOf(quoted) })) : null,
       m.story && !m.gone ? h("small", { class: "to", text: "Story reply" }) : null,
+      m.tip ? h("div", { class: "file tipped" }, ico("tip", 24), h("strong", { text: lineOf(m) })) : null,
       shown, m.gone ? h("span", { text: "Deleted" }) : m.text && !m.once ? h("span", { text: m.text }) : null),
     m.gone ? null : h("button", { type: "button", class: "round bare acts-key", "data-keep": `acts ${m.mine} ${m.id}`, "aria-label": "Message options", title: "Options", "aria-expanded": String(Boolean(open)), onclick: () => { ui.acting = open ? null : { id: m.id, mine: m.mine }; render(); } }, ico("more", 18)),
     h("small", { class: "at" }, m.fade ? h("span", { class: "fades", title: "Disappears", "aria-label": "Disappears" }, ico("timer", 12)) : null, `${m.edited && !m.gone ? "Edited · " : ""}${clock(m.at)}`),
@@ -342,12 +350,15 @@ function chat() {
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
+      p.canHelp ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.helps === true, onchange: (e) => act("help", { key: p.key, on: e.target.checked }) }), h("span", { class: "grow" }, "Help share", h("br"), h("span", { class: "small soft", text: `${them}'s followers can see your internet address` }))) : null,
       field("Disappearing messages", h("select", { onchange: (e) => act("fade", { key: p.key, after: Number(e.target.value) }) }, [[0, "Off"], ...FADES].map(([after, label]) => h("option", { value: String(after), text: label, selected: after === p.fade }))), "After being seen"),
       h("div", { class: "acts" }, p.shares || p.posts?.length ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
         h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.checked === true, onchange: (e) => act("checked", { key: p.key, on: e.target.checked }) }), `Same as ${them}'s`)) : null,
       ui.blocking ? h("p", { class: "small", text: `Block ${them}? They won't be told.` }) : null,
+      ui.blocking && p.subscriber ? h("p", { class: "small", text: "Subscription still running in Stripe" }) : null,
+      ui.blocking ? subscribe.ending(p) : null,
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
@@ -368,7 +379,7 @@ const myTop = () => {
   return h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
 };
 const about = (...acts) => h("div", { class: "in" },
-  h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null),
+  h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null, s.followers ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: [many(s.followers, "follower"), s.supporters.length && many(s.supporters.length, "supporter")].filter(Boolean).join(" · ") }) : null),
   s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a short description of yourself" }),
   s.topics.length ? h("div", { class: "words" }, s.topics.map((t) => h("span", { class: "word", text: t.word }))) : null,
   h("div", { class: "acts" }, acts));
@@ -389,11 +400,11 @@ function profile() {
     h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red")))));
 }
 function access() {
-  const open = s.people.filter((p) => p.mayPhoto).length;
+  const known = s.people.filter((p) => !p.follower), all = [...known, ...s.newest], open = known.filter((p) => p.mayPhoto).length + s.followers - s.withheld;
   return h("section", { class: "card" }, h("div", { class: "in" }, ui.who
-    ? [...(s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), avatar(p, true), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
+    ? [...(all.length ? all.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), avatar(p, true), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
       h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); }))]
-    : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
+    : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open.toLocaleString()} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
 }
 function shared() {
   const list = s.people.filter((p) => p.shares);
@@ -485,7 +496,7 @@ function openStories(who) {
       h("button", { type: "button", class: "side prev", "aria-label": "Previous", onclick: () => move(-1) }), h("button", { type: "button", class: "side next", "aria-label": "Next", onclick: () => move(1) }),
       media && story.text ? h("p", { class: "says", text: story.text }) : "",
       mine ? "" : h("form", { class: "answer", onsubmit: async (e) => { e.preventDefault(); const text = input.value.trim(); if (text && (await say(text))) { input.value = ""; input.blur(); } } },
-        h("div", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, "aria-label": `Send ${emoji}`, onclick: () => say(emoji) }))), h("div", { class: "composer" }, input, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20)))));
+        h("div", { class: "rxs" }, REACTIONS.map((emoji) => h("button", { type: "button", text: emoji, "aria-label": `Send ${emoji}`, onclick: () => say(emoji) }))), h("div", { class: "composer" }, input, teller.tips ? round("tip", "Tip", () => { hold(); tip.open(key, () => run()); }, "give") : null, h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20)))));
     if (!mine) call("story-read", { key, id });
     if (!media) { scene.append(h("p", { class: "told", text: story.text })); return run(STORY_SHOWS); }
     const r = await call("media-get", { ...(!mine && { key }), id: media.id }).catch(() => null);
@@ -559,19 +570,22 @@ function post(p, who) {
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
   const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
-    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}` }))),
+    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}${p.subscribers ? " · Subscribers" : ""}` }))),
       who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
     !who && ui.rewriting === p.id ? rewrite(p) : null,
     p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
     p.locked ? lockedBody(p, who) : null,
     p.text && (who || ui.rewriting !== p.id) ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
-    p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
+    p.locked ? (who?.tips ? h("div", { class: "react" }, tip.small(who)) : null) : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null), who?.tips ? tip.small(who) : null),
     talk ? h("div", { class: "talk" },
-      (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), " ", h("span", { text: c.text })),
+      (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), supporterMark(c), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
       can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
+const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
+const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
+const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -740,7 +754,7 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }), ...(!m.paywall && m.subscribers && { subscribers: true }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   if (m.re) ui.writing = null;
@@ -750,8 +764,9 @@ async function share() {
 const canOnce = (m) => Boolean(m.to && m.out && !m.asIs && m.out.size <= FILE_MAX);
 const onceKey = (m) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.once === true, disabled: m.busy, onchange: (e) => { m.once = e.target.checked; } }), "View once");
 const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { m.story = story; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
+const audiences = (m) => h("div", { class: "seg", role: "group", "aria-label": "Who can see it" }, [["Everyone", {}], ["Subscribers", { subscribers: true }], ["Paywall", { paywall: true }]].map(([label, to]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(Boolean(m.paywall) === Boolean(to.paywall) && Boolean(!m.paywall && m.subscribers) === Boolean(to.subscribers)), text: label, onclick: () => { Object.assign(m, { subscribers: false, paywall: false, note: "" }, to); drawMaker(); } })));
 function pricing(m) {
-  const tick = h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
+  const tick = s.canPostToSubscribers ? audiences(m) : h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
   if (m.paywall && !s.pay) return h("div", { class: "pricing" }, tick, h("div", { class: "need", role: "status" },
     s.phone ? h("span", { class: "grow", text: "Add Stripe key on your computer" }) : h("span", { class: "grow" }, "Add Stripe key in ", h("button", { type: "button", class: "link", text: "Settings", onclick: setAside })),
     round("close", "Dismiss", () => { m.paywall = false; m.note = ""; drawMaker(); }, "bare")));
@@ -837,24 +852,43 @@ function theirs() {
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
-      : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })]
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
+      : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` }), p.subscription ? h("div", { class: "acts" }, subscribe.button(p)) : null]
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips || p.monthly || p.subscription ? h("div", { class: "acts" }, subscribe.button(p), p.tips ? tip.wide(p) : null) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
+async function moreFollowers(query, from = 0) {
+  ui.crowd = { list: s.newest, more: false, ...ui.crowd, query };
+  const r = await call("followers", { query, from }).catch(() => null), found = r?.ok ? await r.json() : null;
+  if (!found || ui.crowd?.query !== query) return;
+  Object.assign(ui.crowd, { list: from ? [...ui.crowd.list, ...found.followers] : found.followers, more: found.more });
+  render();
+}
+async function writeTo(p) {
+  if (!p.follower || s.people.some((x) => x.key === p.key) || (await act("talk", { key: p.key }))) go("chat", p.key);
+}
 function contacts() {
-  const people = [...s.people].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const people = s.people.filter((p) => !p.follower).sort((a, b) => nameOf(a).localeCompare(nameOf(b))), noted = new Map(s.people.map((p) => [p.key, p]));
+  const row = (p) => {
+    const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
+    return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
+      h("button", { type: "button", class: "who grow", "aria-label": [p.follower ? nameOf(p) : `${nameOf(p)}'s posts`, p.checked && "Code checked", p.supporter && "Supporter", p.follower ? "Follower" : p.helps ? "Supporting" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => (p.follower ? writeTo(p) : go("theirs", p.key)) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), supporterMark(p), ...followMark(p)])),
+      round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => writeTo(p))),
+      ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
+        : p.note ? h("p", { class: "small memo", text: p.note }) : null);
+  };
+  const full = (p) => noted.get(p.key) ?? p, more = ui.crowd ? ui.crowd.more : s.followers > s.newest.length;
+  const shownNow = ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => p.follower && !s.newest.some((one) => one.key === p.key))];
+  const search = h("input", { type: "search", "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head" }, h("h1", { text: "Contacts" }), people.length ? btn("New group", () => go("newgroup")) : null), note(),
-    people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => {
-      const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
-      return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
-        h("button", { type: "button", class: "who grow", "aria-label": [`${nameOf(p)}'s posts`, p.checked && "Code checked", p.follower ? "Follower" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), ...followMark(p)])),
-        round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => go("chat", p.key))),
-        ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
-          : p.note ? h("p", { class: "small memo", text: p.note }) : null);
-    }))
-      : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
+    people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map(row)) : null,
+    s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
+      h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
+    s.followers ? h("section", { class: "sec followers", style: "gap:8px" }, h("h2", { text: many(s.followers, "follower") }), s.followers > s.newest.length ? search : null,
+      shownNow.length ? shownNow.map((p) => row(full(p))) : h("p", { class: "small soft", text: "Nothing matches" }),
+      more ? h("div", { class: "acts" }, btn("Show more", () => moreFollowers(ui.crowd?.query ?? "", (ui.crowd?.list ?? s.newest).length))) : null) : null,
+    people.length || s.followers ? null : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
 }
 
 function find() {
@@ -904,7 +938,7 @@ const LIT = desk("#bcd0e6", "#7f9bbb", "#ffffff", "#e6e8eb", "#c2c6cd"), UNLIT =
 const screenIn = (look) => `<svg viewBox="0 0 80 52" aria-hidden="true">${look === "light" ? LIT : look === "dark" ? UNLIT : `<defs><clipPath id="night-half"><path d="M40 0h40v52H40z"/></clipPath></defs>${LIT}<g clip-path="url(#night-half)">${UNLIT}</g>`}</svg>`;
 function settings() {
   const sec = (title, ...rows) => { const all = rows.flat().filter(Boolean); return all.length ? h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, all)) : null; };
-  const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
+  const amount = (name, title, text, min, max, step) => h("label", {}, two(title, text), h("input", { type: "number", min, max, step, required: true, value: String(s.sharing[name]), "data-keep": `sharing ${name}`, onchange: (e) => act("sharing", { [name]: e.target.valueAsNumber }) }));
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
@@ -926,7 +960,7 @@ function settings() {
     ui.hadCode ||= Boolean(s.code);
   }
   const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.note = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => {}); ui.keying = false; render(); } },
-    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read."),
+    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read. For subscriptions, Products and Prices: write. Subscriptions: read."),
     field("Currency", h("select", { name: "currency", "data-keep": "currency" }, ["gbp", "eur", "usd", "aud", "cad"].map((c) => h("option", { value: c, text: c.toUpperCase() })))),
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), h("a", { class: "btn", href: "https://dashboard.stripe.com/apikeys", target: "_blank", rel: "noopener noreferrer", text: "Get a key" })));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
@@ -943,10 +977,12 @@ function settings() {
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("Your devices", phone),
-    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
+    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key })))), s.blocked.map(subscribe.ending)),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
-      s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
-    sec("Paid posts", paid),
+      s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
+      s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
+    sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
+    sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting()),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
@@ -1168,6 +1204,8 @@ function render() {
   if (!gate && !s) return;
   showCall();
   tell();
+  tip.draw();
+  subscribe.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();

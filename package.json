@@ -7,6 +7,7 @@
   "description": "Moonlight: message people and share posts from your own computer, over Holepunch",
   "dependencies": {
     "corestore": "^7.16.1",
+    "hypercore": "^11.43.2",
     "hyperdht": "^6.37.0",
     "hyperdrive": "^13.3.4",
     "hyperswarm": "^4.17.2",

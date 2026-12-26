@@ -8,7 +8,10 @@ import { endianness } from "node:os";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
 import { startTor } from "./tor.js";
-import { CURRENCIES, isPayPage, PRICE_MAX, stripeAt, StripeTrouble } from "./stripe.js";
+import { CURRENCIES, isPayPage, PRICE_MAX, stripeAt, StripeTrouble, tidyPrice } from "./stripe.js";
+import { giveTips, takeTips, TIP_NOTE } from "./tips.js";
+import { holdSubscriptions, takeSubscriptions } from "./subscriptions.js";
+import { DISK, PLACES, startFlock, UPLOAD } from "./flock.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
 
 const EVERY = 5_000;
@@ -201,7 +204,7 @@ const tidyFile = (m) => (m && isId(m.id) && [...MEDIA_TYPES, FILE].includes(m.ty
 const FADES = [5 * 60_000, 24 * 3_600_000, 7 * 24 * 3_600_000], RECEIPTS = 100, SWEEP = 5000;
 const STORY_LASTS = 24 * 3_600_000, STORIES_MAX = 20, STORY_TEXT = 500, STORIES_BYTES = 200_000_000;
 const GROUP_SIZE = 20, GROUP_KEPT = 500, GROUPS_EACH = 50;
-const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, FOLLOWERS_MAX = 500, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
+const UNREAD_MAX = 500, ASKING_MAX = 100, ASKING_AWAY = 7 * 86_400_000, AWAY_KEPT = 60_000, STALLED = 60_000, TRY_AGAIN = 15_000, REPLIES_HELD = 8_000_000, PICTURES_HELD = 2_000_000, HELD_MAX = 16_000_000, LARGE_REPLIES = ["said", "group-photo", "posts", "media", "photo", "cover"];
 const REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🔥"], COMMENT_TEXT = 500, COMMENTS_MAX = 100, COMMENTS_EACH = 10, POSTS_BYTES = 700_000;
 const GONE_FROM_STRIPE = [400, 404], SALE_LOOK = 5_000, SALE_FRESH = 15 * 60_000, SALE_SLOW = 10 * 60_000, SALE_OPEN = 24 * 3_600_000, SALE_ENDS = 25 * 3_600_000, SALES_QUICK = 5, KEY_REFUSED = [401, 403], TITLE = 80, PREVIEW_MAX = 4000, PREVIEW_SIDE = 40, BOUGHT_FIRST = 10, KINDS = ["photo", "video", "text"];
 const flat = (value, max) => clip(typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ") : "", max);
@@ -212,7 +215,6 @@ const tidyPreview = (value) => {
   const bytes = Buffer.from(value, "base64");
   return bytes.toString("base64") === value && jpegSize(bytes)?.every((side) => side > 0 && side <= PREVIEW_SIDE) ? value : null;
 };
-const tidyPrice = (price) => (Object.hasOwn(CURRENCIES, price?.currency) && Number.isInteger(price.amount) && price.amount >= CURRENCIES[price.currency] && price.amount <= PRICE_MAX ? { amount: price.amount, currency: price.currency } : null);
 const kindOf = (post) => (!post.media.length ? "text" : post.media[0].type.startsWith("video/") ? "video" : "photo");
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
@@ -220,8 +222,8 @@ const tidyPost = (post) => {
   if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, preview: tidyPreview(post.preview), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
-    .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...tidyLikes(c) }));
-  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(price && title && { price, title }), ...tidyLikes(post), comments } : null;
+    .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...(c.supporter === true && { supporter: true }), ...tidyLikes(c) }));
+  return text || media.length ? { id: post.id, at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(price && title && { price, title }), ...(post.subscribers === true && { subscribers: true }), ...tidyLikes(post), comments } : null;
 };
 const tidyStory = (story) => {
   if (!story || !isId(story.id) || !Number.isFinite(story.at)) return null;
@@ -272,7 +274,7 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 
 export async function startSite({ folder, port, updates, restart, stripe: stripeBase, limits = {} }) {
   const stripe = stripeAt(stripeBase);
-  const { followersMax = FOLLOWERS_MAX, spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1 } = limits;
+  const { spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1 } = limits;
   const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -298,6 +300,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   data.groups ??= {};
   data.joined ??= {};
   data.left ??= {};
+  data.me ??= await newKeys();
   data.topics ??= [];
   data.via ??= {};
   for (const map of MAPS) data[map] ??= {};
@@ -362,31 +365,35 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   let tor = null, link = null, door = null;
   let wrong = [];
   let pairing = null, opening = null;
-  let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing;
+  let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing, stopped = false;
 
-  const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? "");
+  let flock = null;
+  const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? flock?.book.get(who)?.name ?? "");
+  const mayRead = (key) => data.people[key]?.mayPhoto ?? Boolean(flock.book.has(key) && !flock.book.get(key).withheld);
+  const byVisits = (person) => Boolean(person?.following && person.visits);
   const fresh = (messages, readAt = 0) => messages.filter((m) => !m.mine && m.by !== "me" && m.at > readAt).length;
-  const said = (m, mine) => ({ id: m.id, mine, text: m.text, at: m.at, ...(m.gone && { gone: true }), ...(m.edited && { edited: true }), ...(m.re && { re: m.re }), ...(m.fade && { fade: m.fade }), ...(m.once && { once: true, kind: m.kind, opened: m.opened === true }), ...(m.story && { story: true }) });
+  const said = (m, mine) => ({ id: m.id, mine, text: m.text, at: m.at, ...(m.gone && { gone: true }), ...(m.edited && { edited: true }), ...(m.re && { re: m.re }), ...(m.fade && { fade: m.fade }), ...(m.once && { once: true, kind: m.kind, opened: m.opened === true }), ...(m.story && { story: true }), ...(m.tip && { tip: m.tip }) });
   const groupsOf = () => [
     ...Object.entries(data.groups).map(([id, g]) => ({ id, name: g.name, mine: true, faceId: g.photoId, members: g.members, names: g.members.map(nameIn), online: true, unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.by === "me"), name: nameIn(m.by) })) })),
     ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, faceId: g.faceId, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.mine === true), name: m.host ? nameIn(g.host) : m.name, waiting: m.waiting || Boolean(m.changed), old: m.refused })) })),
   ];
-  const locked = (post, viewer) => Boolean(post.price && viewer !== "me" && !post.sold?.[viewer]);
-  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview } : { id: post.id, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...tally(post.likes, viewer),
-    comments: (post.comments ?? []).map((c) => ({ id: c.id, name: c.by === "me" ? data.name : data.people[c.by]?.name ?? "", text: c.text, at: c.at, mine: c.by === viewer, ...tally(c.likes, viewer) })) });
-  const followers = () => Object.values(data.people).filter((person) => person.follower).length;
+  const locked = (post, viewer) => viewer !== "me" && Boolean(post.subscribers ? !joined.reads(viewer) : post.price && !post.sold?.[viewer]);
+  const whole = (post, viewer) => ({ id: post.id, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...(post.subscribers && { subscribers: true }), ...tally(post.likes, viewer),
+    comments: (post.comments ?? []).map((c) => ({ id: c.id, name: nameIn(c.by), text: c.text, at: c.at, mine: c.by === viewer, ...(flock?.book.counts(c.by) && { supporter: true }), ...tally(c.likes, viewer) })) });
+  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview } : whole(post, viewer));
+  const asFollower = (key) => { const one = flock.book.get(key); return { key, name: one.name ?? "", follower: true, supporter: flock.book.counts(key), mayPhoto: !one.withheld, online: isHere(key) || flock.lately(key) }; };
   const view = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, openFollow: data.openFollow, followers: followers(), followersMax,
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), sharing: data.sharing, passed: flock.passedToday(), withheld: flock.book.withheld(),
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]) })),
     asking: Object.entries(data.asking).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text })),
-    people: Object.entries(data.people).map(([key, p]) => ({ key, ...p, shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key), unread: fresh(p.messages.filter(isKept), p.readAt) })),
+    people: Object.entries(data.people).filter(([key, p]) => !p.follower || flock.matters(key, p)).map(([key, { visits, feeds, keys, marks, every, owed, talk, ...p }]) => ({ key, ...p, ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
     phones: data.phones.map(({ id, at, byPassphrase }) => ({ id, at, byPassphrase })), code: pairing && Date.now() < pairing.until ? pairing.code : null,
-    blocked: Object.entries(data.blocked).map(([key, p]) => ({ key, text: p.text, name: p.name, at: p.at, messages: p.messages.length })),
+    blocked: Object.entries(data.blocked).map(([key, p]) => ({ key, text: p.text, name: p.name, at: p.at, messages: p.messages.length, ...(p.subscription && { subscription: p.subscription }) })),
   });
   const lineFor = (page) => JSON.stringify({ ...view(), phone: Boolean(page.phone), ...(page.phone ? { code: null } : { folder }) }) + "\n";
   const show = () => {
@@ -397,7 +404,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   };
   const isHere = (key) => Boolean(online?.lines.has(key));
 
-  const wanted = () => !data.hidden && (pages.size > 0 || data.broadcast);
+  const wanted = () => !stopped && !data.hidden && (pages.size > 0 || data.broadcast);
   const settle = () => (turn = turn.then(async () => {
     if (wanted() && !online) await goOnline();
     else if (!wanted() && online) await goOffline();
@@ -424,6 +431,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     show();
     clearTimeout(session.timer); session.wake?.();
     await Promise.all([...session.links.values()].map((link) => link.then((l) => l.stop())));
+    await flock.disconnect().catch(() => {});
     await Promise.race([(async () => { await session.busy; await takeDown(session); })().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
     await session.net?.stop().catch(() => {});
   }
@@ -439,7 +447,10 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       try {
         session.net ??= await joinHolepunch();
         if (online !== session) return;
-        for (const key of Object.keys(data.people)) linkTo(session, key);
+        session.flock ??= flock.connect(session).catch((e) => { trouble = e.message; });
+        await session.flock;
+        if (online !== session) return;
+        for (const [key, person] of Object.entries(data.people)) if (!person.follower && !byVisits(person)) linkTo(session, key);
         state = session.net.ready() ? "online" : "connecting"; trouble = null; show();
         const active = data.topics.filter((t) => t.on);
         for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub)) await takeDown(session, pub);
@@ -495,7 +506,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const note = await unseal(inbox.key, bytes), proven = note.type === "ask" || note.type === "follow" || (await holds(looking, pub, note));
       if (proven && current()) {
         welcomed = onNote(pub, said, note) === "welcomed";
-        known = note.type === "met" && Boolean(data.people[note.key] || data.blocked[note.key]);
+        known = note.type === "met" && Boolean(data.people[note.key] || data.blocked[note.key] || flock.book.has(note.key));
       }
     }
     if (seen[pub] && seen[pub].hidden !== (welcomed || known)) { seen[pub].hidden = welcomed || known; show(); }
@@ -516,10 +527,10 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     const looking = data.topics.find((t) => t.on && t.keys.pub === data.via[pub]);
     if (!type || !looking || data.blocked[data.met[pub]]) return;
     const { outbox } = await notes(looking, pub);
-    await session.net.leave(outbox.keys, await seal(outbox.key, { type, ...(type !== "ask" && { key: data.me.pub, proof: await proof(data.me, pub, data.me.pub, looking.keys.pub, pub) }) }));
+    await session.net.leave(outbox.keys, await seal(outbox.key, { type, ...(type !== "ask" && { key: data.me.pub, visits: flock.myVisits, proof: await proof(data.me, pub, data.me.pub, looking.keys.pub, pub) }) }));
   }
 
-  const mayFollow = (pub) => data.openFollow && followers() < followersMax && !data.asked[pub] && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub];
+  const mayFollow = (pub) => data.openFollow && !data.asked[pub] && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub];
   function roomToAsk(pub) {
     const waiting = Object.entries(data.asking).filter(([other]) => data.via[other] === data.via[pub]);
     if (waiting.length < ASKING_MAX) return true;
@@ -528,27 +539,35 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     delete data.asking[longest];
     return true;
   }
-  function onNote(pub, { name, text }, { type, key }) {
+  function onNote(pub, { name, text }, { type, key, visits }) {
     if (data.met[pub]) return;
     if (type === "follow") {
       if (mayFollow(pub)) return "welcomed";
       type = "ask";
     }
-    const follower = type === "met" && mayFollow(pub) && !data.people[key] && !data.blocked[key];
-    if (type === "met" && !follower && !data.asked[pub] && !data.accepted[pub] && !data.people[key] && !data.blocked[key]) type = "ask";
+    const follower = type === "met" && mayFollow(pub) && !data.people[key] && !data.blocked[key] && !flock.book.has(key);
+    if (follower) { flock.follow(key, name, flock.isPub(visits)); return void show(); }
+    if (type === "met" && !data.asked[pub] && !data.accepted[pub] && !data.people[key] && !data.blocked[key] && !flock.book.has(key)) type = "ask";
     if (type === "ask" && !data.accepted[pub] && !data.asking[pub] && !data.declined[pub]) {
       if (data.asked[pub]) { delete data.asked[pub]; data.accepted[pub] = true; }
       else if (roomToAsk(pub)) data.asking[pub] = { name, text, away: 0 };
       else return;
-    } else if (follower || (type !== "ask" && (data.asked[pub] || data.accepted[pub]))) {
+    } else if (type !== "ask" && (data.asked[pub] || data.accepted[pub])) {
       delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
       data.met[pub] = key;
       if (data.blocked[key]) return save(), show();
       const following = Boolean(data.follows[pub]);
-      data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(follower && { follower: true }), ...(following && { following: true }) };
-      if (!follower && !following) { if (data.people[key].following && !data.people[key].withheld) data.people[key].mayPhoto = true; delete data.people[key].follower; delete data.people[key].following; }
+      if (!following) flock.hold(key);
+      const person = (data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(following && { following: true }) });
+      if (following) { if (person.following && flock.isPub(visits)) person.visits = visits; }
+      else {
+        if (person.following && !person.withheld) person.mayPhoto = true;
+        if (flock.book.has(key)) { const read = readBy(key); flock.drop(key); flock.renew(read); }
+        if (person.visits) flock.unfollow(key).catch(() => {});
+        for (const mark of ["follower", "following", "visits", "feeds", "marks", "helps", "supporters", "every", "owed"]) delete person[mark];
+      }
       delete data.follows[pub];
-      linkTo(online, key);
+      if (byVisits(person)) flock.visit(key); else linkTo(online, key);
       leaveNote(online, pub).catch(() => {});
     } else return;
     save(); show();
@@ -563,8 +582,21 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     })().catch(() => ({ stop() {} })));
   }
 
+  function dropLink(key) {
+    online?.lines.get(key)?.socket.destroy();
+    online?.lines.delete(key);
+    online?.links.get(key)?.then((link) => link.stop());
+    online?.links.delete(key);
+  }
+  function toVisits(key) {
+    const person = data.people[key], line = online?.lines.get(key);
+    if (!byVisits(person) || !line?.greeted || !online.links.has(key)) return;
+    dropLink(key);
+    flock.visit(key);
+  }
+
   function block(key, forget) {
-    const { text, name, messages, follower, following, checked, unlocks, fading, posts = [] } = data.people[key], bought = forget ? [] : posts.filter((post) => post.bought);
+    const { text, name, messages, follower, following, checked, unlocks, fading, subscription, posts = [] } = data.people[key], bought = forget ? [] : posts.filter((post) => post.bought);
     data.people[key].posts = bought;
     data.people[key].stories = [];
     tidyKept(key);
@@ -584,17 +616,17 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }) };
-    online?.lines.get(key)?.socket.destroy();
-    online?.lines.delete(key);
-    online?.links.get(key)?.then((link) => link.stop());
-    online?.links.delete(key);
+    data.blocked[key] = { text, name, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }), ...(subscription && { subscription }) };
+    dropLink(key);
+    if (following) flock.unfollow(key).catch(() => {});
+    if (flock.book.has(key)) { const read = readBy(key); flock.drop(key); flock.renew(read); }
   }
   function unblock(key) {
-    const { text, name, messages, follower, following, checked, unlocks, fading, posts = [] } = data.blocked[key];
+    const { text, name, messages, follower, following, checked, unlocks, fading, subscription, posts = [] } = data.blocked[key];
     delete data.blocked[key];
-    data.people[key] = { text, name, mayPhoto: false, withheld: true, messages, posts, ...(fading && { fading }), ...(unlocks && { unlocks }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
-    if (online?.net) linkTo(online, key);
+    data.people[key] = { text, name, mayPhoto: false, withheld: true, messages, posts, ...(fading && { fading }), ...(unlocks && { unlocks }), ...(subscription && { subscription }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    if (follower) { flock.follow(key, name, true); flock.withhold(key, true); flock.letGo(key); }
+    else if (online?.net) linkTo(online, key);
   }
 
   let calling = null;
@@ -632,10 +664,12 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const pack = (value, bytes = Buffer.alloc(0)) => { const head = Buffer.from(JSON.stringify(value)), size = Buffer.alloc(4); size.writeUInt32BE(head.length); return Buffer.concat([size, head, bytes]); };
 
   function onLine(session, key, socket) {
-    if (online !== session || !data.people[key]) return socket.destroy();
-    const line = { socket, waiting: new Map() };
+    if (online !== session || !(data.people[key] || flock.hold(key))) return void socket.destroy();
+    const line = { socket, waiting: new Map(), at: Date.now() }, before = session.lines.get(key);
     session.lines.set(key, line);
+    before?.socket.destroy();
     socket.on("data", (frame) => {
+      line.at = Date.now();
       try {
         const end = 4 + frame.readUInt32BE(0);
         if (end - 4 > HEAD_MAX) throw new Error("too large");
@@ -648,21 +682,25 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     socket.on("close", () => {
       for (const done of line.waiting.values()) done(null);
       if (calling?.key === key) endCall(false);
-      if (session.lines.get(key) === line) {
+      if ((session.lines.get(key) ?? line) === line) {
         session.lines.delete(key);
-        if (data.people[key]) { data.people[key].lastSeen = Date.now(); save(); }
+        const person = data.people[key];
+        if (person) { person.lastSeen = Date.now(); if (!person.follower || flock.matters(key, person)) save(); }
+        flock.letGo(key);
         show();
       }
     });
     show();
     hello(key);
+    joined.arrived(key);
     deliver(key);
     fetchSaid(key);
     fetchSaid(key, true);
     tellGroups(key);
     sendGroups(key);
+    return line;
   }
-  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, shares: data.people[key].mayPhoto, ...(data.people[key].mayPhoto && data.photoType && { photo: data.photoId }) }).catch(() => {}); };
+  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, visits: flock.myVisits, shares: data.people[key].mayPhoto, ...(data.people[key].mayPhoto && data.photoType && { photo: data.photoId }), ...(taken.takesFrom(key) && { tips: data.pay.currency }), ...joined.hello(key) }).then(() => { const line = online?.lines.get(key); if (line) { line.greeted = true; setTimeout(toVisits, 500, key).unref(); } }).catch(() => {}); };
   const helloAll = () => { for (const key of Object.keys(data.people)) hello(key); };
   const facing = new Map();
   function dropFace(key) {
@@ -748,12 +786,23 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       if (person.stories?.some(ended)) { person.stories.splice(0, Infinity, ...person.stories.filter((story) => !ended(story))); tidyKept(key); any = true; }
     }
     const over = data.stories.filter(ended);
-    if (over.length) { data.stories = data.stories.filter((story) => !ended(story)); over.forEach(dropStory); any = true; }
+    if (over.length) { data.stories = data.stories.filter((story) => !ended(story)); over.forEach(dropStory); flock.write(); any = true; }
+    for (const [key, person] of Object.entries(data.people)) if (person.subscription && !holding.reads(person)) dropSubscribed(key);
     if (any) { save(); show(); }
+  }
+  function dropSubscribed(key) {
+    const person = data.people[key];
+    if (person.posts?.some((post) => post.subscribers)) {
+      person.posts = person.posts.filter((post) => !post.subscribers);
+      tidyKept(key);
+      save(); show();
+    }
+    flock.leaveFeed(key, "subscribers").catch(() => {});
   }
   const dropStory = (story) => { for (const m of story.media) rmSync(join(mediaDir, m.id), { force: true }); };
   const delivering = new Set(), redeliver = new Set();
   async function deliver(key) {
+    if (!isHere(key)) return void flock.visit(key);
     if (delivering.has(key)) return void redeliver.add(key);
     delivering.add(key);
     const passed = new Set(), fading = data.people[key]?.fading;
@@ -780,6 +829,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
 
   async function callSite(key, value, id = randomUUID()) {
+    if (!isHere(key) && byVisits(data.people[key])) await flock.visit(key);
     const line = online?.lines.get(key);
     if (!line) throw new Refusal(409, "They're offline. Try again when they're online.");
     const reply = await new Promise((resolve) => {
@@ -790,6 +840,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         else if (Date.now() - since > QUIET) { clearInterval(timer); resolve(null); }
       }, 1000);
       line.waiting.set(id, (r) => { clearInterval(timer); resolve(r); });
+      line.at = Date.now();
       line.socket.write(pack({ ...value, type: "call", id }));
     });
     line.waiting.delete(id);
@@ -797,6 +848,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     return reply;
   }
 
+  const later = (socket, call, work) => void work.catch(() => ({ ok: false })).then(({ bytes, ...reply }) => { if (!socket.destroying) socket.write(pack({ ...reply, type: "answer", id: call.id }, bytes)); }).catch(() => {});
   const heldFor = (socket) => socket._writableState?.buffered ?? 0;
   function park(key, socket, call) {
     const waits = parked.has(socket);
@@ -852,7 +904,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       reply = { ok: true };
     } else if (call.ask === "revise" && isMessageId(call.message)) {
       const m = person.messages.find((x) => !x.mine && x.id === call.message), text = clip(call.text, 2000);
-      if (m && !m.gone && (call.gone === true || (!m.once && (text || m.media)))) {
+      if (m && !m.gone && !m.tip && (call.gone === true || (!m.once && (text || m.media)))) {
         if (call.gone === true) dropFile(key, m);
         change(m, call.gone === true ? null : text);
         save(); show();
@@ -920,21 +972,46 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         g.members.forEach(tellGroups);
       }
       reply = { ok: true };
+    } else if (call.ask === "feed" && person.follower) {
+      return later(socket, call, flock.giveFeed(key, call));
+    } else if (call.ask === "place" && person.following) {
+      return later(socket, call, flock.placed(key, call));
+    } else if (call.ask === "block" && person.following) {
+      return later(socket, call, flock.blockFor(key, call).then((block) => ({ ok: Boolean(block), bytes: block ?? undefined })));
     } else if (call.ask === "hello") {
       person.name = flat(call.name, 40); person.shares = call.shares === true;
-      if (!person.shares && (person.posts?.length || person.stories?.length)) { person.posts = (person.posts ?? []).filter((post) => post.bought); person.stories = []; tidyKept(key); }
+      if (person.shares && typeof call.tips === "string" && Object.hasOwn(CURRENCIES, call.tips)) person.tips = call.tips; else delete person.tips;
+      holding.heard(key, call);
+      if (!holding.reads(person)) dropSubscribed(key);
+      if (person.follower) { flock.renamed(key, person.name); if (flock.isPub(call.visits)) flock.moved(key); }
+      if (person.following && flock.isPub(call.visits) && person.visits !== call.visits) { person.visits = call.visits; setTimeout(toVisits, 500, key).unref(); }
+      if (!person.visits && !person.shares && (person.posts?.length || person.stories?.length)) { person.posts = (person.posts ?? []).filter((post) => post.bought); person.stories = []; tidyKept(key); }
       const photo = person.shares && typeof call.photo === "string" ? flat(call.photo, 40) : "";
       if (!photo) dropFace(key); else if (photo !== person.faceId) fetchFace(key, photo);
-      save(); show();
+      if (!person.follower || flock.matters(key, person)) save();
+      show();
       fetchPosts(key);
+      given.look(key).catch(() => {});
+      reply = { ok: true };
+    } else if (call.ask === "tip" && person.mayPhoto && isId(call.tip)) {
+      return void taken.ask(key, { ...call, note: flat(call.note, TIP_NOTE) }).catch(() => ({ ok: false })).then((sale) => { if (!socket.destroying) socket.write(pack({ ...sale, type: "answer", id: call.id })); }).catch(() => {});
+    } else if (call.ask === "tip-paid" && isId(call.tip)) {
+      reply = { ok: true, paid: taken.isPaid(key, call.tip) };
+    } else if (call.ask === "tipped" && isId(call.tip)) {
+      given.heard(key, call.tip);
+      reply = { ok: true };
+    } else if (call.ask === "subscribe" && person.mayPhoto) {
+      return later(socket, call, joined.ask(key));
+    } else if (call.ask === "subscription") {
+      joined.lookAgain(key);
       reply = { ok: true };
     } else if (call.ask === "news") {
       fetchPosts(key);
       reply = { ok: true };
     } else if (call.ask === "posts" && person.mayPhoto) {
-      reply = { ok: true, posts: postsFor(key), ...(call.stories === true && { stories: data.stories.filter((story) => story.at + storyLasts > Date.now()) }) };
+      reply = { ok: true, posts: postsFor(key), ...(call.stories === true && { stories: live() }) };
     } else if (call.ask === "buy" && person.mayPhoto && isId(call.post)) {
-      return void buy(key, call.post).catch(() => ({ ok: false })).then((sale) => { if (!socket.destroying) socket.write(pack({ ...sale, type: "answer", id: call.id })); }).catch(() => {});
+      return later(socket, call, buy(key, call.post));
     } else if (call.ask === "react" && person.mayPhoto && (call.emoji === "" || REACTIONS.includes(call.emoji))) {
       reply = { ok: react(key, call.post, call.comment, call.emoji) };
     } else if (call.ask === "comment" && person.mayPhoto && isId(call.id) && flat(call.text, COMMENT_TEXT)) {
@@ -947,7 +1024,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const told = item ?? data.stories.flatMap((story) => story.media).find((m) => m.id === call.media);
       if (told && call.from < told.size) { reply = { ok: true }; bytes = partOf(told, call.from); if (item && call.from + bytes.length >= item.size) delivered(post, key); }
     } else if (call.ask === "page" && person.mayPhoto) {
-      reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType) };
+      reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), supporters: flock.supporters().length };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
       reply = { ok: true, photoType: data.photoType };
       bytes = readFileSync(photoFile);
@@ -964,16 +1041,52 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     for (const name of readdirSync(keptOf(key))) if (!keep.has(name)) rmSync(join(keptOf(key), name), { force: true });
   }
   const fetching = new Set(), again = new Set();
+  const stops = new Map(), retries = new Map();
+  async function postsFrom(key) {
+    const { visits, owed } = data.people[key], direct = !visits || (owed && isHere(key)) ? await askSite(key, { ask: "posts", stories: !visits }) : null;
+    if (!visits) return direct;
+    const { posts, stories } = await flock.postsOf(key), listed = new Set(posts.map((post) => post.id));
+    return { ok: true, stories, posts: [...posts, ...(Array.isArray(direct?.posts) ? direct.posts : []).filter((post) => post?.price && !post.locked && !listed.has(post.id))] };
+  }
+  async function bring(key, m, part, now, stop) {
+    const person = data.people[key], post = person.posts.find((x) => x.media.includes(m));
+    if (byVisits(person) && flock.followed.file(key, m.id)) {
+      const stalled = new AbortController();
+      let had = -1, since = Date.now();
+      const timer = setInterval(() => {
+        const has = existsSync(part) ? statSync(part).size : 0;
+        if (has !== had) { had = has; since = Date.now(); } else if (Date.now() - since > STALLED) stalled.abort();
+      }, 1000);
+      try { await flock.followed.bring(key, m.id, m.size, part, post?.price && person.keys?.[post.id], AbortSignal.any([stop, stalled.signal])); }
+      catch { if (stop.aborted) throw new Error("stopped"); return false; }
+      finally { clearInterval(timer); }
+      if (statSync(part).size !== m.size) return false;
+      await flock.followed.letGo(key, m.id);
+      return true;
+    }
+    if (!isHere(key)) return false;
+    writeFileSync(part, "", { mode: 0o600 });
+    for (let got = 0; got < m.size; ) {
+      const sent = await askSite(key, { ask: "media", media: m.id, from: got });
+      if (data.people[key]?.posts !== now) throw new Error("stopped");
+      if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) return false;
+      appendFileSync(part, sent.bytes); got += sent.bytes.length;
+    }
+    return true;
+  }
   async function fetchPosts(key) {
-    if (!isHere(key) || !data.people[key]?.shares) return;
-    if (fetching.has(key)) return void again.add(key);
+    if (byVisits(data.people[key]) ? !flock.readable(key) : !isHere(key) || !data.people[key]?.shares) return;
+    if (fetching.has(key)) { again.add(key); return void stops.get(key)?.abort(); }
     fetching.add(key);
+    clearTimeout(retries.get(key));
+    const stop = new AbortController();
+    if (byVisits(data.people[key])) stops.set(key, stop);
     try {
-      const { ok, posts, stories } = await askSite(key, { ask: "posts", stories: true });
-      const person = data.people[key];
-      if (!ok || !Array.isArray(posts) || !person) return;
+      const { ok, posts, stories } = await postsFrom(key);
+      const person = data.people[key], reads = holding.reads(person);
+      if (!ok || !Array.isArray(posts) || !person || stop.signal.aborted) return;
       const had = new Map([...(person.posts ?? []), ...(person.stories ?? [])].flatMap((post) => post.media).filter((m) => m.have).map((m) => [m.id, m.size]));
-      const listed = new Set(), sent = posts.slice(0, POSTS_SENT).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
+      const listed = new Set(), sent = [posts.filter((post) => post?.subscribers !== true), reads ? posts.filter((post) => post?.subscribers === true) : []].flatMap((some) => some.slice(0, POSTS_SENT)).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
       const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
         const held = mine.get(post.id);
         if (held && (post.locked || held.media.every((m) => m.have))) return post.locked ? held : { ...held, likes: post.likes, liked: post.liked, comments: post.comments };
@@ -988,29 +1101,25 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         .filter((story) => story.at + storyLasts > Date.now() && story.media.every((m) => !once.has(m.id) && once.add(m.id) && (space -= m.size) >= 0)).sort((a, b) => a.at - b.at);
       const files = () => [...live, ...now].flatMap((post) => post.media);
       for (const m of files()) m.have = had.get(m.id) === m.size;
+      const same = JSON.stringify([person.posts, person.stories]) === JSON.stringify([now, live]);
       person.posts = now;
       person.stories = live;
-      save(); show();
+      if (!same) { save(); show(); }
       mkdirSync(keptOf(key), { recursive: true, mode: 0o700 });
       tidyKept(key);
-      files: for (const m of files()) {
+      for (const m of files()) {
         if (m.have) continue;
         const part = join(keptOf(key), `${m.id}.part`);
         try {
-          writeFileSync(part, "", { mode: 0o600 });
-          for (let got = 0; got < m.size; ) {
-            const sent = await askSite(key, { ask: "media", media: m.id, from: got });
-            if (data.people[key]?.posts !== now) throw new Error("stopped");
-            if (!sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) continue files;
-            appendFileSync(part, sent.bytes); got += sent.bytes.length;
-          }
+          if (!(await bring(key, m, part, now, stop.signal)) || person.posts !== now) continue;
           renameSync(part, join(keptOf(key), m.id));
         } finally { rmSync(part, { force: true }); }
         m.have = true;
         save(); show();
       }
       tidyKept(key);
-    } catch {} finally { fetching.delete(key); if (again.delete(key)) fetchPosts(key); }
+      if (person.visits && person.posts === now && files().some((m) => !m.have)) retries.set(key, setTimeout(fetchPosts, TRY_AGAIN, key).unref());
+    } catch {} finally { fetching.delete(key); stops.delete(key); if (again.delete(key)) fetchPosts(key); }
   }
   const saying = new Set();
   let shareShown = 0;
@@ -1022,6 +1131,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     show();
   }
   async function fetchSaid(key, pressed = false) {
+    if (pressed && !isHere(key)) return void flock.visit(key);
     const lane = `${key} ${pressed}`;
     if (saying.has(lane) || !isHere(key)) return;
     saying.add(lane);
@@ -1096,6 +1206,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
   async function sendGroups(key) {
     for (const [at, gone] of Object.entries(data.left)) if (gone.host === key && isHere(key)) callSite(key, { ask: "group-leave", group: gone.id }).then((r) => { if (r.ok) { delete data.left[at]; save(); } }).catch(() => {});
+    if (!isHere(key)) return void flock.visit(key);
     if (posting.has(key)) return void repost.add(key);
     posting.add(key);
     try {
@@ -1129,7 +1240,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     const list = [];
     let room = POSTS_BYTES;
     const bought = everyPost().filter((post) => post.sold?.[key]).sort((a, b) => Boolean(a.got?.[key]) - Boolean(b.got?.[key]) || b.sold[key] - a.sold[key]).slice(0, BOUGHT_FIRST);
-    for (const post of [...new Set([...bought, ...data.posts])].slice(0, POSTS_SENT)) {
+    for (const post of [...new Set([...bought, ...data.posts.filter((post) => !post.subscribers)])].slice(0, POSTS_SENT).concat(joined.reads(key) ? data.posts.filter((post) => post.subscribers).slice(0, POSTS_SENT) : [])) {
       const one = shown(post, key), all = one.comments ?? [];
       if (!one.locked) one.comments = [];
       if ((room -= Buffer.byteLength(JSON.stringify(one))) < 0) break;
@@ -1162,13 +1273,16 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     post.comments.splice(at, 1);
     return changed();
   }
-  const tellNews = () => { for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
+  const tellNews = () => {
+    flock.write();
+    for (const [key, person] of Object.entries(data.people)) if (person.mayPhoto && isHere(key)) callSite(key, { ask: "news" }).catch(() => {});
+  };
 
   const selling = new Map(), queues = new Map();
   let removing = false;
   const everyPost = () => [...data.posts, ...data.owed];
   function settleOwed() {
-    const done = data.owed.filter((post) => !Object.values(post.sales ?? {}).some((sale) => sale.link) && Object.keys(post.sold ?? {}).every((key) => post.got?.[key] || !data.people[key]));
+    const done = data.owed.filter((post) => !Object.values(post.sales ?? {}).some((sale) => sale.link) && Object.keys(post.sold ?? {}).every((key) => post.got?.[key] || !(data.people[key] || flock.book.has(key))));
     if (!done.length) return;
     data.owed = data.owed.filter((post) => !done.includes(post));
     for (const m of done.flatMap((post) => post.media)) rmSync(join(mediaDir, m.id), { force: true });
@@ -1186,33 +1300,34 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     save(); show();
     if (isHere(key)) callSite(key, { ask: "news" }).catch(() => {});
   }
-  async function looked(pay, post, key, sale) {
+  const postSale = (post, key, sale) => ({ at: `${post.id}:${key}`, key, sale, held: () => post.sales?.[key] === sale, drop: () => { delete post.sales?.[key]; }, paid: () => sold(post, key) });
+  async function looked(pay, { sale, held, paid: settle }) {
     const paid = await stripe.paid(pay.key, sale.link);
     sale.looked = Date.now();
     if (pay.trouble) { delete pay.trouble; show(); }
     if (!paid) return false;
-    if (post.sales?.[key] === sale) sold(post, key);
+    if (held()) settle(paid);
     return true;
   }
-  function buy(key, id) {
-    const at = `${id}:${key}`;
+  function inTurn(at, key, run) {
     if (!selling.has(at)) {
-      const mine = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(() => sell(key, id));
+      const mine = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(run);
       queues.set(key, mine);
       selling.set(at, mine.finally(() => { selling.delete(at); if (queues.get(key) === mine) queues.delete(key); }));
     }
     return selling.get(at);
   }
+  const buy = (key, id) => inTurn(`${id}:${key}`, key, () => sell(key, id));
   async function sell(key, id) {
     const post = data.posts.find((x) => x.id === id), pay = data.pay;
-    if (!post?.price || !data.people[key]?.mayPhoto) return { ok: false };
+    if (!post?.price || !mayRead(key)) return { ok: false };
     if (!locked(post, key)) return { ok: true, paid: true };
     if (!pay || removing) return { ok: false, closed: true };
     const sale = ((post.sales ??= {})[key] ??= { once: randomUUID(), at: Date.now() });
     if (sale.link && !sale.off && Date.now() - (sale.looked ?? 0) < SALE_LOOK) return { ok: true, url: sale.url };
     try {
       if (sale.link) {
-        if (await looked(pay, post, key, sale)) return { ok: true, paid: true };
+        if (await looked(pay, postSale(post, key, sale))) return { ok: true, paid: true };
         if (sale.off) { await stripe.turn(pay.key, sale.link, true); sale.off = 0; }
       } else {
         const made = await stripe.link(pay.key, { ...post.price, title: post.title }, sale.once);
@@ -1226,35 +1341,42 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       save(); show();
       return { ok: false, closed: true };
     }
-    const still = data.posts.includes(post) && data.people[key]?.mayPhoto && data.pay === pay;
+    const still = data.posts.includes(post) && mayRead(key) && data.pay === pay;
     if (!still) sale.at = Date.now() - SALE_OPEN;
     save(); show();
     return still ? { ok: true, url: sale.url } : { ok: false, closed: true };
   }
   const stopSale = (sale) => { sale.at = Math.min(sale.at, Date.now() - SALE_OPEN); };
-  const stopSales = (key) => { for (const post of data.posts) if (post.sales?.[key]) stopSale(post.sales[key]); };
-  async function closeSale(pay, post, key, sale) {
+  const stopSales = (key) => { for (const post of data.posts) if (post.sales?.[key]) stopSale(post.sales[key]); taken.stop(key); joined.stop(key); };
+  async function closeSale(pay, item) {
+    const { sale } = item;
     if (!sale.off) { await stripe.turn(pay.key, sale.link, false); sale.off = Date.now(); }
-    return looked(pay, post, key, sale);
+    return looked(pay, item);
   }
-  const openSales = () => everyPost().flatMap((post) => Object.entries(post.sales ?? {}).map(([key, sale]) => ({ post, key, sale }))).sort((a, b) => b.sale.at - a.sale.at);
+  const taken = takeTips({ data, stripe, inTurn, isClosed: () => removing, stop: stopSale, mayRead, personOf: (key) => data.people[key] ?? data.blocked[key] ?? flock.hold(key), save, show, refused: (pay, e) => { if (KEY_REFUSED.includes(e.status)) pay.trouble = e.message; }, tell: (key, tip) => { if (isHere(key)) callSite(key, { ask: "tipped", tip }).catch(() => {}); } });
+  const given = giveTips({ data, askThem: callSite, show });
+  const tellSubscribers = (keys) => { flock.write(); for (const key of keys) if (isHere(key)) callSite(key, { ask: "news" }).catch(() => {}); };
+  const joined = takeSubscriptions({ data, stripe, inTurn, isClosed: () => removing || stopped, stop: stopSale, close: { look: (...sale) => looked(...sale), off: (...sale) => closeSale(...sale) }, mayRead, save, show, told: hello, opened: tellSubscribers,
+    refused: (pay, e) => { if (KEY_REFUSED.includes(e.status)) pay.trouble = e.message; }, ended(keys) { if (keys.some((key) => flock.book.has(key))) flock.renew(["subscribers"]); tellSubscribers(keys); } });
+  const holding = holdSubscriptions({ data, askThem: callSite, show });
+  const openSales = () => [...everyPost().flatMap((post) => Object.entries(post.sales ?? {}).map(([key, sale]) => postSale(post, key, sale))), ...taken.open(), ...joined.open()].sort((a, b) => b.sale.at - a.sale.at);
   let watching = false;
   async function watchSales() {
     if (watching || removing || !data.pay) return;
     watching = true;
     const pay = data.pay, newest = new Map();
     try {
-      for (const { post, key, sale } of openSales()) {
-        const now = Date.now(), age = now - sale.at, rank = newest.get(key) ?? 0, closes = age >= SALE_OPEN && !sale.off;
+      for (const item of openSales()) {
+        const { at, key, sale, held, drop } = item, now = Date.now(), age = now - sale.at, rank = newest.get(key) ?? 0, closes = age >= SALE_OPEN && !sale.off;
         newest.set(key, rank + 1);
         if (data.pay !== pay || removing) return;
-        if (post.sales?.[key] !== sale || selling.has(`${post.id}:${key}`) || (!closes && now - (sale.looked ?? 0) < (now - Math.max(sale.at, sale.off || 0) < SALE_FRESH && rank < SALES_QUICK ? SALE_LOOK - 500 : SALE_SLOW))) continue;
-        if (!sale.link) { if (age >= SALE_OPEN) delete post.sales[key]; continue; }
+        if (!held() || selling.has(at) || (!closes && now - (sale.looked ?? 0) < (now - Math.max(sale.at, sale.off || 0) < SALE_FRESH && rank < SALES_QUICK ? SALE_LOOK - 500 : SALE_SLOW))) continue;
+        if (!sale.link) { if (age >= SALE_OPEN) drop(); continue; }
         try {
-          const paid = closes ? await closeSale(pay, post, key, sale) : await looked(pay, post, key, sale);
-          if (!paid && sale.off && Date.now() - sale.off >= SALE_ENDS && post.sales?.[key] === sale && !selling.has(`${post.id}:${key}`)) delete post.sales[key];
+          const paid = closes ? await closeSale(pay, item) : await looked(pay, item);
+          if (!paid && sale.off && Date.now() - sale.off >= SALE_ENDS && held() && !selling.has(at)) drop();
         } catch (e) {
-          if (GONE_FROM_STRIPE.includes(e.status)) delete post.sales?.[key];
+          if (GONE_FROM_STRIPE.includes(e.status)) drop();
           else if (e.status > 429) sale.looked = Date.now();
           else throw e;
         }
@@ -1269,7 +1391,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     removing = true;
     try {
       await Promise.allSettled([...selling.values()]);
-      const ends = await Promise.allSettled(openSales().filter(({ sale }) => sale.link).map(({ post, key, sale }) => closeSale(pay, post, key, sale).catch((e) => { if (GONE_FROM_STRIPE.includes(e.status)) delete post.sales?.[key]; else if (!KEY_REFUSED.includes(e.status)) throw e; })));
+      const ends = await Promise.allSettled(openSales().filter(({ sale }) => sale.link).map((item) => closeSale(pay, item).catch((e) => { if (GONE_FROM_STRIPE.includes(e.status)) item.drop(); else if (!KEY_REFUSED.includes(e.status)) throw e; })));
       const failed = ends.find((end) => end.status === "rejected");
       if (failed) throw new Refusal(502, "Stripe didn't answer. Try again.");
       data.pay = null;
@@ -1277,6 +1399,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   }
   const salesTimer = setInterval(watchSales, SALE_LOOK);
   salesTimer.unref();
+  const renewalsTimer = setInterval(() => joined.watch().catch(() => {}), SALE_LOOK);
+  renewalsTimer.unref();
 
   async function theirPhoto(key, ask = "photo") {
     const { ok, photoType, bytes } = await askSite(key, { ask });
@@ -1356,8 +1480,10 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (asked && !data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
         if (asked && !price) throw new Refusal(400, `Set a price from ${(CURRENCIES[data.pay.currency] / 100).toFixed(2)} to ${PRICE_MAX / 100}`);
         if (asked && !title) throw new Refusal(400, "Give it a title");
+        if (ask.subscribers === true && asked) throw new Refusal(400, "Choose subscribers or a price");
+        if (ask.subscribers === true && !joined.canPost()) throw new Refusal(400, "Turn on subscriptions in Settings first");
         for (const m of media) uploaded.delete(m.id);
-        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }) });
+        data.posts.unshift({ id: randomUUID(), at: Date.now(), text, media, ...(ask.subscribers === true && { subscribers: true }), ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }) });
         tellNews();
       } else if (action === "story-create") {
         const media = uploaded.get(ask.media), text = clip(ask.text, STORY_TEXT);
@@ -1397,9 +1523,18 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (!currency) throw new Refusal(400, "Choose a currency");
         if (data.pay) throw new Refusal(409, "Remove the key you have first");
         try { await stripe.check(key, currency); } catch (e) { throw e instanceof StripeTrouble ? new Refusal(400, e.message) : e; }
-        data.pay = { key, currency, test: key.startsWith("rk_test_") };
+        data.pay = { key, currency, test: key.startsWith("rk_test_"), needs: await stripe.needs(key).catch(() => []) };
+        joined.watch().catch(() => {});
       } else if (action === "pay-remove") {
         await removeKey();
+        helloAll();
+      } else if (action === "pay-monthly") {
+        try { await joined.set({ on: ask.on, amount: ask.amount, page: clip(ask.page, 500) }); } catch (e) { throw e instanceof StripeTrouble ? new Refusal(400, e.message) : e; }
+        helloAll();
+      } else if (action === "tips") {
+        if (!data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
+        if (ask.on === true) data.pay.tips = true; else { delete data.pay.tips; taken.stop(); }
+        helloAll();
       } else if (action === "group-create" || action === "group-members") {
         const members = [...new Set(Array.isArray(ask.members) ? ask.members : [])].filter((key) => Object.hasOwn(data.people, key)), name = flat(ask.name, 40);
         if (!members.length || members.length > GROUP_SIZE || (action === "group-create" && !name)) throw new Refusal(400, "Give a name and choose up to 20 people");
@@ -1465,6 +1600,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         const told = ask.key ? await callSite(ask.key, sent) : null, done = told ? told.ok || (told.full === true && "full") : action === "react" ? react("me", ask.post, ask.comment, emoji) : action === "comment" ? comment("me", ask.post, randomUUID(), text) : uncomment("me", ask.post, ask.comment);
         if (done === "full") throw new Refusal(400, "Comment limit reached");
         if (!done) throw new Refusal(404, "That post has gone");
+        if (ask.key && byVisits(data.people[ask.key])) flock.askFeed(ask.key).catch(() => {});
       } else if (action === "look") {
         const words = ask.words === undefined ? null : wordsOf(ask.words), text = ask.text === undefined ? data.page.text : clip(ask.text, ABOUT);
         if (!(words ?? data.topics).length) throw new Refusal(400, "Add topics to your profile first");
@@ -1525,7 +1661,19 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         leaveNote(online, ask.pub).catch(() => {});
       } else if (action === "open-follow") {
         data.openFollow = ask.on === true;
+        flock.openEntrance();
         hurry();
+      } else if (action === "followers") {
+        const { found, more } = flock.book.find(clip(ask.query, 40), Number.isSafeInteger(ask.from) && ask.from > 0 ? ask.from : 0);
+        return { type: "application/json", bytes: JSON.stringify({ followers: found.map(asFollower), more }) };
+      } else if (action === "sharing") {
+        const next = {};
+        for (const [name, limit] of Object.entries({ places: PLACES, upload: UPLOAD, disk: DISK })) {
+          if (ask[name] === undefined) continue;
+          if (!Number.isFinite(ask[name]) || ask[name] < limit.least || ask[name] > limit.most || (name === "places" && !Number.isInteger(ask[name]))) throw new Refusal(400, `Choose from ${limit.least} to ${limit.most}`);
+          next[name] = ask[name];
+        }
+        flock.share(next);
       }
       else if (action === "update-install") {
         if (!updater) throw new Refusal(404, "This copy has no updates");
@@ -1545,9 +1693,20 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         if (!Object.hasOwn(data.blocked, ask.key)) throw new Refusal(404, "No such person");
         unblock(ask.key);
       } else {
-        const person = data.people[ask.key];
+        const person = data.people[ask.key] ?? flock.hold(ask.key);
         if (!person) throw new Refusal(404, "No such person");
-        if (action === "share") { person.mayPhoto = ask.on === true; if (person.mayPhoto) delete person.withheld; else { person.withheld = true; stopSales(ask.key); } hello(ask.key); }
+        if (action === "share") {
+          const read = readBy(ask.key);
+          person.mayPhoto = ask.on === true;
+          if (person.mayPhoto) delete person.withheld; else { person.withheld = true; stopSales(ask.key); }
+          if (person.follower && flock.withhold(ask.key, !person.mayPhoto) && !person.mayPhoto) flock.renew(read);
+          hello(ask.key);
+        }
+        else if (action === "talk") person.talk = true;
+        else if (action === "help") {
+          if (!byVisits(person)) throw new Refusal(409, "They can't take help yet");
+          await flock.help(ask.key, ask.on === true);
+        }
         else if (action === "unlock") {
           const post = person.posts?.find((x) => x.id === ask.post);
           if (!post) throw new Refusal(404, "That post has gone");
@@ -1556,9 +1715,25 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
           if (!sale.ok || (sale.paid !== true && !isPayPage(sale.url))) throw new Refusal(409, "Not on sale right now");
           (person.unlocks ??= {})[post.id] = Date.now();
           save();
-          if (sale.paid === true) fetchPosts(ask.key);
+          if (byVisits(person)) flock.askFeed(ask.key).catch(() => {});
+          else if (sale.paid === true) fetchPosts(ask.key);
           return { type: "application/json", bytes: JSON.stringify(sale.paid === true ? { paid: true } : { url: sale.url }) };
         }
+        else if (action === "tip") {
+          const url = await given.give(ask.key, ask.amount, flat(ask.note, TIP_NOTE));
+          if (!url) throw new Refusal(409, "Not taking tips right now");
+          show();
+          return { type: "application/json", bytes: JSON.stringify({ url }) };
+        }
+        else if (action === "tip-clear") given.forget(ask.key);
+        else if (action === "subscribe") {
+          const told = await holding.ask(ask.key);
+          if (!told) throw new Refusal(409, "Not taking subscribers right now");
+          if (byVisits(person)) flock.askFeed(ask.key).catch(() => {});
+          return { type: "application/json", bytes: JSON.stringify(told) };
+        }
+        else if (action === "subscribe-clear") holding.forget(ask.key);
+        else if (action === "subscription-look") callSite(ask.key, { ask: "subscription" }).catch(() => {});
         else if (action === "fetch-posts") fetchPosts(ask.key);
         else if (action === "read") { person.readAt = Date.now(); noteSeen(ask.key); }
         else if (action === "fade") {
@@ -1571,9 +1746,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         else if (action === "security-code") return { type: "application/json", bytes: JSON.stringify({ code: await securityCode(data.me.pub, ask.key) }) };
         else if (action === "checked") { if (ask.on === true) person.checked = true; else delete person.checked; }
         else if (action === "their-page") {
-          const { ok, title, text, hasPhoto, hasCover } = await callSite(ask.key, { ask: "page" });
+          const { ok, title, text, hasPhoto, hasCover, supporters } = await callSite(ask.key, { ask: "page" });
           if (!ok) throw new Refusal(403, "They haven't given you access to their posts");
-          return { type: "application/json", bytes: JSON.stringify({ title: flat(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true, hasCover: hasCover === true }) };
+          return { type: "application/json", bytes: JSON.stringify({ title: flat(title, 80), text: clip(text, 5000), hasPhoto: hasPhoto === true, hasCover: hasCover === true, ...(Number.isInteger(supporters) && supporters > 0 && { supporters }) }) };
         }
         else if (action === "block") { stopSales(ask.key); block(ask.key, ask.forget === true); tellNews(); }
         else if (action === "message") {
@@ -1602,6 +1777,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
         } else if (action === "their-photo" || action === "their-cover") {
           return theirPhoto(ask.key, action === "their-photo" ? "photo" : "cover");
         } else throw new Refusal(404, "No such action");
+        flock.letGo(ask.key);
       }
     }
     save(); show();
@@ -1703,7 +1879,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
     late.unref();
@@ -1767,6 +1943,20 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
     } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work" }); }
   }
+  const live = () => data.stories.filter((story) => story.at + storyLasts > Date.now());
+  const follows = (key) => flock.book.has(key) && !flock.book.get(key).withheld, postsWhere = (subscribers) => data.posts.filter((post) => Boolean(post.subscribers) === subscribers).slice(0, POSTS_SENT);
+  const feeds = {
+    followers: { reads: follows, posts: () => postsWhere(false), stories: live },
+    subscribers: { reads: (key) => follows(key) && joined.reads(key), held: (key) => follows(key) && joined.held(key), posts: () => postsWhere(true), stories: () => [], given: () => postsWhere(true).length > 0 },
+  };
+  const readBy = (key) => Object.keys(feeds).filter((name) => (feeds[name].held ?? feeds[name].reads)(key));
+  flock = await startFlock({ folder, data, limits, save, show, site: {
+    feeds, whole, shown, isHere, onLine, callSite, linkTo, dropLink, fetchPosts: (key) => fetchPosts(key), mediaFile: (id) => join(mediaDir, id), trouble: (e) => { trouble = e.message; show(); },
+    paying: (key) => given.waits(key) || holding.waits(key),
+    busy: (key) => delivering.has(key) || saying.has(`${key} true`) || saying.has(`${key} false`) || pushing.has(key) || posting.has(key),
+    arrived: (key, id) => { const post = everyPost().find((x) => x.id === id); if (post) delivered(post, key); },
+  } });
+  save();
   const page = createServer(patience, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   sweep();
@@ -1777,11 +1967,13 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
 
   return {
-    url: `http://localhost:${port}`, key: data.ownerKey, view, phonePort: () => door?.address().port,
+    url: `http://localhost:${port}`, key: data.ownerKey, view, flock, phonePort: () => door?.address().port,
     ticket() { opening = { id: Buffer.from(randomBytes(24).toString("base64url")), until: Date.now() + 60_000 }; return opening.id.toString(); },
     async stop() {
+      stopped = true;
       clearTimeout(closing);
       clearInterval(salesTimer);
+      clearInterval(renewalsTimer);
       clearInterval(sweeping);
       endCall(false);
       await updater?.stop().catch(() => {});
@@ -1791,6 +1983,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       await closeDoor();
       await turn;
       if (online) await goOffline();
+      for (const timer of retries.values()) clearTimeout(timer);
+      await flock.stop();
       page.closeAllConnections(); page.close();
     },
   };

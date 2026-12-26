@@ -18,7 +18,9 @@ export async function joinHolepunch() {
   const dht = new HyperDHT({ ephemeral: true });
   await dht.fullyBootstrapped();
   if (!dht.bootstrapped) { await dht.destroy(); throw new Error("Can't reach Holepunch's network"); }
+  const shared = new Proxy(dht, { get: (_, name) => (name === "destroy" ? async () => {} : typeof dht[name] === "function" ? dht[name].bind(dht) : dht[name]) });
   return {
+    dht: shared,
     ready: () => dht.online !== false,
     stop: () => dht.destroy(),
 
@@ -31,6 +33,34 @@ export async function joinHolepunch() {
       const keys = new Map();
       for await (const { peers } of dht.lookup(topic)) for (const p of peers) keys.set(p.publicKey.toString("hex"), p.publicKey);
       return [...keys.values()];
+    },
+
+    async open(keys, { most, waiting, onCaller }) {
+      const here = new Set(), queue = [];
+      const next = () => { while (queue.length && here.size < most) begin(queue.shift()); };
+      const begin = (socket) => {
+        here.add(socket);
+        socket.on("close", () => { here.delete(socket); next(); });
+        onCaller(socket);
+      };
+      const server = dht.createServer({ firewall: () => here.size + queue.length >= most + waiting });
+      server.on("connection", (socket) => {
+        socket.on("error", () => {});
+        socket.on("close", () => { const at = queue.indexOf(socket); if (at >= 0) queue.splice(at, 1); });
+        socket.setKeepAlive(5000);
+        queue.push(socket);
+        next();
+      });
+      await server.listen(keys);
+      return { count: () => here.size, async stop() { for (const socket of [...queue.splice(0), ...here]) socket.destroy(); await server.close().catch(() => {}); } };
+    },
+    call(key, keyPair) {
+      return new Promise((done) => {
+        const socket = dht.connect(key, { keyPair });
+        socket.on("error", () => {});
+        socket.once("open", () => { socket.setKeepAlive(5000); done(socket); });
+        socket.once("close", () => done(null));
+      });
     },
 
     link({ listens, listener, caller }, onOpen) {
