@@ -14,9 +14,19 @@ export function sealingSecret(noteSecret) {
   return secret;
 }
 
+function recheckLocalAddresses(dht) {
+  const check = dht.validateLocalAddresses.bind(dht);
+  dht.validateLocalAddresses = async (addresses) => {
+    const reached = await check(addresses);
+    for (const address of addresses) if (!reached.includes(address)) dht._validatedLocalAddresses.delete(address.host);
+    return reached;
+  };
+}
+
 export async function joinHolepunch() {
   const dht = new HyperDHT({ ephemeral: true });
   await dht.fullyBootstrapped();
+  recheckLocalAddresses(dht);
   if (!dht.bootstrapped) { await dht.destroy(); throw new Error("Can't reach Holepunch's network"); }
   const shared = new Proxy(dht, { get: (_, name) => (name === "destroy" ? async () => {} : typeof dht[name] === "function" ? dht[name].bind(dht) : dht[name]) });
   return {
