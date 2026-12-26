@@ -1,4 +1,5 @@
 import test from "node:test";
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import HyperDHT from "hyperdht";
 import { joinHolepunch, pairOfKeys } from "../src/holepunch.js";
@@ -54,4 +55,23 @@ test("a creator whose first announcement went to the wrong computers is found by
   t.after(() => door.stop());
   (async () => { while (trying && !entered) (await away.call(creator.publicKey, follower))?.destroy(); })();
   await until(() => entered, "the follower gets in", 120);
+});
+
+test("a new follower finds a creator whose first announcement went to the wrong computers while another follower keeps visiting", { timeout: 180_000 }, async (t) => {
+  const [home, near, away] = await Promise.all([joinHolepunch(), joinHolepunch(), joinHolepunch()]);
+  let visits = 0, entered = false, trying = true;
+  t.after(() => { trying = false; return Promise.all([home.stop(), near.stop(), away.stop()]); });
+  const creator = pairOfKeys(randomBytes(32)), regular = pairOfKeys(randomBytes(32)), follower = pairOfKeys(randomBytes(32));
+  await announceFarAwayOnce(home.dht, creator.publicKey);
+  const door = await home.open(creator, { most: 2, waiting: 0, onCaller: (socket) => { if (socket.remotePublicKey.equals(follower.publicKey)) entered = true; else visits++; } });
+  t.after(() => door.stop());
+  const { relayAddresses } = [...home.dht.listening].find((server) => server.publicKey.equals(creator.publicKey));
+  const first = near.dht.connect(creator.publicKey, { keyPair: regular, relayAddresses });
+  first.on("error", () => {});
+  await until(() => visits === 1, "the regular follower knows the way", 60);
+  first.destroy();
+  (async () => { while (trying && !entered) { (await near.call(creator.publicKey, regular))?.destroy(); await new Promise((r) => setTimeout(r, 5000)); } })();
+  (async () => { while (trying && !entered) (await away.call(creator.publicKey, follower))?.destroy(); })();
+  await until(() => entered, "the new follower gets in", 120);
+  assert.ok(visits > 1, "the regular follower kept visiting");
 });

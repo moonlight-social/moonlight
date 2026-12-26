@@ -49,7 +49,6 @@ export async function joinHolepunch() {
 
     async open(keys, { most, waiting, onCaller }) {
       const here = new Set(), queue = [];
-      let visited = false;
       const next = () => { while (queue.length && here.size < most) begin(queue.shift()); };
       const begin = (socket) => {
         here.add(socket);
@@ -61,12 +60,11 @@ export async function joinHolepunch() {
         socket.on("error", () => {});
         socket.on("close", () => { const at = queue.indexOf(socket); if (at >= 0) queue.splice(at, 1); });
         socket.setKeepAlive(5000);
-        visited = true;
         queue.push(socket);
         next();
       });
       await server.listen(keys);
-      const announcing = setInterval(() => { if (!visited) server.refresh(); visited = false; }, ANNOUNCE_AGAIN);
+      const announcing = setInterval(() => server.refresh(), ANNOUNCE_AGAIN);
       return { count: () => here.size, async stop() { clearInterval(announcing); for (const socket of [...queue.splice(0), ...here]) socket.destroy(); await server.close().catch(() => {}); } };
     },
     call(key, keyPair) {
