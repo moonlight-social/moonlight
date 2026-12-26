@@ -126,8 +126,12 @@ describe("reserving", { concurrency: true }, () => {
     await until(() => html().includes("Low tide"), "the public page takes the same address", 200);
     assert.ok(html().includes("Photographs of harbours"));
     assert.equal(await refused(rowan, "username-give-up", { name: "rowan" }), "Turn off your public page first");
+    fake.down = true;
+    assert.equal(await refused(rowan, "web-off", {}), "Cloudflare didn't answer. Try again.");
+    assert.equal(rowan.site.view().web.address, `https://${host("rowan")}`, "while the posts are still online, the page is shown as on");
+    fake.down = false;
     await rowan.do("web-off");
-    await until(() => !html().includes("Low tide"), "turned off, it is a card again", 200);
+    assert.deepEqual([html().includes("Low tide"), listAt(fake, "moonlight-rowan").includes("Low tide"), html().includes("Search for @rowan")], [false, false, true], "once it answers, the posts are gone and the card is there");
     assert.deepEqual([rowan.site.view().web, fake.projects.size, deleted(fake)], [null, 1, []]);
     await rowan.do("username-give-up", { name: "rowan" });
     assert.deepEqual([fake.projects.size, mine(rowan).name, mine(rowan).on, mine(rowan).hasToken], [0, "", false, false]);
@@ -227,6 +231,10 @@ describe("looking someone up", { concurrency: true }, () => {
     assert.deepEqual(told, Object.fromEntries(Object.entries(pages).map(([name, [, state]]) => [name, state])));
     fake.swaps.set(`${host("signed")}/moonlight.json`, give(JSON.stringify((({ said, sign }) => ({ said, sign, posts: [] }))(other.sign("page list", { rev: 2, name: "Rowan", about: "", door: null, photo: null, posts: [], gone: [], names: ["rowan", "signed"], asks: true })))));
     assert.equal((await look(mirren, "@signed")).now, "signed", "a page that says it also holds Rowan's name isn't believed");
+    fake.projects.get(theirs("signed")).deployments = [];
+    fake.swaps.set(`${host("signed")}/moonlight.json`, give(JSON.stringify((({ said, sign }) => ({ said, sign, posts: [] }))((await authorOf(await newKeys())).sign("page list", { rev: 1, name: "Rowan", about: "", door: null, photo: null, posts: [], gone: [], names: ["signed"], asks: true })))));
+    assert.equal(await refused(mirren, "username-follow", { name: "signed" }, 409), "Search for them again", "a name that changed hands since the search isn't followed");
+    assert.deepEqual(mirren.site.view().sites, []);
     fake.down = true;
     await look(mirren, "@rowan", "away");
     fake.down = false;
@@ -356,6 +364,14 @@ test("a website is confirmed only when it and the profile name each other", { ti
   await rowan.do("username-check", {});
   assert.equal(mine(rowan).siteCheck.state, "silent", "a site that names another username doesn't count");
   assert.equal(fake.projects.size, 1);
+
+  name = "rowan";
+  const { said, sign } = (await authorOf(await newKeys())).sign("page list", { rev: 1, name: "Rowan", about: "", door: null, photo: null, posts: [], gone: [], names: ["mallory", "rowan"], site: "rowan.example", asks: true });
+  fake.projects.set(theirs("mallory"), { name: "moonlight-mallory", account: OTHER_ACCOUNT, subdomain: host("mallory"), deployments: [] });
+  fake.swaps.set(`${host("mallory")}/moonlight.json`, (response) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ said, sign, posts: [] })));
+  assert.equal((await look(mirren, "@mallory")).site, "rowan.example");
+  await mirren.do("username-check", { name: "mallory" });
+  assert.equal(found(mirren, "mallory").siteCheck.state, "silent", "Rowan's website doesn't confirm someone who only says they hold Rowan's name");
 });
 
 describe("older copies", { concurrency: true, skip: !existsSync(join(HERE, ".git")) && "needs the git history, which holds the older versions" }, () => {

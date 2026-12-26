@@ -137,9 +137,9 @@ export async function startNames({ data, seen, author, web, websites, from, limi
   const aboutOf = ({ signs, named }) => ({ ...(signs && { signed: true }), ...(named?.name && { username: handleOf(named.name) }), ...(named?.lost && { lostName: handleOf(named.lost) }), ...(named?.site && { site: named.site, siteCheck: checkOf(named.site, signs) }) });
   const soughtOf = (name) => data.sought.find((one) => one.name === name) ?? refuse(404, "Search for them again");
   const target = (ask) => {
-    if (ask.key) { const person = data.people[ask.key]; return { site: person?.named?.site, signs: person?.signs, names: person?.named?.names }; }
-    if (ask.name) { const one = soughtOf(ask.name); return { site: one.said?.site, signs: one.by, names: one.said?.names }; }
-    return { site: data.username.site, signs: by, names: data.username.held.map((one) => one.name) };
+    if (ask.key) { const person = data.people[ask.key]; return { site: person?.named?.site, signs: person?.signs, names: person?.named?.name ? [person.named.name] : [] }; }
+    if (ask.name) { const one = soughtOf(ask.name); return { site: one.said?.site, signs: one.by, names: one.said ? [one.name, one.said.now] : [] }; }
+    return { site: data.username.site, signs: by, names: data.username.held.slice(0, 1).map((one) => one.name) };
   };
 
   return {
@@ -206,7 +206,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
       } else if (action === "username-follow") {
         const one = soughtOf(ask.name);
         if (one.state !== "found") refuse(404, "Search for them again");
-        const told = await follow(linkOf(one.said.now));
+        const told = await follow(linkOf(one.said.now), one.by);
         trust(one);
         return told;
       } else if (action === "username-picture") return faces.get(soughtOf(ask.name).by) ?? refuse(404, "No photo");

@@ -108,7 +108,7 @@ The page never holds your connections, your title, background picture, comments,
 
 When something on the page changes, Moonlight uploads it again, at most once a minute. Settings shows "Updating…", then the time of the last upload. While Cloudflare can't be reached the change waits, and Moonlight tries again each minute. After each upload it deletes the earlier ones, so a post you take down doesn't stay at an older address.
 
-Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. A page at a username's address goes back to the small page instead, so the name stays yours. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
+Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. A page at a username's address goes back to the small page instead, so the name stays yours. Until Cloudflare has the small page, Settings keeps showing your page as on. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
 
 "Save as a website" writes the same page to a new folder in Downloads, for any other host. It needs no Cloudflare account.
 

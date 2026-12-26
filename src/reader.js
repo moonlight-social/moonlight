@@ -150,11 +150,12 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     }
   }
 
-  async function follow(text) {
+  async function follow(text, expected) {
     const address = tidyAddress(text);
     if (!address) refuse(400, "That isn't a web address");
     let list;
     try { list = await fetchList(address); } catch (e) { refuse(e.kind === "away" ? 502 : 400, SAYS[e.kind] ?? "That page can't be checked"); }
+    if (expected && list.by !== expected) refuse(409, "Search for them again");
     if (list.by === author.by) refuse(400, "That's your own page");
     if (Object.keys(data.blocked).some((key) => tagFor(key) === list.who)) refuse(409, "Unblock them first");
     const key = Object.keys(data.people).find((one) => tagFor(one) === list.who), signs = data.people[key]?.signs, known = data.sites[list.by];

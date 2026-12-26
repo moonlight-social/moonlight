@@ -61,6 +61,16 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       if (all().includes(site)) { save(); show(); }
     }
   }
+  async function uploadNow(site) {
+    const run = runOf(site);
+    clearTimeout(run.timer);
+    run.timer = null;
+    await run.running;
+    if (site.sum === page().sum) return;
+    run.running = upload(site, run).finally(() => { run.running = null; });
+    await run.running;
+    if (site.sum !== page().sum && site.kind !== "gone") throw new CloudTrouble(site.kind ?? "refused", site.trouble ?? "The page couldn't be uploaded");
+  }
   async function rest(site) {
     const run = runOf(site);
     run.leaving = true;
@@ -155,6 +165,9 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       const site = data.web;
       if (site?.project) await takeAway(site, forget);
       data.web = null;
+      if (site?.named && !(forget === true && held().some((one) => REFUSED.includes(one.kind)))) {
+        try { for (const one of held()) await uploadNow(one); } catch (e) { data.web = site; throw e; }
+      }
       if (!all().length) hashes.clear();
     }),
     reserve: (ask) => once(async () => {
