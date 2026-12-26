@@ -1314,7 +1314,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); ai.alert(ui.alerts && "Notification" in window && Notification.permission === "granted"); saveReady(); names.sendFace(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); names.sendFace(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (s?.call) { s.call = null; syncCall(); }

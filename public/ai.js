@@ -6,6 +6,9 @@ export function aiOn({ h, ico, own, star, btn, round, avatar, two, many, copyKey
   const cards = new Map(), told = new Set();
   document.body.append(sheet);
   sheet.addEventListener("close", clear);
+  function alert() {
+    for (const one of waiting()) if (!told.has(one.id)) { told.add(one.id); if (document.hidden && ui.alerts && "Notification" in window && Notification.permission === "granted") alertNow("ai", one.id, `Your AI asks: ${one.card.title}`); }
+  }
   const requests = () => state()?.ai?.requests ?? [], waiting = () => requests().filter((one) => one.state === "waiting");
   function clear() {
     for (const card of cards.values()) if (card.url) URL.revokeObjectURL(card.url);
@@ -91,6 +94,7 @@ export function aiOn({ h, ico, own, star, btn, round, avatar, two, many, copyKey
       one.folder ? h("span", { class: "small soft any", text: one.folder }) : null].filter(Boolean));
   }
   function draw(opening = false) {
+    alert();
     const count = String(waiting().length);
     pill.hidden = count === "0";
     if (pill.lastChild.textContent !== count) pill.lastChild.textContent = count;
@@ -121,8 +125,5 @@ export function aiOn({ h, ico, own, star, btn, round, avatar, two, many, copyKey
   return {
     pill, draw, section,
     tick: (key) => (state().ai.on && !state().phone ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: leftOut(key), onchange: (e) => leave(key, e.target.checked) }), "Leave out of AI access") : null),
-    alert(wanted) {
-      for (const one of waiting()) if (!told.has(one.id)) { told.add(one.id); if (wanted && document.hidden) alertNow("ai", one.id, `Your AI asks: ${one.card.title}`); }
-    },
   };
 }

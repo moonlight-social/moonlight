@@ -96,7 +96,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
   function review(now = lens()) {
     for (const one of waiting()) if (!stands(one, now)) end(one, "changed", { why: "Something it was about changed, so it was stopped" });
   }
-  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, ...one.made.card.rows.map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
+  const told = (one) => ({ id: one.id, state: one.state, what: [one.made.card.title, one.made.card.to?.name, one.made.card.to?.username, ...one.made.card.rows.map(([label, value]) => `${label}: ${value}`)].filter(Boolean).join(". "), ...(one.result && { result: one.result }), ...(one.why && { why: one.why }), ...(one.state === "waiting" && { until: clock(one.until), where: "Waiting for the person on Moonlight's own page" }) });
 
   const RESULTS = { url: "stripe_link", paid: "already_paid", running: "already_subscribed", folder: "saved_in", looks: "looks" };
   async function carryOut(one, given = {}) {
