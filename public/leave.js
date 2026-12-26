@@ -1,5 +1,6 @@
-export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene, state }) {
-  const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Delete Moonlight", tabIndex: -1 }, inside);
+export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene, several, enter, state }) {
+  const inside = h("div"), sheet = h("dialog", { class: "tip", tabIndex: -1 }, inside);
+  const title = () => (several() ? "Delete this account" : "Delete Moonlight");
   let now = null, over = false;
   document.body.append(sheet);
   sheet.addEventListener("cancel", (e) => { if (now?.busy) e.preventDefault(); });
@@ -9,6 +10,7 @@ export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene
   function open() {
     now = { typed: "", keep: false, keepNames: false, left: [], done: false, wrong: "", busy: false };
     draw();
+    sheet.setAttribute("aria-label", title());
     sheet.showModal();
     sheet.focus();
   }
@@ -40,22 +42,22 @@ export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene
     draw();
   }
 
-  function finish({ root, copy, rest }) {
+  function finish({ root, copy, rest, next }) {
     over = true;
-    localStorage.clear();
+    if (next) localStorage.setItem("key", next.key); else localStorage.clear();
     sheet.close();
     const app = document.getElementById("app"), place = (title, path) => (path ? h("div", {}, two(title, path)) : null);
     app.toggleAttribute("data-bare", true);
-    app.replaceChildren(h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", {}, wordmark()), h("p", { role: "status", text: "Moonlight is deleted." }),
-      h("div", { class: "box" }, place("Put this folder in the bin", root), place("Your copy", copy), place("Files that aren't Moonlight's are still in", rest)))));
+    app.replaceChildren(h("div", { class: "main side" }, scene("tall"), h("div", { class: "pad" }, h("h1", {}, wordmark()), h("p", { role: "status", text: next ? "The account is deleted." : "Moonlight is deleted." }),
+      h("div", { class: "box" }, place("Put this folder in the bin", root), place("Your copy", copy), place("Files that aren't Moonlight's are still in", rest)), next ? h("div", { class: "acts" }, btn(`Open ${next.name || "New account"}`, () => enter(next.key), "red")) : null)));
   }
 
   function draw() {
-    const { username: u } = state(), typing = document.activeElement?.name === "confirm", go = h("button", { class: "btn red big", text: now.busy ? "Deleting…" : "Delete Moonlight" });
+    const { username: u } = state(), typing = document.activeElement?.name === "confirm", go = h("button", { class: "btn red big", text: now.busy ? "Deleting…" : title() });
     const mark = () => { go.disabled = now.busy || now.typed.trim() !== nameOf() || (now.left.length > 0 && !now.done); };
     const name = h("input", { type: "text", name: "confirm", autocomplete: "off", spellcheck: false, value: now.typed, disabled: now.busy, oninput: () => { now.typed = name.value; mark(); } });
     mark();
-    inside.replaceChildren(h("header", {}, h("h2", { text: "Delete Moonlight" }), round("close", "Close", close, "bare")),
+    inside.replaceChildren(h("header", {}, h("h2", { text: title() }), round("close", "Close", close, "bare")),
       h("form", { onsubmit: (e) => { now.typed = now.typed.trim(); erase(e); } },
         h("div", {}, h("b", { text: now.keep ? "This goes" : "This goes for good" }), h("ul", { class: "goes" }, goes().map((text) => h("li", { text })))),
         h("p", { class: "small soft", text: "Messages and posts other people already have stay with them." }),
@@ -67,5 +69,5 @@ export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene
     if (typing) name.focus();
   }
 
-  return { over: () => over, busy: () => Boolean(now?.busy), row: () => h("div", {}, two("Delete Moonlight", "Everything on this computer and online"), round("trash", "Delete Moonlight", open)) };
+  return { over: () => over, busy: () => Boolean(now?.busy), row: () => h("div", {}, two(title(), several() ? null : "Everything on this computer and online"), round("trash", title(), open)) };
 }

@@ -52,7 +52,11 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   await until(() => site.state?.update?.state === "available", "the old copy sees the release", 270);
   assert.deepEqual([site.state.update.version, site.state.update.next, site.state.update.notes], ["0.0.1", "0.0.2", "Made-up notes."]);
   assert.equal((await call(site, "update-restart")).status, 409);
-  await ok(site, "update-install");
+  const second = { url: site.url, key: (await (await ok(site, "account-add")).json()).key, state: null };
+  await ok(second, "name", { name: "Studio" });
+  await watch(second);
+  await until(() => second.state?.update?.state === "available", "its second account shows the release too");
+  await ok(second, "update-install");
   await until(() => site.code !== null, "the release is installed, and the old copy stopped by itself");
   assert.equal(JSON.parse(readFileSync(join(old, "package.json"))).version, "0.0.2");
   assert.ok(readFileSync(join(old, "public", "page.js"), "utf8").endsWith("window.releaseMark = 2;\n"));
@@ -62,7 +66,10 @@ test("a copy installs a release its publisher signed, and restarts on it", { tim
   const key = site.key;
   site = run(old, folder, port, out.key);
   await until(() => site.key, "the copy started again");
-  assert.equal(site.key, key);
+  assert.equal(site.key, second.key, "on the account open last");
+  site.key = key;
+  await watch(second);
+  await until(() => second.state?.name === "Studio" && second.state.update?.version === "0.0.2", "its second account is on the new version");
   await watch(site);
   await until(() => site.state?.update?.state === "current", "it runs the new version and has nothing to install", 270);
   assert.equal(site.state.update.version, "0.0.2");

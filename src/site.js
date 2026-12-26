@@ -289,12 +289,14 @@ const jpegSize = (b) => {
   }
   return null;
 };
-class Refusal extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
+export class Refusal extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
 
-export async function startSite({ folder, port, updates, restart, root = "", gone = () => {}, stripe: stripeBase, cloudflare, pagesIn, pagesFrom, websites, limits = {} }) {
+export const patienceOf = ({ askWithin = ASK_WITHIN }) => ({ requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) });
+
+export async function startSite({ folder, home = folder, among = null, port, updates, restart, root = "", gone = () => {}, stripe: stripeBase, cloudflare, pagesIn, pagesFrom, websites, limits = {} }) {
   const stripe = stripeAt(stripeBase);
   const { spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1, asksADay = ASKS_A_DAY, plainAsks = PLAIN_ASKS_A_DAY, plainFollows = PLAIN_FOLLOWS_A_DAY, lookedAt = LOOKED_AT, listedMax = LISTED_MAX, knownFirst = KNOWN_FIRST } = limits;
-  const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
+  const patience = patienceOf({ askWithin });
   let updater = null;
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, "data.json"), photoFile = join(folder, "photo"), coverFile = join(folder, "cover");
@@ -419,6 +421,10 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     ...Object.entries(data.groups).map(([id, g]) => ({ id, name: g.name, mine: true, faceId: g.photoId, members: g.members, names: g.members.map(nameIn), online: true, unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.by === "me"), name: nameIn(m.by) })) })),
     ...Object.entries(data.joined).map(([id, g]) => ({ id, name: g.name, mine: false, ...(!isLinked(data.people[g.host]) && { closed: true }), faceId: g.faceId, names: [nameIn(g.host), ...g.names], online: isHere(g.host), unread: fresh(g.messages.filter(isKept), g.readAt), messages: g.messages.map((m) => ({ ...said(m, m.mine === true), name: m.host ? nameIn(g.host) : m.name, waiting: m.waiting || Boolean(m.changed), old: m.refused })) })),
   ];
+  const unreadNow = () => [
+    ...Object.entries(data.people).map(([key, p]) => ({ key, name: p.name ?? "", from: p.messages, readAt: p.readAt })),
+    ...[data.groups, data.joined].flatMap((all) => Object.entries(all).map(([key, g]) => ({ key, name: g.name, from: g.messages, readAt: g.readAt }))),
+  ].map(({ key, name, from, readAt }) => ({ key, name, unread: fresh(from.filter(isKept), readAt), at: from.at(-1)?.at })).filter((one) => one.unread);
   const locked = (post, viewer) => viewer !== "me" && Boolean(post.subscribers ? !joined.reads(viewer) : post.price && !post.sold?.[viewer]);
   const whole = (post, viewer) => ({ id: post.id, rev: post.rev, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.public && { public: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...(post.subscribers && { subscribers: true }), ...(viewer === "me" ? { sharing: share.isLive(post) } : share.ofPost(post)), ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: nameIn(c.by), text: c.text, at: c.at, mine: c.by === viewer, ...(flock?.book.counts(c.by) && { supporter: true }), ...tally(c.likes, viewer) })) });
@@ -440,8 +446,9 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     blocked: [...Object.entries(data.blocked).map(([key, p]) => ({ key, text: p.text, name: p.name, at: p.at, messages: p.messages.length, ...(p.subscription && { subscription: p.subscription }) })), ...share.barred()],
   });
   const view = () => { const now = everything(); return { ...now, ai: ai?.view(now) ?? { on: false } }; };
-  const lineFor = (page) => { const now = view(); return JSON.stringify({ ...now, phone: Boolean(page.phone), ...(page.phone ? { code: null, ai: { ...now.ai, lines: null } } : { folder }) }) + "\n"; };
-  const show = () => {
+  const lineFor = (page) => { const now = view(); return JSON.stringify({ ...now, phone: Boolean(page.phone), ...(page.phone ? { code: null, ai: { ...now.ai, lines: null } } : { folder, accounts: among?.list() ?? [] }) }) + "\n"; };
+  const show = () => { draw(); among?.told(); };
+  const draw = () => {
     for (const page of pages) {
       if (page.phone && !data.phones.some((p) => p.id === page.phone)) page.end();
       if (!page.writableEnded) page.write(lineFor(page));
@@ -454,7 +461,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     if (data.rev !== before) save();
     return page;
   }
-  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name) });
+  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name), lend: (from) => among?.lend(from) });
   const pageNow = () => web.pageAt(), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
   const reading = { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES };
   const reader = startReader({
@@ -463,7 +470,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   });
   const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message, e.accounts && { accounts: e.accounts }) : e; });
 
-  const wanted = () => !stopped && !data.hidden && (pages.size > 0 || data.broadcast);
+  const wanted = () => !stopped && !data.hidden && (pages.size > 0 || data.broadcast || among?.watched() === true);
   const settle = () => (turn = turn.then(async () => {
     if (wanted() && !online) await goOnline();
     else if (!wanted() && online) await goOffline();
@@ -803,7 +810,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   }
   let leaving = false;
   function restartWhenFree() {
-    if (leaving || calling || !restart || updater?.view().state !== "restart") return;
+    if (leaving || calling || among?.held() || !restart || updater?.view().state !== "restart") return;
     leaving = true;
     setTimeout(restart, 900);
   }
@@ -1114,7 +1121,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
       reply = { ok: true, photoType: data.groups[call.group].photoType };
       bytes = readFileSync(groupFile(call.group));
     } else if (call.ask === "call-ring" && isId(call.call) && isLinked(person)) {
-      if (calling) reply = { ok: false, busy: true };
+      if (calling || among?.calling()) reply = { ok: false, busy: true };
       else {
         calling = { key, id: call.call, state: "in", since: Date.now(), timer: setTimeout(() => endCall(false), RING + 15_000) };
         reply = { ok: true };
@@ -1626,7 +1633,8 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     } catch (e) { removing = false; save(); show(); throw e; }
     away = true;
     await quieten();
-    try { return { type: "application/json", bytes: JSON.stringify({ root, ...putAway(folder, keep === true, pagesIn) }) }; }
+    const next = among?.next();
+    try { return { type: "application/json", bytes: JSON.stringify({ ...(next ? { next } : { root }), ...putAway(folder, keep === true, pagesIn, Boolean(next)) }) }; }
     catch (e) { throw new Refusal(507, e.code === "ENOSPC" ? "Not enough space for the copy. Your messages are still here. Start Moonlight again." : `Some files couldn't be deleted. Delete ${folder} yourself.`); }
     finally { setTimeout(() => { closePage(); gone(); }, 500); }
   }
@@ -1823,7 +1831,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
         else { g.messages.push({ id: randomUUID(), mine: true, name: data.name, text, at: Date.now(), waiting: true, tried: false, ...(isMessageId(ask.re) && { re: { id: ask.re } }) }); g.messages = g.messages.slice(-GROUP_KEPT); save(); sendGroups(g.host); }
       } else if (action === "call-start") {
         const person = Object.hasOwn(data.people, ask.key) && data.people[ask.key], id = randomUUID();
-        if (calling) throw new Refusal(409, "You're on a call");
+        if (calling || among?.calling()) throw new Refusal(409, "You're on a call");
         if (!isLinked(person)) throw new Refusal(403, "Connect with them first");
         calling = { key: ask.key, id, state: "out", since: Date.now(), timer: setTimeout(endCall, RING) };
         const reply = await callSite(ask.key, { ask: "call-ring", call: id }).catch((e) => e);
@@ -1940,6 +1948,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
       } else if (action === "update-cancel") updater?.cancel();
       else if (action === "update-restart") {
         if (updater?.view().state !== "restart" || !restart) throw new Refusal(409, "No update is waiting for a restart");
+        if (among?.held()) throw new Refusal(409, "Restarts after your call");
         if (!leaving) { leaving = true; setTimeout(restart, 300); }
       }
       else if (action === "accept") {
@@ -2160,7 +2169,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/ai.js": ["ai.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/ai.js": ["ai.js", "text/javascript"], "/accounts.js": ["accounts.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
     late.unref();
@@ -2215,11 +2224,20 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
         clearTimeout(closing);
         response.phone = phone;
         pages.add(response);
-        response.on("close", () => { pages.delete(response); clearTimeout(closing); closing = setTimeout(settle, CLOSED); });
+        const settleAll = among?.settle ?? settle;
+        response.on("close", () => { pages.delete(response); clearTimeout(closing); closing = setTimeout(settleAll, CLOSED); });
         response.write(lineFor(response));
-        return settle();
+        if (!phone) among?.opened();
+        return settleAll();
       }
       if (request.method !== "POST" || !request.url.startsWith("/api/")) return json(404, { error: "Nothing here" });
+      if (request.url.startsWith("/api/account-")) {
+        const action = request.url.slice(5), given = JSON.parse((await read(request, 1000)).toString() || "{}");
+        if (!among) throw new Refusal(404, "No such action");
+        if (action !== "account-face") return json(200, await among.act(action, given));
+        const { type, bytes } = among.face(given.id);
+        return response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
+      }
       if (request.url.startsWith("/api/ai-")) {
         const action = request.url.slice(5), given = JSON.parse((await read(request, 2 * PHOTO_MAX)).toString() || "{}");
         if (action !== "ai-file") return json(200, await ai.settle(action, given, Boolean(phone)));
@@ -2260,14 +2278,14 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   for (const g of Object.values(data.groups)) if (!g.members.every((key) => isLinked(data.people[key]))) { g.members = g.members.filter((key) => isLinked(data.people[key])); keepOwed(g); }
   followDoor = await pageDoor({ data, author, flock, flat, stamps, plainFollows, show: () => { save(); show(); } });
   ai = startAi({
-    folder, port, data, limits, save, show, adopt, bytesOf: fileAt, hasRoom, tidyName, downloads: pagesIn, look: everything,
+    folder, home, port, data, limits, save, show, adopt, bytesOf: fileAt, hasRoom, tidyName, downloads: pagesIn, look: everything,
     run: async (action, body, type) => (action.startsWith("phone-") ? { type: "application/json", bytes: JSON.stringify(await phones(action, body)) } : owner(action, body, type)),
     followers: (query, from) => { const { found, more } = flock.book.find(clip(query, 40), from); return { followers: found.map(asFollower), more }; },
     refuse: (status, message) => { throw new Refusal(status, message); },
   });
   save();
-  const page = createServer(patience, (request, response) => answerPage(request, response, true));
-  await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
+  const atHome = (request, response) => answerPage(request, response, true), page = among ? null : createServer(patience, atHome);
+  if (page) await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
   ai.start();
   sweep();
   const sweeping = setInterval(sweep, SWEEP);
@@ -2277,7 +2295,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   if (data.phonesOn) settleDoor();
   if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
 
-  const closePage = () => { page.closeAllConnections(); page.close(); };
+  const closePage = () => { page?.closeAllConnections(); page?.close(); };
   let quiet = null;
   const quieten = () => (quiet ??= hush());
   async function hush() {
@@ -2308,5 +2326,18 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     url: `http://localhost:${port}`, key: data.ownerKey, view, flock, phonePort: () => door?.address().port,
     ticket() { opening = { id: Buffer.from(randomBytes(24).toString("base64url")), until: Date.now() + 60_000 }; return opening.id.toString(); },
     async stop() { await quieten(); closePage(); },
+    answer: atHome, draw, settle,
+    claims({ url, headers }) {
+      const key = headers.authorization?.replace(/^Bearer /, "") ?? "";
+      if (url.startsWith("/open/")) return Boolean(opening) && url.slice(6) === opening.id.toString();
+      if (url.startsWith("/file/")) return links.has(url.slice(6));
+      return key !== "" && (key === data.ownerKey || ai.holds(key) || data.phones.some((phone) => phone.hash === hashOf(key)));
+    },
+    about: () => ({
+      name: data.name, faceId: data.photoType ? data.photoId : null, username: data.username.held[0]?.name ?? "", cloud: web.hasToken(), asks: ai.waiting(), chats: unreadNow(),
+      call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since, name: nameIn(calling.key), faceId: data.people[calling.key]?.faceId },
+    }),
+    face() { if (!data.photoType) throw new Refusal(404, "No photo yet"); return { type: data.photoType, bytes: readFileSync(photoFile) }; },
+    token: web.token, busy: () => Boolean(calling), held: () => Boolean(calling) || removing || away, again: () => restartWhenFree(), watched: () => [...pages].some((one) => !one.phone),
   };
 }

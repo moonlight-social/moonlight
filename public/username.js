@@ -2,7 +2,7 @@ import { linkOf, looksLike, NAME_MOST } from "./handle.js";
 
 export const tidyTyped = (text) => text.trim().toLowerCase().replace(/^[@＠]/u, "");
 
-export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go, render, ui, state }) {
+export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go, render, ui, state, lenders }) {
   ui.found = {};
   const handleText = (handle) => h("strong", { class: "handle", text: handle });
   const kindMark = (icon, text) => h("span", { class: "sort tiny soft" }, ico(icon, 16), text);
@@ -75,6 +75,12 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
   }
 
   const tokenField = (label) => field(label, h("input", { type: "password", name: "token", "data-keep": "cloud", autocomplete: "off", maxLength: 300, required: true, oninput: () => { if (ui.whichAccount || ui.web.accounts) { ui.whichAccount = ui.web.accounts = null; render(); } } }));
+  const lent = () => { const from = lenders(); return ui.lender === "" ? null : from.find((one) => one.id === ui.lender) ?? from[0] ?? null; };
+  function tokenFields(label, held = null) {
+    const from = lenders(), now = lent();
+    return [from.length ? field("Cloudflare token", h("select", { name: "from", onchange: (e) => { ui.lender = e.target.value; ui.whichAccount = ui.web.accounts = null; render(); } }, from.map((one) => h("option", { value: one.id, selected: one === now, text: `From ${one.name}` })), h("option", { value: "", selected: !now, text: "New token" }))) : null, ...(now ? [] : [held, tokenField(from.length ? "Paste your token" : label)])];
+  }
+  const wayIn = ({ token, account }) => (token ? { token: token.value, account: account?.value } : lent() && { from: lent().id });
   const accountField = (accounts) => field("Cloudflare account", h("select", { name: "account", "data-keep": "cloud-account" }, accounts.map(({ id, name }) => h("option", { value: id, text: name }))));
   const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
   const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Get a Cloudflare token", tabIndex: -1 }, inside);
@@ -97,9 +103,9 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     if (!ui.naming) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("div", { class: "acts" }, register()));
     const save = async (e) => {
       e.preventDefault();
-      const { username, token, account } = e.target, name = tidyTyped(username.value);
+      const { username } = e.target, name = tidyTyped(username.value);
       ui.reserving = true; render();
-      const r = await call("username-reserve", { name, sure: ui.looks === name, ...(token && { token: token.value, account: account?.value }) }).catch(() => null), told = r ? await r.json() : { error: "Moonlight isn't answering" };
+      const r = await call("username-reserve", { name, sure: ui.looks === name, ...(!u.hasToken && wayIn(e.target)) }).catch(() => null), told = r ? await r.json() : { error: "Moonlight isn't answering" };
       ui.reserving = false;
       ui.note = r?.ok ? "" : told.error;
       ui.looks = told.looks ? name : null;
@@ -109,8 +115,8 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     };
     return h("form", { class: "in", onsubmit: save }, h("h2", { text: "Username" }), nameField(u.name || u.suggested, "", "username"),
       ui.looks ? h("p", { class: "small", role: "status", text: `@${ui.looks} looks taken` }) : null,
-      u.hasToken ? null : [h("div", { class: "head" }, h("span", { class: "grow" }, h("strong", { text: "Cloudflare token" })), getToken()), tokenField("Paste your token"), ui.whichAccount ? accountField(ui.whichAccount) : null],
-      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(ui.reserving), text: ui.reserving ? "Registering…" : ui.looks ? "Try anyway" : "Register" }), btn("Cancel", back)));
+      u.hasToken ? null : [...tokenFields("Paste your token", lenders().length ? null : h("div", { class: "head" }, h("span", { class: "grow" }, h("strong", { text: "Cloudflare token" })), getToken())), ui.whichAccount ? accountField(ui.whichAccount) : null],
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(ui.reserving), text: ui.reserving ? "Registering…" : ui.looks ? "Try anyway" : "Register" }), u.hasToken || lent() || !lenders().length ? null : getToken(), btn("Cancel", back)));
   }
   const stateLine = (one) => one.trouble ?? (one.state === "waiting" ? "Waiting for Cloudflare" : one.state === "updating" ? "Updating…" : null);
   function leaving(one, last) {
@@ -153,5 +159,5 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     p.lostName ? warning(`${p.lostName} now belongs to someone else`) : null,
     p.username ? h("div", { class: "trow" }, h("span", { class: "grow any" }, kindMark("at", "Username"), handleText(p.username)), copyKey(p.username)) : null, siteRow(p, { key: p.key })) : null);
 
-  return { sought, mine, setting, tick, aboutThem, alikeLine, kindMark, nameField, tokenField, accountField, getToken };
+  return { sought, mine, setting, tick, aboutThem, alikeLine, kindMark, nameField, tokenField, tokenFields, lent: () => Boolean(lent()), wayIn, accountField, getToken };
 }

@@ -2,7 +2,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "asked", "ai.json.new", "ai.json", "tor", "open.html", "data.json.new", "data.json"];
+const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "asked", "ai.json.new", "ai.json", "tor", "open.html", "last", "data.json.new", "data.json"];
+const SHARED = ["updates", "staged", "open.html", "last", "accounts"];
 const STAYS = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 const BACK = `This is your copy of Moonlight. It holds your messages, posts, contacts and keys, so keep it private.
 
@@ -10,10 +11,12 @@ To come back:
 1. Install Moonlight, but don't start it yet.
 2. Rename this folder to .moonlight and move it into your home folder.
 3. Start Moonlight.
+
+If your home folder already has a .moonlight folder, keep it. Move this folder into the accounts folder inside it, and make that folder if it isn't there. Then start Moonlight again.
 `;
 
-export function putAway(folder, keep, within) {
-  const held = HELD.filter((name) => existsSync(join(folder, name)));
+export function putAway(folder, keep, within, others = false) {
+  const held = HELD.filter((name) => !(others && SHARED.includes(name)) && existsSync(join(folder, name)));
   let copy = null;
   if (keep) {
     const base = within ?? [join(homedir(), "Downloads"), homedir()].find((one) => existsSync(one));
@@ -28,7 +31,13 @@ export function putAway(folder, keep, within) {
   }
   for (const name of held) rmSync(join(folder, name), STAYS);
   if (!readdirSync(folder).length) rmdirSync(folder);
-  return { copy, rest: existsSync(folder) ? folder : null };
+  return { copy, rest: existsSync(folder) && !(others && readdirSync(folder).every((name) => SHARED.includes(name))) ? folder : null };
+}
+
+export function clearShared(folder) {
+  if (!existsSync(folder) || ["data.json", "accounts"].some((name) => existsSync(join(folder, name)))) return;
+  for (const name of SHARED) rmSync(join(folder, name), STAYS);
+  if (!readdirSync(folder).length) rmdirSync(folder);
 }
 
 const PAGES = "https://dash.cloudflare.com", STRIPE = "https://dashboard.stripe.com";
