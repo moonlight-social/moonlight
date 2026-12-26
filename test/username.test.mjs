@@ -11,6 +11,7 @@ import { joinHolepunch, pairOfKeys, sealingPub } from "../src/holepunch.js";
 import { b64, newKeys, seal } from "../src/seal.js";
 import { authorOf } from "../src/signed.js";
 import { codeOf, placesOf } from "../src/username.js";
+import { carries } from "../src/website.js";
 import { crowd } from "./crowd.mjs";
 import { call, lineTo, ok, openPage, step, until } from "./help.mjs";
 import { page, websites } from "./websites.mjs";
@@ -24,6 +25,14 @@ async function named(one, name, site = "") {
   await one.do("username-on", { on: true });
   return mine(one);
 }
+
+test("a page's links are read whatever letters stand before them", () => {
+  const code = "k7m2p9xq4t8hw3cd", link = `<a href="https://mymoonlight.social/find#@rowan.${code}">Moonlight</a>`;
+  for (const before of ["", "İ", "İ".repeat(40), "ẞ<P>İİ</P>"]) {
+    assert.equal(carries(`<p>${before}</p>${link}`, code), true);
+    assert.equal(carries(`<p>${before}</p>${link.replace("<a", '<A REL="UGC"')}`, code), false);
+  }
+});
 
 test("a username is told from a topic", () => {
   const code = "k7m2p9xq4t8hw3cd", whole = { name: "rowan", code };
@@ -103,7 +112,7 @@ test("a username finds its holder alone, through being asked, renamed, blocked a
   await until(() => found(fergus, two.code).state === "gone", "and go offline", 360);
 });
 
-test("someone blocked can't get through by username, and the choice outlasts a restart", { timeout: 900_000 }, async (t) => {
+test("someone blocked or declined can't get through by username, and the choice outlasts a restart", { timeout: 900_000 }, async (t) => {
   const make = await crowd(t, PORT + 90), me = await newKeys();
   const rowan = await make("Rowan", { ...about("Photographs"), topics: [], blocked: { [me.pub]: { name: "Fergus", text: "", at: Date.now(), messages: [] } } }), { code, handle } = await named(rowan, "rowan");
   await rowan.stop();
@@ -116,10 +125,19 @@ test("someone blocked can't get through by username, and the choice outlasts a r
   await until(() => rowan.site.view().asking.length, "and asks", 240);
   await rowan.do("accept", { pub: rowan.site.view().asking[0].pub });
   await until(() => Object.values(rowan.saved().met).includes(me.pub), "Rowan's computer learns who it is", 240);
+  const morna = await make("Morna", { ...about("Weaver"), topics: [] });
+  await morna.do("topic-add", { word: handle });
+  await until(() => found(morna, code).state === "found", "Morna finds Rowan", 240);
+  await morna.do("ask", { pub: found(morna, code).pub });
+  await until(() => rowan.site.view().asking.length, "and asks", 240);
+  await rowan.do("decline", { pub: rowan.site.view().asking[0].pub });
+  await rowan.do("username-on", { on: false });
+  await rowan.do("username-on", { on: true });
   await mirren.do("topic-add", { word: handle });
-  await until(() => found(mirren, code).state === "found", "Mirren finds Rowan", 240);
+  await until(() => found(mirren, code).state === "found", "Mirren finds Rowan, who turned the choice off and on", 240);
   await mirren.do("ask", { pub: found(mirren, code).pub });
   await until(() => rowan.site.view().asking.some((o) => o.name === "Mirren"), "and asks", 240);
+  assert.deepEqual(rowan.site.view().asking.map((o) => o.name), ["Mirren"], "Morna, who was declined, is not listed again");
   await rowan.do("accept", { pub: rowan.site.view().asking.find((o) => o.name === "Mirren").pub });
   await until(() => rowan.person(mirren.key)?.online, "and connects", 240);
   assert.deepEqual([rowan.site.view().people.map((p) => p.name), rowan.site.view().blocked.map((p) => p.name), fergus.person(rowan.key)?.online ?? false], [["Mirren"], ["Fergus"], false], "Fergus is still blocked");

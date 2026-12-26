@@ -31,7 +31,7 @@ const plain = (text) => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8
 });
 const isSpace = (c) => c === " " || c === "\n" || c === "\t" || c === "\r" || c === "\f";
 function* tagsIn(html) {
-  const low = html.toLowerCase(), end = html.length;
+  const low = html.replace(/[A-Z]+/g, (part) => part.toLowerCase()), end = html.length;
   for (let i = low.indexOf("<"); i >= 0; i = low.indexOf("<", i)) {
     if (low.startsWith("<!--", i)) { i = low.indexOf("-->", i + 2); if (i < 0) return; continue; }
     let at = i + 1;

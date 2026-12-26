@@ -155,7 +155,7 @@ export async function startNames({ data, seen, web, tools }) {
     if (on && !data.username.name) refuse(400, "Pick a username in your profile first");
     data.username.on = on;
     mine.seed = on ? "held" : null;
-    if (!on) dropVia(keys.pub);
+    if (!on) dropVia(keys.pub, true);
     hurry();
   }
   const aboutOf = (person) => ({ ...(person.code && person.handle && { username: handleOf({ name: person.handle, code: person.code }) }), ...(person.site && person.code && { site: person.site, siteCheck: checkOf(person.site, person.code) }) });

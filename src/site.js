@@ -1868,8 +1868,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     const seed = randomBytes(32), pair = pairOfKeys(seed);
     return Object.assign(topic, { on: true, seed: b64(seed), keys: keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)) });
   }
-  function dropVia(mine) {
-    for (const [pub, via] of Object.entries(data.via)) if (via === mine) {
+  function dropVia(mine, keepDeclined = false) {
+    for (const [pub, via] of Object.entries(data.via)) if (via === mine && !(keepDeclined && data.declined[pub])) {
       delete data.via[pub]; delete seen[pub];
       for (const map of MAPS) delete data[map][pub];
     }
