@@ -2,7 +2,7 @@ import { linkOf, looksLike, NAME_MOST } from "./handle.js";
 
 export const tidyTyped = (text) => text.trim().toLowerCase().replace(/^[@＠]/u, "");
 
-export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go, render, ui, state, lenders }) {
+export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go, render, ui, state, lenders }) {
   ui.found = {};
   const handleText = (handle) => h("strong", { class: "handle", text: handle });
   const kindMark = (icon, text) => h("span", { class: "sort tiny soft" }, ico(icon, 16), text);
@@ -83,17 +83,7 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
   const wayIn = ({ token, account }) => (token ? { token: token.value, account: account?.value } : lent() && { from: lent().id });
   const accountField = (accounts) => field("Cloudflare account", h("select", { name: "account", "data-keep": "cloud-account" }, accounts.map(({ id, name }) => h("option", { value: id, text: name }))));
   const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
-  const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Get a Cloudflare token", tabIndex: -1 }, inside);
-  document.body.append(sheet);
-  function steps(opened) {
-    inside.replaceChildren(
-      h("header", {}, h("h2", { text: "Get a Cloudflare token" }), round("close", "Close", () => sheet.close(), "bare")),
-      h("div", { class: "paying steps" },
-        h("ol", {}, [["Sign in to Cloudflare, or sign up free"], ["Press ", "Continue to summary"], ["Press ", "Create token"], ["Copy the token"], ["Come back here and paste it"]].map(([text, name]) => h("li", {}, text, name ? h("strong", { text: name }) : null))),
-        opened ? h("button", { type: "button", class: "btn red", text: "Paste token", onclick: () => { sheet.close(); document.querySelector("[data-keep=cloud]")?.focus(); } }) : null,
-        h("a", { class: opened ? "btn" : "btn red", href: page, target: "_blank", rel: "noopener noreferrer", text: opened ? "Open Cloudflare again" : "Open Cloudflare", onclick: () => setTimeout(() => steps(true)) })));
-  }
-  const getToken = () => btn("Get a token", () => { steps(false); sheet.showModal(); sheet.focus(); });
+  const getToken = steps({ title: "Get a Cloudflare token", site: "Cloudflare", page, label: "Get a token", paste: "Paste token", field: "cloud", list: [["Sign in to Cloudflare, or sign up free"], ["Press ", "Continue to summary"], ["Press ", "Create token"], ["Copy the token"], ["Come back here and paste it"]] });
 
   const back = () => { ui.naming = ui.looks = ui.leaving = ui.whichAccount = null; render(); };
   const register = () => btn("Register username", () => { ui.naming = true; go("profile"); document.querySelector("[data-keep=username]")?.focus(); }, "red");

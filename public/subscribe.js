@@ -1,4 +1,4 @@
-export function subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf, many, call, act, nameOf, personOf, state, render, opened }) {
+export function subscribeOn({ steps, h, ico, btn, round, field, two, money, symbolOf, priceOf, many, call, act, nameOf, personOf, state, render, opened }) {
   const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Subscription", tabIndex: -1 }, inside), form = { open: false, saving: false, wrong: "" };
   let now = null;
   document.body.append(sheet);
@@ -67,6 +67,7 @@ export function subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, p
     Object.assign(form, { saving: false, wrong: answer.error ?? "", open: Boolean(answer.error) });
     render();
   }
+  const getLink = steps({ title: "Get the Stripe link", site: "Stripe", page: () => `https://dashboard.stripe.com/${state().pay?.test ? "test/" : ""}settings/billing/portal`, label: "Get the link", paste: "Paste link", field: "customer page", list: [["Sign in to Stripe"], ["Check this is on: ", "Cancel subscription"], ["Press ", "Activate link"], ["Copy the link"], ["Come back here and paste it"]] });
   function setting() {
     const s = state(), { monthly, pay } = s;
     if (!pay) return null;
@@ -78,7 +79,7 @@ export function subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, p
       field(`Monthly price (${symbolOf(currency)})`, h("input", { type: "text", name: "price", inputMode: "decimal", "data-keep": "monthly price", maxLength: 9, required: true, autocomplete: "off", placeholder: "5.00", value: monthly ? (monthly.amount / 100).toFixed(2) : "" }), on ? "For new subscribers" : undefined),
       field("Stripe customer page link", h("input", { type: "text", inputMode: "url", name: "page", "data-keep": "customer page", maxLength: 500, required: true, autocomplete: "off", placeholder: `https://billing.stripe.com/p/login/${pay.test ? "test_" : ""}…`, value: monthly?.page ?? "" }), "Where subscribers cancel"),
       form.wrong ? h("p", { class: "small wrong", role: "alert", text: form.wrong }) : null,
-      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: form.saving, text: form.saving ? "Checking…" : on ? "Save" : "Turn on" }), outside(`https://dashboard.stripe.com/${pay.test ? "test/" : ""}settings/billing/portal`, "Get the link"), btn("Close", () => { Object.assign(form, { open: false, wrong: "" }); render(); })));
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: form.saving, text: form.saving ? "Checking…" : on ? "Save" : "Turn on" }), getLink(), btn("Close", () => { Object.assign(form, { open: false, wrong: "" }); render(); })));
   }
   const running = (removing) => { const s = state(); return s.subscriptions && (removing || !s.pay) ? h("div", {}, two(`${many(s.subscriptions, "subscription")} still running`, "End them in Stripe"), h("span", { class: "acts" }, outside("https://dashboard.stripe.com/subscriptions", "Open Stripe"))) : null; };
   const ending = (person) => (person.subscription?.page ? h("div", {}, two(person.name || "Someone", "Subscription still running"), h("span", { class: "acts" }, outside(person.subscription.page, "Cancel subscription"))) : null);

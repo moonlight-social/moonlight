@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isName } from "../public/handle.js";
 import { tidyAddress } from "./get-page.js";
 import { tidySite } from "./website.js";
-import { nextVersion, openSigned, tidySigned } from "./signed.js";
+import { holdsOf, nextVersion, openSigned, tidySigned } from "./signed.js";
 
 export const LIST_FILE = "moonlight.json", LIST_MOST = 2_000_000, POSTS_MOST = 50, PHOTO_MOST = 1_000_000;
 const SAID_MOST = 8000, TEXT_MOST = 5000, LIST_SAID = 200_000, GONE_MOST = 500, NAMES_MOST = 6;
@@ -20,7 +20,7 @@ export function writeList({ data, author, posts, nameFor, mediaFile, photo, phot
   const passes = posts.slice(0, POSTS_MOST).map((post) => {
     post.out = true;
     const head = { id: post.id, rev: post.rev, at: post.at, name: data.name };
-    if (post.price) return { pass: author.sign("page", { ...head, price: post.price, title: post.title, kind: kindOf(post) }), paths: [] };
+    if (post.price) return { pass: author.sign("page", { ...head, price: post.price, title: post.title, kind: kindOf(post), ...holdsOf(post) }), paths: [] };
     post.sums ??= {};
     const media = post.media.map(({ id, type, size }) => ({ hash: (post.sums[id] ??= sumOf(mediaFile(id))), type, size }));
     return { pass: author.sign("page", { ...head, media, ...(post.edited && { edited: true }) }, post.text), paths: post.media.map(nameFor) };

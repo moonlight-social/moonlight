@@ -18,7 +18,7 @@ import { pageDoor } from "./page-door.js";
 import { noteGone } from "./page-list.js";
 import { leftOf, putAway } from "./leave.js";
 import { startReader } from "./reader.js";
-import { authorOf, nextVersion } from "./signed.js";
+import { authorOf, holdsOf, nextVersion, tidyHolds } from "./signed.js";
 import { DISK, PLACES, startFlock, UPLOAD } from "./flock.js";
 import { startNames } from "./username.js";
 import { startAi } from "./ai.js";
@@ -37,7 +37,7 @@ const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
-const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
+const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
 const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, ASK_WITHIN = 300_000, AI_ASK = 200_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
@@ -235,7 +235,7 @@ const tidyRev = ({ rev }) => (Number.isSafeInteger(rev) && rev > 0 ? { rev } : {
 const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
   const price = tidyPrice(post.price), title = flat(post.title, TITLE);
-  if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, ...tidyRev(post), at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, preview: tidyPreview(post.preview), ...(post.public === true && { public: true }), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
+  if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, ...tidyRev(post), at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, ...tidyHolds(post, MEDIA_EACH), preview: tidyPreview(post.preview), ...(post.public === true && { public: true }), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
   const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX).map(({ id, type, size }) => ({ id, type, size }));
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
     .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...(c.supporter === true && { supporter: true }), ...tidyLikes(c) }));
@@ -428,7 +428,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   const locked = (post, viewer) => viewer !== "me" && Boolean(post.subscribers ? !joined.reads(viewer) : post.price && !post.sold?.[viewer]);
   const whole = (post, viewer) => ({ id: post.id, rev: post.rev, at: post.at, text: post.text, media: post.media, ...(post.edited && { edited: true }), ...(post.public && { public: true }), ...(post.price && { price: post.price, title: post.title, ...(viewer === "me" && { sold: Object.keys(post.sold ?? {}).length }) }), ...(post.subscribers && { subscribers: true }), ...(viewer === "me" ? { sharing: share.isLive(post) } : share.ofPost(post)), ...tally(post.likes, viewer),
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: nameIn(c.by), text: c.text, at: c.at, mine: c.by === viewer, ...(flock?.book.counts(c.by) && { supporter: true }), ...tally(c.likes, viewer) })) });
-  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, rev: post.rev, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview, ...(post.public && { public: true }), ...share.ofPost(post) } : whole(post, viewer));
+  const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, rev: post.rev, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), ...holdsOf(post), preview: post.preview, ...(post.public && { public: true }), ...share.ofPost(post) } : whole(post, viewer));
   const asFollower = (key) => { const one = flock.book.get(key); return { key, name: one.name ?? "", follower: true, supporter: flock.book.counts(key), mayPhoto: !one.withheld, online: isHere(key) || flock.lately(key) }; };
   const everything = () => ({
     getting: Object.fromEntries(shares),
@@ -1212,7 +1212,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     } else if (call.ask === "media" && person.mayPhoto && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
       const post = everyPost().find((x) => !locked(x, key) && x.media.some((m) => m.id === call.media)), item = post?.media.find((m) => m.id === call.media);
       const told = item ?? data.stories.flatMap((story) => story.media).find((m) => m.id === call.media);
-      if (told && call.from < told.size) { reply = { ok: true }; bytes = partOf(told, call.from); if (item && call.from + bytes.length >= item.size) delivered(post, key); }
+      if (told && call.from < told.size) { reply = { ok: true }; bytes = partOf(told, call.from); if (item && call.from + bytes.length >= item.size) handed(post, key, item.id); }
     } else if (call.ask === "page" && person.mayPhoto) {
       reply = { ok: true, title: data.page.title, text: data.page.text, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), supporters: flock.supporters().length };
     } else if (call.ask === "photo" && person.mayPhoto && data.photoType) {
@@ -1278,6 +1278,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     }
     return true;
   }
+  const without = (media, others) => media.filter((m) => !others.some((x) => x.id === m.id));
   async function fetchPosts(key) {
     if (byVisits(data.people[key]) ? !flock.readable(key) : !isHere(key) || !data.people[key]?.shares) return;
     if (fetching.has(key)) { again.add(key); return void stops.get(key)?.abort(); }
@@ -1295,8 +1296,10 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       const listed = new Set(), sent = [posts.filter((post) => post?.subscribers !== true), reads ? posts.filter((post) => post?.subscribers === true) : []].flatMap((some) => some.slice(0, POSTS_SENT)).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
       const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
         const held = mine.get(post.id);
-        if (held && (post.locked || held.media.every((m) => m.have))) return post.locked ? held : { ...held, likes: post.likes, liked: post.liked, comments: post.comments };
-        return held || (!post.locked && person.unlocks?.[post.id]) ? { ...post, media: post.media.slice(0, MEDIA_NEW), bought: true } : post;
+        if (held && post.locked) return held;
+        if (held?.media.every((m) => m.have)) return { ...held, media: [...held.media, ...without(post.media, held.media)].slice(0, MEDIA_EACH), likes: post.likes, liked: post.liked, comments: post.comments };
+        if (held) return { ...post, bought: true, media: [...without(held.media.filter((m) => m.have), post.media), ...post.media].slice(0, MEDIA_EACH) };
+        return !post.locked && person.unlocks?.[post.id] ? { ...post, bought: true } : post;
       })].map((post) => share.marked(post, passes)).sort((a, b) => b.at - a.at);
       const once = new Set();
       let room = KEPT_MAX;
@@ -1499,9 +1502,17 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     for (const m of done.flatMap((post) => post.media)) rmSync(join(mediaDir, m.id), { force: true });
     save();
   }
+  function handed(post, key, id) {
+    if (!post.sold?.[key] || post.got?.[key]) return;
+    const taken = new Set([...(post.taken?.[key] ?? []), id]);
+    if (post.media.every((m) => taken.has(m.id))) return delivered(post, key);
+    (post.taken ??= {})[key] = [...taken];
+    save();
+  }
   function delivered(post, key) {
     if (!post.sold?.[key] || post.got?.[key]) return;
     (post.got ??= {})[key] = Date.now();
+    delete post.taken?.[key];
     save();
     settleOwed();
   }
@@ -1712,9 +1723,10 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       if (action === "media-get") { const { type, from, bytes } = fileAt(ask); return { type, bytes: bytes ?? readFileSync(from) }; }
       if (action === "post-create") {
         const ids = Array.isArray(ask.media) ? ask.media : [];
-        if (ids.length > MEDIA_NEW) throw new Refusal(400, "A post holds one photo or video");
-        const media = ids.map((id) => uploaded.get(id)).filter(Boolean), text = clip(ask.text, POST_TEXT);
-        if (!media.every(comesAlone)) throw new Refusal(400, "A post holds a photo or video of up to 50 MB");
+        if (ids.length > MEDIA_EACH) throw new Refusal(400, `A post holds up to ${MEDIA_EACH} photos or videos`);
+        if (new Set(ids).size < ids.length || !ids.every((id) => uploaded.has(id))) throw new Refusal(400, "Add your photos and videos again");
+        const media = ids.map((id) => uploaded.get(id)), text = clip(ask.text, POST_TEXT);
+        if (!media.every(comesAlone)) throw new Refusal(400, "Each photo or video can be up to 50 MB");
         if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
         const asked = ask.price !== undefined && ask.price !== null, title = flat(ask.title, TITLE), price = asked && data.pay ? tidyPrice({ amount: ask.price, currency: data.pay.currency }) : null;
         if (asked && !data.pay) throw new Refusal(400, "Add your Stripe key in Settings first");
@@ -2169,7 +2181,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/ai.js": ["ai.js", "text/javascript"], "/accounts.js": ["accounts.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/steps.js": ["steps.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/ai.js": ["ai.js", "text/javascript"], "/accounts.js": ["accounts.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
     late.unref();
