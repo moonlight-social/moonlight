@@ -58,8 +58,9 @@ A device counts as an open page only while its browser is showing it, so tick "S
 21. A supporter is a follower who ticked "Help share" in the creator's conversation menu. It is off until they tick it. The creator's Contacts lists supporters by how much of the last 14 days they were online, then by how much of the feed they hold. Time online is measured against the creator's own. Before counting a supporter, the creator's computer asks theirs for one piece of the feed picked at random. A heart shows beside a supporter's name on their comments, and the creator's profile shows how many there are.
 22. A supporter passes on up to 2 GB a day and keeps up to 5 GB, for all the creators they help. Both can be changed in Settings. Their computer passes nothing on while it runs on battery or Moonlight is Hidden.
 23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
-24. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
-25. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
+25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
+26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -67,9 +68,9 @@ Settings has a light and a dark appearance. Auto follows the device.
 
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
+1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
 2. In Settings on your computer, under Payments, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
-3. In a new post, tick Paywall, then enter a price and a title.
+3. In a new post, choose Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
@@ -94,7 +95,33 @@ Your computer makes the payment link and asks Stripe whether it was paid, as it 
 
 A payment link left unpaid for a day is turned off, and you get no message. Unticking Tips turns off every open link. A payment already under way can still finish, and still counts as a tip. Stripe sees the amount and the word "Tip", and never the note.
 
+## Take subscriptions
+
+People can pay you a monthly price to see your subscriber posts. You set one price, and it opens every subscriber post, old and new. To set it up:
+
+1. Give your Stripe key the three permissions for subscriptions, listed above. A key saved without them still sells posts and takes tips. Settings names each one it needs. If Stripe gives you a new key, remove the old one in Settings and enter the new one. Then set the monthly price again.
+2. In Stripe, open Settings, Billing, then Customer portal. Check that customers can cancel subscriptions, then activate the link and copy it. With a test key, do this in test mode.
+3. In Settings on your computer, under Payments, press Set up beside Subscriptions. Enter the monthly price, up to 1,000, and paste the link.
+4. In a new post, choose Subscribers.
+
+A Subscribe button with the price then shows on your profile, for everyone who may see your posts. They pay on Stripe's own page by card, and Stripe charges the card each month. Your computer must be online for someone to subscribe and for the posts to reach them. Someone who hasn't subscribed gets no subscriber post, and no sign that one exists.
+
+Your computer asks Stripe about each subscription once a day. If a payment is missed, the subscriber keeps access for 3 days after the paid month ends. Then their Moonlight deletes your subscriber posts, and keeps any posts they bought. If your computer was off when a payment was due, it asks Stripe before it ends anyone's access.
+
+To cancel, the subscriber presses the subscription button on your profile, then Cancel subscription. It opens Stripe's page, where they sign in with the email address they paid with. They keep access until the paid month ends.
+
+A new price is for new subscribers only. Turning subscriptions off closes them to new people, and current subscribers keep paying and keep access. Removing your key doesn't stop them either. Settings then shows how many are still running, and you end those in Stripe. Without a key, Moonlight can't tell who has paid, so access ends 3 days after the month last seen as paid.
+
+Stripe takes its card fee, and a further fee for subscriptions. The publisher of Moonlight takes nothing. Stripe sees the price and the words "Monthly subscription", and no post. Make refunds in Stripe.
+
 ## Limits
+
+- Subscriptions have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- Blocking a subscriber, or unticking them, takes their access away but doesn't stop the monthly charge. End it in Stripe. A subscriber who blocks you is shown the link to cancel.
+- Someone running changed software could keep subscriber posts after their subscription ends. They could also pass on the feed's key, which opens that feed until a new one starts. They get nothing posted after the new feed starts.
+- When a follower's subscription ends, the 50 newest subscriber posts are sent again to every other subscribed follower, in the new feed.
+- Moonlight keeps your 50 newest subscriber posts on a subscriber's computer, besides the 50 newest others.
+- Someone on a version without subscriptions sees no Subscribe button and gets no subscriber post.
 
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.

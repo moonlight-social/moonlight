@@ -71,7 +71,7 @@ export function ownFeeds({ folder, who, held, save }) {
   }
   return {
     has: (name) => Object.hasOwn(held, name),
-    keyOf: async (name) => { const { drive } = await open(name); return { name, key: hex(drive.key), secret: held[name].secret, ...claim(who, drive.core.keyPair) }; },
+    keyOf: async (name) => { const { drive } = await open(name); return { name, key: hex(drive.key), secret: held[name].secret, ...(!drive.core.length && { empty: true }), ...claim(who, drive.core.keyPair) }; },
     write: (name, { notes, files }) => inTurn(async () => {
       if ((await open(name)).drive.core.byteLength > LIST_MOST / 2) await startAgain(name);
       const feed = await open(name), { drive, core } = feed, had = await listed(drive);
@@ -263,7 +263,7 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
       direct.set(who, { peer, tries: 0, socket: null });
       dial(who);
     },
-    known: (who) => { const mine = of(who); return mine.length > 0 && mine.every((feed) => feed.core); },
+    known: (who, empty = []) => { const mine = of(who); return mine.length > 0 && mine.every((feed) => feed.core || empty.includes(feed.key)); },
     notes: (who) => of(who).flatMap((feed) => [...feed.notes].map(([path, { value }]) => ({ feed: feed.name, path, value }))),
     file: (who, id) => of(who).some((feed) => feed.entries.has(`/media/${id}`)),
     async bring(who, id, size, to, key, signal) {

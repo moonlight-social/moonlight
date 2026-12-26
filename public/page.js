@@ -1,3 +1,4 @@
+import { subscribeOn } from "/subscribe.js";
 import { tipsOn } from "/tip.js";
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -356,6 +357,8 @@ function chat() {
         h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.checked === true, onchange: (e) => act("checked", { key: p.key, on: e.target.checked }) }), `Same as ${them}'s`)) : null,
       ui.blocking ? h("p", { class: "small", text: `Block ${them}? They won't be told.` }) : null,
+      ui.blocking && p.subscriber ? h("p", { class: "small", text: "Subscription still running in Stripe" }) : null,
+      ui.blocking ? subscribe.ending(p) : null,
       ui.blocking ? h("div", { class: "acts" }, btn("Block and keep messages", () => block(false), "red"), btn("Block and delete messages", () => block(true), "red"), btn("Cancel", () => { ui.blocking = false; render(); })) : null) : null,
     note(),
     h("div", { class: "thread", "data-thread": p.key }, kids),
@@ -567,7 +570,7 @@ function post(p, who) {
   const key = who?.key, can = !who || who.online, like = (comment) => can && ((emoji) => act("react", { key, post: p.id, comment, emoji })), talk = ui.talk === p.id;
   const add = async (e) => { e.preventDefault(); const box = e.target.elements.text, text = box.value.trim(); if (!text) return; box.value = ""; if (!(await act("comment", { key, post: p.id, text }))) box.value = text; };
   return h("article", { class: "post" },
-    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}` }))),
+    h("div", { class: "by" }, h("button", { type: "button", class: "who", title: who ? "Open contact" : undefined, onclick: open }, avatar(by, true), h("span", {}, h("strong", { text: nameOf(by) }), h("br"), h("span", { class: "tiny soft", text: `${when(p.at)}${p.edited ? " · Edited" : ""}${p.subscribers ? " · Subscribers" : ""}` }))),
       who ? null : ui.deleting === p.id ? h("span", { class: "acts" }, btn("Delete", () => act("post-delete", { id: p.id }), "red"), btn("Keep", () => { ui.deleting = null; render(); })) : ui.rewriting === p.id ? null : h("span", { class: "acts" }, round("edit", "Edit", () => { ui.rewriting = p.id; render(); document.querySelector(`[data-keep="rewrite ${p.id}"]`)?.focus(); }, "bare"), round("trash", "Delete", () => { ui.deleting = p.id; render(); }, "bare"))),
     !who && ui.rewriting === p.id ? rewrite(p) : null,
     p.price ? h("div", { class: "priced" }, h("h2", { class: "any", text: p.title }), who ? null : h("span", { class: "small soft", text: `${money(p.price)} · ${p.sold} sold` })) : null,
@@ -581,6 +584,8 @@ function post(p, who) {
       can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
 const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
+const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
+const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -749,7 +754,7 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(price !== undefined && { price, title: m.title, preview }), ...(!m.paywall && m.subscribers && { subscribers: true }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   if (m.re) ui.writing = null;
@@ -759,8 +764,9 @@ async function share() {
 const canOnce = (m) => Boolean(m.to && m.out && !m.asIs && m.out.size <= FILE_MAX);
 const onceKey = (m) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.once === true, disabled: m.busy, onchange: (e) => { m.once = e.target.checked; } }), "View once");
 const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { m.story = story; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
+const audiences = (m) => h("div", { class: "seg", role: "group", "aria-label": "Who can see it" }, [["Everyone", {}], ["Subscribers", { subscribers: true }], ["Paywall", { paywall: true }]].map(([label, to]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(Boolean(m.paywall) === Boolean(to.paywall) && Boolean(!m.paywall && m.subscribers) === Boolean(to.subscribers)), text: label, onclick: () => { Object.assign(m, { subscribers: false, paywall: false, note: "" }, to); drawMaker(); } })));
 function pricing(m) {
-  const tick = h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
+  const tick = s.canPostToSubscribers ? audiences(m) : h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.paywall, disabled: m.busy, onchange: (e) => { m.paywall = e.target.checked; m.note = ""; drawMaker(); maker.querySelector(m.paywall ? ".pricing input[type=text]" : ".pricing input")?.focus(); } }), "Paywall");
   if (m.paywall && !s.pay) return h("div", { class: "pricing" }, tick, h("div", { class: "need", role: "status" },
     s.phone ? h("span", { class: "grow", text: "Add Stripe key on your computer" }) : h("span", { class: "grow" }, "Add Stripe key in ", h("button", { type: "button", class: "link", text: "Settings", onclick: setAside })),
     round("close", "Dismiss", () => { m.paywall = false; m.note = ""; drawMaker(); }, "bare")));
@@ -846,8 +852,8 @@ function theirs() {
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
-      : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })]
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips ? h("div", { class: "acts" }, tip.wide(p)) : null)),
+      : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` }), p.subscription ? h("div", { class: "acts" }, subscribe.button(p)) : null]
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips || p.monthly || p.subscription ? h("div", { class: "acts" }, subscribe.button(p), p.tips ? tip.wide(p) : null) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
@@ -932,7 +938,6 @@ const LIT = desk("#bcd0e6", "#7f9bbb", "#ffffff", "#e6e8eb", "#c2c6cd"), UNLIT =
 const screenIn = (look) => `<svg viewBox="0 0 80 52" aria-hidden="true">${look === "light" ? LIT : look === "dark" ? UNLIT : `<defs><clipPath id="night-half"><path d="M40 0h40v52H40z"/></clipPath></defs>${LIT}<g clip-path="url(#night-half)">${UNLIT}</g>`}</svg>`;
 function settings() {
   const sec = (title, ...rows) => { const all = rows.flat().filter(Boolean); return all.length ? h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, all)) : null; };
-  const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
   const amount = (name, title, text, min, max, step) => h("label", {}, two(title, text), h("input", { type: "number", min, max, step, required: true, value: String(s.sharing[name]), "data-keep": `sharing ${name}`, onchange: (e) => act("sharing", { [name]: e.target.valueAsNumber }) }));
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
@@ -955,7 +960,7 @@ function settings() {
     ui.hadCode ||= Boolean(s.code);
   }
   const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.note = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => {}); ui.keying = false; render(); } },
-    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read."),
+    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read. For subscriptions, Products and Prices: write. Subscriptions: read."),
     field("Currency", h("select", { name: "currency", "data-keep": "currency" }, ["gbp", "eur", "usd", "aud", "cad"].map((c) => h("option", { value: c, text: c.toUpperCase() })))),
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), h("a", { class: "btn", href: "https://dashboard.stripe.com/apikeys", target: "_blank", rel: "noopener noreferrer", text: "Get a key" })));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
@@ -972,12 +977,12 @@ function settings() {
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("Your devices", phone),
-    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
+    sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key })))), s.blocked.map(subscribe.ending)),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
-    sec("Payments", paid, s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null),
+    sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting()),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
@@ -1200,6 +1205,7 @@ function render() {
   showCall();
   tell();
   tip.draw();
+  subscribe.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();
