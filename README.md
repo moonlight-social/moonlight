@@ -60,6 +60,13 @@ A device counts as an open page only while its browser is showing it, so tick "S
 23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
 24. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 25. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+26. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories and messages never do.
+27. Pressing Share passes the post to the sharer's own connections and followers. They see it in Home with the author's name and "Shared by" the sharer. Pressing it again takes it back. A post that several people share shows once, and not at all beside the original. Someone who receives a shared post can share it on, up to eight people away from the author. When one person in that line takes it back, it goes from everyone who got it through them.
+28. The sharer's computer keeps a copy of a shared post and its file, so readers get it while the author is offline. Supporters of the sharer carry it to the sharer's followers.
+29. The author's computer signs the text, files, name, date and price of a post that may be shared. A reader's computer refuses a copy in which any of these has changed, and an older version of one it has already seen. When the author edits or deletes the post, or unticks "Allow sharing", the sharer's computer hears of it the next time it reaches the author's. It then passes the change on to the readers.
+30. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
+31. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
+32. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -119,6 +126,12 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - Moonlight keeps up to 500 MB of the photos and videos that arrive by themselves from one person's messages. After that, each new one waits for Download.
 - Moonlight takes no file that would leave less than 500 MB free on the disk.
+- A shared post can't always be recalled. A copy stays with a reader until their computer hears from the sharer's, or from a supporter of the sharer. If the sharer's computer never reaches the author's again, the sharer and their readers keep the last version. A screenshot stays, and someone running changed software could keep a copy or go on passing it out.
+- Taking a sharer's access away ends their share the next time their computer reaches the author's. Blocking them doesn't, because their computer then can't reach the author's at all.
+- One person's shared posts reach a reader up to 30 at a time, with up to 200 MB of files. Sharing a thirty-first drops the oldest.
+- The author isn't told who shared a post.
+- Readers of a shared post can tell which other shared posts have the same author, even if that author changes their name.
+- Someone on a version before this one sees no Share button and no shared posts. Everything else still works between them.
 - Disappearing messages, view once and stories don't stop a screenshot, and someone running changed software could keep a copy.
 - Someone on a version before 0.7.0 gets no disappearing message, view-once photo or story. Those messages wait on the sender's computer until they update.
 - A disappearing message is deleted from a computer only while Moonlight runs there. One that is due while it is closed goes the next time it starts. The sender's copy counts from when their computer hears that the message was seen.
