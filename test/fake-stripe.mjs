@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 export const KEY = "rk_test_madeupforthistest01";
 export async function fakeStripe(t) {
   const links = new Map(), sessions = [], calls = [], once = new Map(), products = new Map(), prices = new Map(), subscriptions = new Map(), DAY = 86_400, soon = () => Math.floor(Date.now() / 1000);
-  const fake = { calls, links, sessions, products, prices, subscriptions, reaches: [], lacks: null, refuses: [], down: false, host: "https://buy.stripe.com/test_", linkFor: (title) => [...links.values()].findLast((link) => link.title === title), pay(link, status = "paid") { sessions.push({ id: `cs_test_${randomUUID()}`, payment_link: link.id, status: "complete", payment_status: status }); if (status === "paid") link.active = false; },
+  const fake = { calls, links, sessions, products, prices, subscriptions, reaches: [], lacks: null, refuses: [], down: false, mayEnd: false, host: "https://buy.stripe.com/test_", linkFor: (title) => [...links.values()].findLast((link) => link.title === title), pay(link, status = "paid") { sessions.push({ id: `cs_test_${randomUUID()}`, payment_link: link.id, status: "complete", payment_status: status }); if (status === "paid") link.active = false; },
     subscribe(link) {
       const id = `sub_${randomUUID()}`, start = soon(), price = prices.get(link.price);
       subscriptions.set(id, { id, object: "subscription", status: "active", start_date: start, cancel_at_period_end: false, cancel_at: null, ended_at: null, cancellation_details: { reason: null }, items: { data: [{ current_period_start: start, current_period_end: start + 30 * DAY, price }] } });
@@ -44,6 +44,11 @@ export async function fakeStripe(t) {
       return say(200, price);
     }
     if (path === "subscriptions") return say(200, { data: [...subscriptions.values()].slice(0, 1) });
+    if (path.startsWith("subscriptions/") && request.method === "DELETE") {
+      const sub = subscriptions.get(path.slice(14));
+      if (!fake.mayEnd) return refuse(403, "Having the 'rak_subscription_write' permission would allow this request to continue.");
+      return sub ? say(200, Object.assign(sub, { status: "canceled", ended_at: soon() })) : refuse(404, "No such subscription");
+    }
     if (path.startsWith("subscriptions/")) return subscriptions.has(path.slice(14)) ? say(200, subscriptions.get(path.slice(14))) : refuse(404, "No such subscription");
     if (path === "payment_links" && request.method === "POST") {
       const key = request.headers["idempotency-key"];

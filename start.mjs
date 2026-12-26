@@ -13,9 +13,10 @@ if (taken) { console.error(`Something is already running on port ${port}. If it 
 if (!process.argv[2] && !existsSync(home) && existsSync(before)) renameSync(before, home);
 const root = import.meta.dirname, releaseKey = process.env.MOONLIGHT_RELEASE_KEY ?? RELEASE_KEY, version = JSON.parse(readFileSync(join(root, "package.json"))).version;
 const folder = process.argv[2] ?? home, site = await startSite({
-  folder, port,
+  folder, port, root,
   updates: /^[0-9a-f]{64}$/.test(releaseKey) && !existsSync(join(root, ".git")) ? (changed, serve) => startUpdates({ folder, root, key: releaseKey, version, changed, serve }) : null,
   restart: async () => { await site.stop(); process.exit(75); },
+  gone: () => process.exit(0),
 });
 console.log(`Moonlight is running. Open it with your private link: ${site.url}/#key=${site.key}`);
 if (process.env.MOONLIGHT_OPEN) {

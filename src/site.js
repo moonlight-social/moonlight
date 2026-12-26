@@ -16,6 +16,7 @@ import { keepOnline } from "./web.js";
 import { drawPage, saveFolder, tooLarge } from "./web-page.js";
 import { pageDoor } from "./page-door.js";
 import { noteGone } from "./page-list.js";
+import { leftOf, putAway } from "./leave.js";
 import { startReader } from "./reader.js";
 import { authorOf, nextVersion } from "./signed.js";
 import { DISK, PLACES, startFlock, UPLOAD } from "./flock.js";
@@ -288,7 +289,7 @@ const jpegSize = (b) => {
 };
 class Refusal extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
 
-export async function startSite({ folder, port, updates, restart, stripe: stripeBase, cloudflare, pagesIn, pagesFrom, websites, limits = {} }) {
+export async function startSite({ folder, port, updates, restart, root = "", gone = () => {}, stripe: stripeBase, cloudflare, pagesIn, pagesFrom, websites, limits = {} }) {
   const stripe = stripeAt(stripeBase);
   const { spare = SPARE, keptMax = KEPT_MAX, askWithin = ASK_WITHIN, idle = IDLE, storyLasts = STORY_LASTS, pace = 1, asksADay = ASKS_A_DAY, plainAsks = PLAIN_ASKS_A_DAY, plainFollows = PLAIN_FOLLOWS_A_DAY, lookedAt = LOOKED_AT, listedMax = LISTED_MAX, knownFirst = KNOWN_FIRST } = limits;
   const patience = { requestTimeout: 0, headersTimeout: Math.min(60_000, askWithin), connectionsCheckingInterval: Math.min(30_000, askWithin) };
@@ -379,7 +380,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const ownMedia = new Set([...[...data.posts, ...data.owed, ...data.stories].flatMap((post) => post.media ?? []), ...[...Object.values(data.people ?? {}), ...Object.values(data.blocked)].flatMap((person) => (person.messages ?? []).filter((m) => m.mine && m.media).map((m) => m.media))].map((m) => m.id));
   for (const name of readdirSync(mediaDir)) if (!ownMedia.has(name)) rmSync(join(mediaDir, name), { force: true });
   for (const g of Object.values(data.groups ?? {})) for (const m of g.messages) m.to ??= g.members.filter((k) => k !== m.by);
-  const save = () => { writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
+  let away = false;
+  const save = () => { if (away) return; writeFileSync(file + ".new", JSON.stringify(data, (k, v) => (k === "found" ? undefined : v)), { mode: 0o600 }); renameSync(file + ".new", file); };
   save();
 
   const pages = new Set();
@@ -1574,12 +1576,41 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     if (!pay || removing) return;
     removing = true;
     try {
-      await Promise.allSettled([...selling.values()]);
-      const ends = await Promise.allSettled(openSales().filter(({ sale }) => sale.link).map((item) => closeSale(pay, item).catch((e) => { if (GONE_FROM_STRIPE.includes(e.status)) item.drop(); else if (!KEY_REFUSED.includes(e.status)) throw e; })));
-      const failed = ends.find((end) => end.status === "rejected");
-      if (failed) throw new Refusal(502, "Stripe didn't answer. Try again.");
+      await closeSales(pay);
       data.pay = null;
     } finally { removing = false; save(); settleOwed(); }
+  }
+  async function closeSales(pay) {
+    let refused = 0;
+    await Promise.allSettled([...selling.values()]);
+    const ends = await Promise.allSettled(openSales().filter(({ sale }) => sale.link).map((item) => closeSale(pay, item).catch((e) => { if (GONE_FROM_STRIPE.includes(e.status)) item.drop(); else if (!KEY_REFUSED.includes(e.status)) throw e; else refused++; })));
+    const failed = ends.find((end) => end.status === "rejected");
+    if (failed) throw new Refusal(502, "Stripe didn't answer. Try again.");
+    return refused;
+  }
+  async function leave({ name, keep, keepNames, done }) {
+    if (name !== (data.name || "Moonlight")) throw new Refusal(400, "Type your name to delete Moonlight");
+    if (removing || away) throw new Refusal(409, "Still deleting. Wait a moment.");
+    const stays = keep === true && keepNames === true, told = new Set(Array.isArray(done) ? done : []);
+    const settled = (left) => { if (left.some((one) => !told.has(one.text))) throw new Refusal(409, "Do these first", { left }); };
+    const mine = [...Object.values(data.people), ...Object.values(data.blocked)].filter((person) => ["active", "late"].includes(person.subscription?.state)).map(leftOf.mine);
+    const sites = async () => (await askCloud(web.refusedSites(stays))).map(leftOf.site);
+    removing = true;
+    try {
+      settled([...mine, ...(await sites())]);
+      try {
+        const links = data.pay ? await closeSales(data.pay) : 0, running = await joined.endAll();
+        settled([...mine, ...(running ? [leftOf.subscribers(running)] : []), ...(links ? [leftOf.links()] : [])]);
+      } catch (e) { throw e instanceof StripeTrouble ? new Refusal(502, "Stripe didn't answer. Try again.") : e; }
+      await askCloud(web.endAll({ keepNames: stays, forget: true })).catch(async (e) => { settled([...mine, ...(await sites())]); throw e; });
+      Object.assign(data, { phones: [], phonesOn: false, passphrase: null });
+      save();
+    } catch (e) { removing = false; save(); show(); throw e; }
+    away = true;
+    await quieten();
+    try { return { type: "application/json", bytes: JSON.stringify({ root, ...putAway(folder, keep === true, pagesIn) }) }; }
+    catch (e) { throw new Refusal(507, e.code === "ENOSPC" ? "Not enough space for the copy. Your messages are still here. Start Moonlight again." : `Some files couldn't be deleted. Delete ${folder} yourself.`); }
+    finally { setTimeout(() => { closePage(); gone(); }, 500); }
   }
   const salesTimer = setInterval(watchSales, SALE_LOOK);
   salesTimer.unref();
@@ -1739,7 +1770,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       } else if (action === "pay-remove") {
         await removeKey();
         helloAll();
-      } else if (action === "pay-monthly") {
+      } else if (action === "moonlight-delete") return await leave(ask);
+      else if (action === "pay-monthly") {
         try { await joined.set({ on: ask.on, amount: ask.amount, page: clip(ask.page, 500) }); } catch (e) { throw e instanceof StripeTrouble ? new Refusal(400, e.message) : e; }
         helloAll();
       } else if (action === "tips") {
@@ -2126,7 +2158,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
     late.unref();
@@ -2158,7 +2190,8 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
-      if (phone && request.method === "POST" && /^\/api\/(pay-|web-|username-(reserve|give-up)|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (phone && request.method === "POST" && /^\/api\/(pay-|web-|moonlight-|username-(reserve|give-up)|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (away) return json(503, { error: "Moonlight is being deleted" });
       if (request.method === "POST" && request.url === "/api/call-media") {
         const mine = calling;
         if (!mine || mine.page) return json(409, { error: "That call has ended" });
@@ -2225,31 +2258,35 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   if (data.phonesOn) settleDoor();
   if (updates) updates(() => show(), !data.hidden).then((made) => { updater = made; made.serve(!data.hidden); show(); }, () => {});
 
+  const closePage = () => { page.closeAllConnections(); page.close(); };
+  let quiet = null;
+  const quieten = () => (quiet ??= hush());
+  async function hush() {
+    stopped = true;
+    clearTimeout(closing);
+    clearInterval(salesTimer);
+    clearInterval(renewalsTimer);
+    clearInterval(sweeping);
+    endCall(false);
+    await web.stop();
+    await reader.stop();
+    names.stop();
+    await updater?.stop().catch(() => {});
+    for (const p of pages) p.end();
+    pages.clear();
+    await doorTurn;
+    await closeDoor();
+    await turn;
+    if (online) await goOffline();
+    for (const timer of retries.values()) clearTimeout(timer);
+    share.stop();
+    await flock.stop();
+    await stamps.stop();
+  }
+
   return {
     url: `http://localhost:${port}`, key: data.ownerKey, view, flock, phonePort: () => door?.address().port,
     ticket() { opening = { id: Buffer.from(randomBytes(24).toString("base64url")), until: Date.now() + 60_000 }; return opening.id.toString(); },
-    async stop() {
-      stopped = true;
-      clearTimeout(closing);
-      clearInterval(salesTimer);
-      clearInterval(renewalsTimer);
-      clearInterval(sweeping);
-      endCall(false);
-      await web.stop();
-      await reader.stop();
-      names.stop();
-      await updater?.stop().catch(() => {});
-      for (const p of pages) p.end();
-      pages.clear();
-      await doorTurn;
-      await closeDoor();
-      await turn;
-      if (online) await goOffline();
-      for (const timer of retries.values()) clearTimeout(timer);
-      share.stop();
-      await flock.stop();
-      await stamps.stop();
-      page.closeAllConnections(); page.close();
-    },
+    async stop() { await quieten(); closePage(); },
   };
 }

@@ -16,13 +16,13 @@ const permission = (message) => {
 
 export function stripeAt(base = "https://api.stripe.com") {
   let next = 0;
-  async function ask(key, path, form, once) {
+  async function ask(key, path, form, once, method = form ? "POST" : "GET") {
     let reply, answer;
     next = Math.max(next + APART, Date.now());
     await new Promise((ready) => setTimeout(ready, next - Date.now()));
     try {
       reply = await fetch(`${base}/v1/${path}`, {
-        method: form ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(10_000),
+        method, redirect: "error", signal: AbortSignal.timeout(10_000),
         headers: { authorization: `Bearer ${key}`, "stripe-version": VERSION, ...(once && { "idempotency-key": once }) },
         body: form && new URLSearchParams(form),
       });
@@ -59,6 +59,7 @@ export function stripeAt(base = "https://api.stripe.com") {
     if (told.id !== id || start === null || end === null) throw new StripeTrouble(0, "Stripe didn't answer. Try again.");
     return { status: told.status, began: at(told.start_date) ?? 0, start, end, cancelAt: at(told.cancel_at) ?? (told.cancel_at_period_end === true ? end : null), endedAt: at(told.ended_at), reason: told.cancellation_details?.reason ?? null };
   }
+  const cancel = (key, id) => { if (!isSubscription(id)) throw new StripeTrouble(404, "Stripe no longer has that"); return ask(key, `subscriptions/${encodeURIComponent(id)}`, undefined, undefined, "DELETE"); };
   async function check(key, currency) {
     if (await allows(key, "refunds?limit=1") || await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach refunds or payouts. Set both to none.");
     const made = await link(key, { amount: 100, currency, title: "Moonlight" });
@@ -67,5 +68,5 @@ export function stripeAt(base = "https://api.stripe.com") {
       await paid(key, made.id);
     } finally { await turn(key, made.id, false); }
   }
-  return { check, link, turn, paid, needs, product, monthly, retire, subscription };
+  return { check, link, turn, paid, needs, product, monthly, retire, subscription, cancel };
 }

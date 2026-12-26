@@ -142,6 +142,22 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
     arrived(key) { this.lookAgain(key, WHEN_HERE); },
     taken: () => new Set(data.subscriptions.filter((sub) => isOpen(sub)).map((sub) => sub.key)).size,
     running: () => data.subscriptions.filter((sub) => sub.state !== "over").length,
+    async endAll() {
+      const pay = data.pay;
+      let left = 0;
+      for (const sub of data.subscriptions.filter((one) => one.state !== "over")) {
+        try {
+          if (!pay) throw new StripeTrouble(401, "");
+          if ((await stripe.subscription(pay.key, sub.id)).status !== "canceled") await stripe.cancel(pay.key, sub.id);
+        } catch (e) {
+          if ([401, 403].includes(e.status)) { left++; continue; }
+          if (!GONE.includes(e.status)) throw e;
+        }
+        Object.assign(sub, { state: "over", ends: Math.min(sub.ends, Date.now()) });
+        save();
+      }
+      return left;
+    },
     canPost: () => Boolean(offer()) || data.subscriptions.some((sub) => isOpen(sub)),
     view: () => (data.pay?.monthly ? { on: data.pay.monthly.on === true, amount: data.pay.monthly.amount, page: data.pay.monthly.page } : null),
     hello(key) {

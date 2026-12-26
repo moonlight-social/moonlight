@@ -52,7 +52,7 @@ test("a phone is let in only with a code or the passphrase, and can be removed",
   assert.deepEqual([live.status, live.first.phone, live.first.code], [200, true, null], "a phone sees the page, and never a code");
   assert.equal((await ask("/api/broadcast", { key, body: { on: true } })).status, 200, "a phone can use the site");
   assert.equal(s.view().broadcast, true);
-  for (const action of ["phone-code", "phone-switch", "phone-passphrase", "phone-remove", "call-start", "call-answer", "call-audio", "call-video", "call-media", "pay-key", "pay-remove", "update-install", "update-cancel", "update-restart"]) assert.equal((await ask(`/api/${action}`, { key, body: {} })).status, 403, `${action} is for the computer`);
+  for (const action of ["phone-code", "phone-switch", "phone-passphrase", "phone-remove", "call-start", "call-answer", "call-audio", "call-video", "call-media", "moonlight-delete", "pay-key", "pay-remove", "update-install", "update-cancel", "update-restart"]) assert.equal((await ask(`/api/${action}`, { key, body: {} })).status, 403, `${action} is for the computer`);
   await ok(s, "phone-remove", { id: s.view().phones[0].id });
   assert.equal(await live.ended, true, "removing a phone closes its page");
   assert.equal((await ask("/api/broadcast", { key, body: { on: false } })).status, 401, "and its key stops working");
