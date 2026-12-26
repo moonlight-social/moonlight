@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { patienceOf, Refusal, startSite } from "./site.js";
-import { putAway } from "./leave.js";
+import { clearShared, putAway } from "./leave.js";
 
 export const ACCOUNTS_MOST = 10;
 const FIRST = "first";
@@ -95,7 +95,7 @@ export async function startAccounts({ folder, port, updates, restart, gone = () 
     tidy();
     await stopUpdates();
     close();
-    if (existsSync(folder)) putAway(folder, false);
+    clearShared(folder);
     gone();
   }
   const close = () => { server.closeAllConnections(); server.close(); };
@@ -113,6 +113,7 @@ export async function startAccounts({ folder, port, updates, restart, gone = () 
     get key() { return front().key; },
     ticket: () => front().ticket(),
     all: () => [...sites.values()],
+    firstFolder: () => pathOf([...sites.keys()][0]),
     async stop() { await Promise.all([...sites.values()].map((site) => site.stop())); await Promise.allSettled(endings); await stopUpdates(); close(); },
   };
 }

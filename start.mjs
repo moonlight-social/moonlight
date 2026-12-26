@@ -19,7 +19,7 @@ const folder = process.argv[2] ?? home, fromGit = existsSync(join(root, ".git"))
   restart: async () => { await site.stop(); process.exit(75); },
   gone: () => process.exit(0),
 });
-if (!fromGit) try { makeAgentFolder({ root, folder }); } catch (e) { console.error(`The Moonlight agent's files couldn't be written: ${e.message}`); }
+if (!fromGit) try { makeAgentFolder({ root, folder, account: site.firstFolder() }); } catch (e) { console.error(`The Moonlight agent's files couldn't be written: ${e.message}`); }
 console.log(`Moonlight is running. Open it with your private link: ${site.url}/#key=${site.key}`);
 if (process.env.MOONLIGHT_OPEN) {
   const file = join(folder, "open.html"), link = `http://127.0.0.1:${port}/#key=${site.key}`, byTicket = process.platform === "linux";

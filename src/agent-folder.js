@@ -9,12 +9,12 @@ const putJson = (path, value) => put(path, `${JSON.stringify(value, null, 2)}\n`
 const withAll = (list, ...more) => [...new Set([...(Array.isArray(list) ? list : []), ...more])];
 export const rulePath = (path) => `//${path.replaceAll("\\", "/").replace(/^([a-z]):/i, (_, drive) => drive.toLowerCase()).replace(/^\/+/, "").replace(/[[\]*?!]/g, "\\$&")}`;
 
-export function makeAgentFolder({ root, folder }) {
-  const own = join(root, ".claude"), servers = join(root, ".mcp.json"), settings = join(own, "settings.json"), list = join(own, "moonlight.json"), data = resolve(folder);
+export function makeAgentFolder({ root, folder, account = folder }) {
+  const own = join(root, ".claude"), servers = join(root, ".mcp.json"), settings = join(own, "settings.json"), list = join(own, "moonlight.json"), data = resolve(folder), served = resolve(account);
   const joined = held(servers), kept = held(settings), before = held(list), serves = joined.mcpServers?.[AGENT]?.args?.[1];
   const allow = kept.permissions?.allow, shut = [...new Set([data, realpathSync(data)])].flatMap((path) => [`Read(${rulePath(path)}/**)`, `Edit(${rulePath(path)}/**)`]);
   const deny = withAll(kept.permissions?.deny, ...shut);
-  if (serves && resolve(serves) !== data && existsSync(serves)) { putJson(settings, { ...kept, permissions: { ...kept.permissions, deny } }); return false; }
+  if (serves && resolve(serves) !== served && existsSync(serves) && (resolve(serves) !== data || existsSync(join(data, "data.json")))) { putJson(settings, { ...kept, permissions: { ...kept.permissions, deny } }); return false; }
 
   const sources = [join(MADE, "skills"), join(MADE, "cloudflare", "skills")].flatMap((from) => readdirSync(from).map((name) => ({ name, from: join(from, name) })));
   const mine = Array.isArray(before.skills) ? before.skills.filter((name) => /^[a-z0-9-]+$/.test(name)) : [], placed = [];
@@ -32,6 +32,6 @@ export function makeAgentFolder({ root, folder }) {
     ...kept, agent: kept.agent ?? AGENT, enabledMcpjsonServers: withAll(kept.enabledMcpjsonServers, AGENT),
     permissions: { ...kept.permissions, allow: withAll(allow, `mcp__${AGENT}__*`, DOCS), deny },
   });
-  putJson(servers, { ...joined, mcpServers: { ...joined.mcpServers, [AGENT]: { command: nodeNow(), args: [join(root, "src", "ai-mcp.mjs"), data] } } });
+  putJson(servers, { ...joined, mcpServers: { ...joined.mcpServers, [AGENT]: { command: nodeNow(), args: [join(root, "src", "ai-mcp.mjs"), served] } } });
   return true;
 }

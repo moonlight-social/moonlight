@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startAccounts } from "../src/accounts.js";
+import { makeAgentFolder } from "../src/agent-folder.js";
 import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
 import { crowd } from "./crowd.mjs";
@@ -198,6 +199,30 @@ describe("several accounts", { concurrency: 3 }, () => {
     await ok(now.named("Studio"), "moonlight-delete", { name: "Studio" });
     await until(() => over, "Moonlight ends");
     assert.equal(existsSync(folder), false);
+  });
+
+  test("a copy that can't be made leaves the last account's files where they are", { timeout: 120_000 }, async (t) => {
+    const folder = place();
+    let over = false;
+    put(folder, "Rowan", { me: await newKeys() });
+    const { site, named } = await program(t, PORT + 90, folder, { pagesIn: join(place(), "not", "there"), gone: () => { over = true; } });
+    await refused(named("Rowan"), "moonlight-delete", { name: "Rowan", keep: true }, 507);
+    await until(() => over && !site.all().length, "Moonlight ends");
+    assert.equal(JSON.parse(readFileSync(join(folder, "data.json"))).name, "Rowan");
+  });
+
+  test("the agent's line names one account, and moves to another only at a start after that one is deleted", () => {
+    const root = place(), folder = place(), room = join(folder, "accounts", "2"), serves = () => JSON.parse(readFileSync(join(root, ".mcp.json"))).mcpServers.moonlight.args[1];
+    put(folder, "Rowan");
+    put(room, "Studio");
+    makeAgentFolder({ root, folder, account: folder });
+    assert.equal(serves(), folder);
+    rmSync(join(folder, "data.json"));
+    const said = execFileSync(process.execPath, [join(ROOT, "src", "ai-mcp.mjs"), folder], { input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "catch_up", arguments: {} } })}\n` }).toString();
+    assert.match(said, /AI access is off/);
+    makeAgentFolder({ root, folder, account: room });
+    assert.equal(serves(), room);
+    assert.ok(JSON.parse(readFileSync(join(root, ".claude", "settings.json"))).permissions.deny.some((rule) => rule.startsWith("Read(") && rule.endsWith(`${folder}/**)`)), "every account's files stay shut");
   });
 
   test("a copy of 0.10.1 with one account carries on unchanged", { timeout: 240_000, skip: !existsSync(join(ROOT, ".git")) && "needs the git history, which holds 0.10.1" }, async (t) => {

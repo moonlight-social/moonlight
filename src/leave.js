@@ -34,6 +34,12 @@ export function putAway(folder, keep, within, others = false) {
   return { copy, rest: existsSync(folder) && !(others && readdirSync(folder).every((name) => SHARED.includes(name))) ? folder : null };
 }
 
+export function clearShared(folder) {
+  if (!existsSync(folder) || ["data.json", "accounts"].some((name) => existsSync(join(folder, name)))) return;
+  for (const name of SHARED) rmSync(join(folder, name), STAYS);
+  if (!readdirSync(folder).length) rmdirSync(folder);
+}
+
 const PAGES = "https://dash.cloudflare.com", STRIPE = "https://dashboard.stripe.com";
 export const leftOf = {
   mine: ({ name, subscription }) => ({ text: `Cancel your subscription to ${name || "Someone"}`, url: subscription.page ?? null }),
