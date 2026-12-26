@@ -1947,9 +1947,9 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const follows = (key) => flock.book.has(key) && !flock.book.get(key).withheld, postsWhere = (subscribers) => data.posts.filter((post) => Boolean(post.subscribers) === subscribers).slice(0, POSTS_SENT);
   const feeds = {
     followers: { reads: follows, posts: () => postsWhere(false), stories: live },
-    subscribers: { reads: (key) => follows(key) && joined.reads(key), posts: () => postsWhere(true), stories: () => [], given: () => postsWhere(true).length > 0 },
+    subscribers: { reads: (key) => follows(key) && joined.reads(key), held: (key) => follows(key) && joined.held(key), posts: () => postsWhere(true), stories: () => [], given: () => postsWhere(true).length > 0 },
   };
-  const readBy = (key) => Object.keys(feeds).filter((name) => feeds[name].reads(key));
+  const readBy = (key) => Object.keys(feeds).filter((name) => (feeds[name].held ?? feeds[name].reads)(key));
   flock = await startFlock({ folder, data, limits, save, show, site: {
     feeds, whole, shown, isHere, onLine, callSite, linkTo, dropLink, fetchPosts: (key) => fetchPosts(key), mediaFile: (id) => join(mediaDir, id), trouble: (e) => { trouble = e.message; show(); },
     paying: (key) => given.waits(key) || holding.waits(key),

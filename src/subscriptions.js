@@ -26,7 +26,7 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
   const place = (key) => `subscription:${key}`, has = (sale) => data.subscribing.includes(sale), drop = (sale) => { data.subscribing = data.subscribing.filter((x) => x !== sale); };
   const offer = () => (data.pay?.monthly?.on ? data.pay.monthly : null);
   const isOpen = (sub, now = Date.now()) => now < sub.ends || (sub.state !== "over" && sub.checked < sub.ends && Boolean(data.pay));
-  const mine = (key) => data.subscriptions.filter((sub) => sub.key === key), reads = (key) => mine(key).some((sub) => sub.open);
+  const mine = (key) => data.subscriptions.filter((sub) => sub.key === key), reads = (key) => mine(key).some((sub) => sub.open && isOpen(sub)), held = (key) => mine(key).some((sub) => sub.open);
   const listed = (sale) => ({ at: place(sale.key), key: sale.key, sale, held: () => has(sale), drop: () => drop(sale), paid: (session) => received(sale, session) });
 
   function received(sale, session) {
@@ -88,6 +88,7 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
     if (watching || isClosed()) return;
     watching = true;
     try {
+      settle();
       const now = Date.now(), due = data.pay ? data.subscriptions.filter((sub) => isDue(sub, now)).sort((a, b) => a.checked - b.checked).slice(0, A_RUN) : [];
       for (const sub of due) await check(sub);
       if (due.length) save();
@@ -133,7 +134,7 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
   }
 
   return {
-    reads, watch, settle,
+    reads, held, watch, settle,
     open: () => data.subscribing.map(listed),
     stop: (key) => { for (const sale of data.subscribing) if (!key || sale.key === key) stop(sale); },
     ask: (key) => inTurn(place(key), key, () => sell(key)),
