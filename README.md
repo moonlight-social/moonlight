@@ -61,7 +61,7 @@ A device counts as an open page only while its browser is showing it, so tick "S
 24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
 25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
-27. A person can reserve a username, such as `@rowan`. It is a free Cloudflare Pages address in their own Cloudflare account, `moonlight-rowan.pages.dev`. The first person to reserve a name holds it. The section "Username" below says how.
+27. A person can register a username, such as `@rowan`. It is a free Cloudflare Pages address in their own Cloudflare account, `moonlight-rowan.pages.dev`. The first person to register a name holds it. The section "Username" below says how.
 28. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
 29. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
 30. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
@@ -76,11 +76,12 @@ Settings has a light and a dark appearance. Auto follows the device.
 
 ## Username
 
-A username leads to one person. Someone who enters `@rowan` in Search sees the person who holds that name and nobody else. A word without the @ searches a topic instead. To reserve one:
+A username leads to one person. Someone who enters `@rowan` in Search sees the person who holds that name and nobody else. A word without the @ searches a topic instead. To register one:
 
-1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
-2. On your computer, open Profile and choose a name under Username. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
-3. Press Reserve, enter the token, and press Reserve again. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
+1. On your computer, press "Register username" in Settings or Profile.
+2. Choose a name. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
+3. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Create the token and copy it.
+4. Paste it into Moonlight and press Register. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
 
 Moonlight then puts a small page at `moonlight-<name>.pages.dev`. It shows the username, and your name, photo and description unless you untick that. Your public page uses the same address when you turn it on. A public page you already had keeps its own address, and its followers keep reading it there.
 
@@ -88,7 +89,7 @@ The page carries the signed file described under "Follow from the page". A compu
 
 From the result, someone can follow your public posts, or ask to connect. A request by username needs the same calculation as one from a topic and has the same limits. "Requests by username" on the Privacy screen turns them off, and so does choosing "Connections only". The name stays yours.
 
-"Change" reserves another name. The old one still finds you and is kept until you press "Give up", which deletes its page. Someone else can then take it. You can keep up to five old names.
+"Change" registers another name. The old one still finds you and is kept until you press "Give up", which deletes its page. Someone else can then take it. You can keep one old name, so give it up before you change again.
 
 Each copy of Moonlight remembers who held a username when it first looked it up or connected to them. If someone else holds it later, Search says that it has changed hands and who had it before. Conversations and follows stay with the person, whatever happens to the name.
 
@@ -98,11 +99,11 @@ Each copy of Moonlight remembers who held a username when it first looked it up 
 
 Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
 
-1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
-2. In Settings on your computer, under Public page, tick the box. Enter the token and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
+1. In Settings on your computer, tick the box under Public page.
+2. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Paste the token into Moonlight and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
 3. In a new post, or when you edit one, choose Public.
 
-If Moonlight can't tell which Cloudflare account to use, it asks for the account ID. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
+If you have more than one Cloudflare account, Moonlight lists them by name and you choose one. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
 
 The page never holds your connections, your title, background picture, comments, reactions, follower count, stories or messages, or any post you didn't mark Public. A topic that is a private code from Search is left out. A paid post marked Public shows its title, its price and a link to Moonlight. Its photo, video and text are never uploaded. The page has no script, cookie or form.
 
@@ -188,14 +189,14 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
-- A reserved username is public. Anyone can open its page, with or without Moonlight.
+- A registered username is public. Anyone can open its page, with or without Moonlight.
 - Looking up a username shows the searcher's internet address, and the name they looked up, to Cloudflare. The person looked up isn't told. The username of each contact is looked up again about once a day. A VPN hides the address.
 - Asking to connect by username shows the sender's internet address to about 20 computers on Holepunch's network, as a request on a topic does.
 - A username says who holds the name now. It doesn't say who they are. Compare it with the one on a site you already trust.
 - Moonlight can warn that a username changed hands only if this copy met the earlier holder.
 - Cloudflare holds the names. If you lose your Cloudflare account, or Cloudflare closes it or takes the page down, the username finds nobody. Someone else could then take it. Your conversations and follows stay.
-- Someone could reserve a name before the person it suits. Moonlight can't take a name from anyone.
-- Reserving a username has been tested against a stand-in for Cloudflare, not yet with a real account.
+- Someone could register a name before the person it suits. Moonlight can't take a name from anyone.
+- Registering a username has been tested against a stand-in for Cloudflare, not yet with a real account.
 - Someone on a version before usernames can't look one up in Search. On 0.8.0 they can still follow its address as a page.
 - A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
 - A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.

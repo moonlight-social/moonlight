@@ -130,11 +130,11 @@ describe("the public page", { concurrency: true }, () => {
   test("a token that can't do the job is refused by name and not kept", { timeout: 120_000 }, async (t) => {
     const { site: a, fake, folder } = await siteFor(t, PORT + 3), file = () => readFileSync(join(folder, "data.json"), "utf8");
     const refused = async (ask, status = 400) => { const r = await call(a, "web-on", { name: "rowan", ...ask }), why = await said(r); step(why); assert.equal(r.status, status, why); assert.equal(web(a), null); return why; };
-    assert.equal(await refused({ token: NO_PAGES }), "That token needs Cloudflare Pages set to Edit");
+    assert.equal(await refused({ token: NO_PAGES }), "That token can't make your page. Get a new one.");
     fake.tokens.set("made-up-token-that-only-reads-03", "read");
-    assert.equal(await refused({ token: "made-up-token-that-only-reads-03" }), "That token needs Cloudflare Pages set to Edit");
+    assert.equal(await refused({ token: "made-up-token-that-only-reads-03" }), "That token can't make your page. Get a new one.");
     assert.equal(await refused({ token: "made-up-token-nobody-knows-00004" }), "Cloudflare doesn't recognise that token");
-    assert.equal(await refused({ token: "short" }), "That isn't a Cloudflare API token");
+    assert.equal(await refused({ token: "short" }), "That isn't a Cloudflare token");
     assert.equal(await refused({ token: TOKEN, name: "not a name" }), "Use letters, numbers and dashes in the address");
     fake.down = true;
     assert.equal(await refused({ token: TOKEN }), "Cloudflare didn't answer. Try again.");
@@ -143,9 +143,9 @@ describe("the public page", { concurrency: true }, () => {
     assert.equal(await refused({ token: TOKEN }), "Your Cloudflare account already uses that name");
     fake.projects.clear();
     fake.accounts = [];
-    assert.equal(await refused({ token: TOKEN }, 409), "Enter your Cloudflare account ID");
-    assert.equal(await refused({ token: TOKEN, account: "12" }), "An account ID is 32 letters and numbers");
-    assert.equal(await refused({ token: NO_PAGES, account: ACCOUNT }), "That token needs Cloudflare Pages set to Edit");
+    assert.equal(await refused({ token: TOKEN }), "That token can't reach your Cloudflare account. Get a new one.");
+    assert.equal(await refused({ token: TOKEN, account: "12" }), "Choose a Cloudflare account");
+    assert.equal(await refused({ token: NO_PAGES, account: ACCOUNT }), "That token can't make your page. Get a new one.");
     assert.ok(!/made-up-token/.test(file()), "no refused token is kept");
     assert.equal(fake.projects.size, 0);
     await ok(a, "web-on", { token: TOKEN, name: "rowan", account: ACCOUNT });

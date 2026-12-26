@@ -128,7 +128,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
       if (state === "away") named.next = Date.now() + Math.min(SOON, nameEvery);
       else if (list?.by === signs) { person.named = { told: name, name, names: list.names, site: list.site, next: Date.now() + nameEvery }; for (const one of new Set([named.told, name])) remember(one, list, person.name); }
       else {
-        person.named = { told: named.told, next: Date.now() + nameEvery, ...((list || named.lost) && (named.name || named.lost) && { lost: named.told }) };
+        person.named = { told: named.told, next: Date.now() + nameEvery, ...(named.lost ? { lost: named.lost } : list && named.name && { lost: named.told }) };
       }
       save(); show();
     } finally { tending = false; }
@@ -156,8 +156,8 @@ export async function startNames({ data, seen, author, web, websites, from, limi
       if (!person || person.follower || !isAuthor(key, signs) || person.signs !== signs.by) return;
       const told = isName(username) ? username : "";
       if (told === (person.named?.told ?? "")) return;
-      if (told) person.named = { ...person.named, told, next: 0 }; else delete person.named;
-      if (person.named) delete person.named.lost;
+      const lost = person.named?.lost;
+      if (told) person.named = { told, next: 0, ...(lost && { lost }) }; else delete person.named;
       save(); show();
     },
     met(pub, person) {
@@ -192,7 +192,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
         if (site === null) refuse(400, "Use a whole website, such as rowan.example");
         Object.assign(data.username, { site, shown: ask.shown !== false });
       } else if (action === "username-on") {
-        if (ask.on === true && !data.username.held.length) refuse(400, "Reserve a username first");
+        if (ask.on === true && !data.username.held.length) refuse(400, "Register a username first");
         this.asking(ask.on === true);
       } else if (action === "username-drop") { const one = data.sought.find((x) => x.name === ask.name); if (one) drop(one); hurry(); }
       else if (action === "username-ask") {

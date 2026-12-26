@@ -68,56 +68,79 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     result(o)));
 
   function nameField(value, about, keep, titled) {
-    const at = h("small", {}), tell = (name) => { at.textContent = name ? linkOf(name).slice(8) : about; };
+    const at = h("small", {}), tell = (name) => { at.textContent = name && titled ? linkOf(name).slice(8) : about; };
     const input = h("input", { type: "text", name: "username", "aria-label": "Username", "data-keep": keep, maxLength: NAME_MOST + 1, required: true, autocomplete: "off", autocapitalize: "off", spellcheck: false, value, oninput: () => tell(tidyTyped(input.value)) });
     tell(tidyTyped(document.querySelector(`[data-keep=${keep}]`)?.value ?? value));
     return h("label", { class: "field" }, titled ? h("b", { text: "Username" }) : null, h("span", { class: "joined" }, h("span", { class: "soft", text: "@" }), input), at);
   }
 
-  const back = () => { ui.naming = ui.looks = ui.leaving = null; render(); };
+  const tokenField = (label) => field(label, h("input", { type: "password", name: "token", "data-keep": "cloud", autocomplete: "off", maxLength: 300, required: true, oninput: () => { if (ui.whichAccount || ui.web.accounts) { ui.whichAccount = ui.web.accounts = null; render(); } } }));
+  const accountField = (accounts) => field("Cloudflare account", h("select", { name: "account", "data-keep": "cloud-account" }, accounts.map(({ id, name }) => h("option", { value: id, text: name }))));
+  const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
+  const inside = h("div"), sheet = h("dialog", { class: "tip", "aria-label": "Get a Cloudflare token", tabIndex: -1 }, inside);
+  document.body.append(sheet);
+  function steps(opened) {
+    inside.replaceChildren(
+      h("header", {}, h("h2", { text: "Get a Cloudflare token" }), round("close", "Close", () => sheet.close(), "bare")),
+      h("div", { class: "paying steps" },
+        h("ol", {}, [["Sign in to Cloudflare, or sign up free"], ["Press ", "Continue to summary"], ["Press ", "Create token"], ["Copy the token"], ["Come back here and paste it"]].map(([text, name]) => h("li", {}, text, name ? h("strong", { text: name }) : null))),
+        opened ? h("button", { type: "button", class: "btn red", text: "Paste token", onclick: () => { sheet.close(); document.querySelector("[data-keep=cloud]")?.focus(); } }) : null,
+        h("a", { class: opened ? "btn" : "btn red", href: page, target: "_blank", rel: "noopener noreferrer", text: opened ? "Open Cloudflare again" : "Open Cloudflare", onclick: () => setTimeout(() => steps(true)) })));
+  }
+  const getToken = () => btn("Get a token", () => { steps(false); sheet.showModal(); sheet.focus(); });
+
+  const back = () => { ui.naming = ui.looks = ui.leaving = ui.whichAccount = null; render(); };
+  const register = () => btn("Register username", () => { ui.naming = true; go("profile"); document.querySelector("[data-keep=username]")?.focus(); }, "red");
   function pick() {
     const { username: u, phone } = state();
-    if (phone) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("p", { class: "small soft", text: "Reserve it on your computer" }));
+    if (phone) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("p", { class: "small soft", text: "Register it on your computer" }));
+    if (!ui.naming) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("p", { class: "small soft", text: "One name that finds only you" }), h("div", { class: "acts" }, register()));
     const save = async (e) => {
       e.preventDefault();
-      const name = tidyTyped(e.target.username.value);
-      if (!u.hasToken) { ui.web = { adding: true, only: true, name }; return go("settings"); }
+      const { username, token, account } = e.target, name = tidyTyped(username.value);
       ui.reserving = true; render();
-      const r = await call("username-reserve", { name, sure: ui.looks === name }).catch(() => null), told = r ? await r.json() : { error: "Moonlight isn't answering" };
+      const r = await call("username-reserve", { name, sure: ui.looks === name, ...(token && { token: token.value, account: account?.value }) }).catch(() => null), told = r ? await r.json() : { error: "Moonlight isn't answering" };
       ui.reserving = false;
       ui.note = r?.ok ? "" : told.error;
       ui.looks = told.looks ? name : null;
-      if (r?.ok && !told.looks) { document.querySelector("[data-keep=username]")?.removeAttribute("data-keep"); if (u.name && u.name !== name) ui.note = `${u.handle} is still yours`; ui.naming = null; }
+      if (told.accounts) ui.whichAccount = told.accounts;
+      if (r?.ok && !told.looks) { ui.whichAccount = null; for (const box of document.querySelectorAll("[data-keep=username], [data-keep^=cloud]")) box.removeAttribute("data-keep"); if (u.name && u.name !== name) ui.note = `${u.handle} is still yours`; ui.naming = null; }
       render();
     };
     return h("form", { class: "in", onsubmit: save }, h("h2", { text: "Username" }), nameField(u.name || u.suggested, "Yours alone", "username"),
       ui.looks ? h("p", { class: "small", role: "status", text: `@${ui.looks} looks taken` }) : null,
-      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(ui.reserving), text: ui.reserving ? "Reserving…" : ui.looks ? "Try anyway" : "Reserve" }), u.name ? btn("Cancel", back) : null));
+      u.hasToken ? null : [h("div", { class: "head" }, h("span", { class: "grow" }, h("strong", { text: "Cloudflare token" }), h("br"), h("span", { class: "small soft", text: "Cloudflare keeps your username online, free" })), getToken()), tokenField("Paste your token"), ui.whichAccount ? accountField(ui.whichAccount) : null],
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(ui.reserving), text: ui.reserving ? "Registering…" : ui.looks ? "Try anyway" : "Register" }), btn("Cancel", back)));
   }
   const stateLine = (one) => one.trouble ?? (one.state === "waiting" ? "Waiting for Cloudflare" : one.state === "updating" ? "Updating…" : null);
   function leaving(one, last) {
     if (state().phone) return null;
-    if (ui.leaving !== one.name) return btn("Give up", () => { ui.leaving = one.name; render(); });
+    if (ui.leaving !== one.name) return round("trash", "Give up", () => { ui.leaving = one.name; render(); });
     return h("span", { class: "acts" }, btn("Give up", async () => { if (await act("username-give-up", { name: one.name, forget: one.refused })) { ui.leaving = null; if (last) ui.naming = null; render(); } }, "red"), btn("Keep", () => { ui.leaving = null; render(); }));
   }
   const leftLine = (one) => (ui.leaving === one.name ? (one.refused ? `Delete ${one.project} in Cloudflare first` : "Someone else could take it") : stateLine(one));
   function website(u) {
     if (!ui.editSite) return u.site ? h("div", { class: "own" }, siteRow(u, {}), h("div", { class: "acts" }, btn("Edit website", () => { ui.editSite = true; render(); }))) : h("div", { class: "acts" }, btn("Add website", () => { ui.editSite = true; render(); }));
-    const site = h("input", { type: "text", "data-keep": "username-site", maxLength: 200, autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "rowan.example", value: u.site });
-    return h("form", { onsubmit: async (e) => { e.preventDefault(); if (await act("username-save", { site: site.value, shown: u.shown })) { ui.editSite = false; render(); } } },
-      field("Website", site, "Put your username link on its home page"), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editSite = false; render(); })));
+    const site = h("input", { type: "text", "data-keep": "username-site", maxLength: 200, autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "yourwebsite.com", value: u.site });
+    return h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); if (await act("username-save", { site: site.value, shown: u.shown })) { ui.editSite = false; render(); } } },
+      field("Your website", site, "Put your username link on its home page, so people can check it's you"), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editSite = false; render(); })));
   }
   function mine() {
     const { username: u, web } = state();
     if (!u.name || ui.naming) return h("section", { class: "card names" }, pick());
     const one = { ...u, name: u.name }, told = leftLine(one);
     return h("section", { class: "card names" }, h("div", { class: "in" },
-      h("div", { class: "head" }, h("h2", { text: "Username" }), state().phone ? null : btn("Change", () => { ui.naming = true; render(); })),
+      h("div", { class: "head" }, h("h2", { text: "Username" }), state().phone ? null : round("edit", "Change", () => { ui.naming = true; render(); })),
       h("div", { class: "head" }, h("span", { class: "grow" }, handleText(u.handle), told ? [h("br"), h("span", { class: "small soft", role: "status", text: told })] : null), web?.named && !u.kept.length ? null : leaving(one, true)),
       h("div", { class: "acts" }, btn(ui.copied === u.handle ? "Copied" : "Copy username", () => copy(u.handle), "red"), btn(ui.copied === u.link ? "Copied" : "Copy link", () => copy(u.link))),
       web ? null : h("label", { class: "check" }, h("input", { type: "checkbox", checked: u.shown, onchange: (e) => act("username-save", { site: u.site, shown: e.target.checked }) }), h("span", { class: "grow" }, "Show my name, photo and description")),
       website(u),
       u.kept.length ? h("div", { class: "kept" }, h("p", { class: "small soft", text: "Old usernames that still find you" }), u.kept.map((old) => { const line = leftLine(old); return h("div", { class: "head" }, h("span", { class: "grow" }, h("span", { class: "handle", text: `@${old.name}` }), line ? [h("br"), h("span", { class: "tiny soft", text: line })] : null), leaving(old)); })) : null));
+  }
+
+  function setting() {
+    const { username: u, phone } = state();
+    return h("div", {}, h("span", { class: "grow" }, u.name ? handleText(u.handle) : h("strong", { text: "Username" }), h("br"), h("span", { class: "small soft", text: phone && !u.name ? "Register it on your computer" : "One name that finds only you" })), u.name ? btn("Open", () => go("profile")) : phone ? null : register());
   }
 
   function tick() {
@@ -130,5 +153,5 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     p.lostName ? warning(`${p.lostName} now belongs to someone else`) : null,
     p.username ? h("div", { class: "trow" }, h("span", { class: "grow any" }, kindMark("at", "Username"), handleText(p.username)), copyKey(p.username)) : null, siteRow(p, { key: p.key })) : null);
 
-  return { sought, mine, tick, aboutThem, alikeLine, kindMark, nameField };
+  return { sought, mine, setting, tick, aboutThem, alikeLine, kindMark, nameField, tokenField, accountField, getToken };
 }

@@ -1,7 +1,7 @@
 import { projectOf, whyNot } from "../public/handle.js";
 import { cloudflareAt, CloudTrouble } from "./cloudflare.js";
 
-const GAP = 60_000, GAP_MOST = 60 * 60_000, KEPT_MOST = 5, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
+const GAP = 60_000, GAP_MOST = 60 * 60_000, KEPT_MOST = 1, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
 export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
@@ -93,7 +93,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
     joining = true;
     try { return await work(); } finally { joining = false; }
   };
-  const tidyToken = (token) => { if (typeof token !== "string" || !TOKEN.test(token.trim())) throw new CloudTrouble("token", "That isn't a Cloudflare API token"); return token.trim(); };
+  const tidyToken = (token) => { if (typeof token !== "string" || !TOKEN.test(token.trim())) throw new CloudTrouble("token", "That isn't a Cloudflare token"); return token.trim(); };
   async function wayIn({ token, account }) {
     const site = saved();
     if (site && !token) return { token: site.token, account: site.account };
@@ -165,8 +165,8 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       const site = data.web;
       if (site?.project) await takeAway(site, forget);
       data.web = null;
-      if (site?.named && !(forget === true && held().some((one) => REFUSED.includes(one.kind)))) {
-        try { for (const one of held()) await uploadNow(one); } catch (e) { data.web = site; throw e; }
+      if (site && !(forget === true && held().some((one) => REFUSED.includes(one.kind)))) {
+        try { for (const one of held()) await uploadNow(one); } catch (e) { data.web = { named: true }; throw e; }
       }
       if (!all().length) hashes.clear();
     }),
@@ -176,7 +176,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       const others = held().filter((site) => site !== had);
       if (had && had.kind !== "gone") data.username.held = [had, ...others];
       else {
-        if (others.length > KEPT_MOST) throw new CloudTrouble("refused", `You can keep ${KEPT_MOST} old usernames. Give one up first.`);
+        if (others.length > KEPT_MOST) throw new CloudTrouble("refused", "You can keep one old username. Give it up first.");
         const { token, account } = await wayIn(ask), project = projectOf(name), site = { name, token, account, project, address: `https://${project}.pages.dev` };
         if (had) await rest(had);
         await claim(site, `${project}.pages.dev`);

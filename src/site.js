@@ -286,7 +286,7 @@ const jpegSize = (b) => {
   }
   return null;
 };
-class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
+class Refusal extends Error { constructor(status, message, more) { super(message); this.status = status; this.more = more; } }
 
 export async function startSite({ folder, port, updates, restart, stripe: stripeBase, cloudflare, pagesIn, pagesFrom, websites, limits = {} }) {
   const stripe = stripeAt(stripeBase);
@@ -441,7 +441,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     folder, data, limits, from: pagesFrom, author, stamps, save, show, isHere, hasRoom, flock: () => flock, signed: () => share?.met(), isUp: () => state === "online", keptFile: (key, id) => join(keptOf(key), id), refuse: (status, why) => { throw new Refusal(status, why); },
     tools: reading,
   });
-  const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message) : e; });
+  const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message, e.accounts && { accounts: e.accounts }) : e; });
 
   const wanted = () => !stopped && !data.hidden && (pages.size > 0 || data.broadcast);
   const settle = () => (turn = turn.then(async () => {
@@ -2188,7 +2188,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
       }
       const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, PHOTO_MAX), request.headers["content-type"]);
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
-    } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work" }); }
+    } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work", ...e.more }); }
   }
   const live = () => data.stories.filter((story) => story.at + storyLasts > Date.now());
   const follows = (key) => flock.book.has(key) && !flock.book.get(key).withheld, postsWhere = (subscribers) => data.posts.filter((post) => Boolean(post.subscribers) === subscribers).slice(0, POSTS_SENT);
