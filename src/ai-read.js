@@ -1,0 +1,204 @@
+import { createHash } from "node:crypto";
+
+export class Trouble extends Error {}
+export const stop = (why) => { throw new Trouble(why); };
+
+const ROOM = 18_000, PEOPLE_PAGE = 40, SHORT = 280, POST_SHORT = 700, HOUR = 3_600_000;
+const two = (n) => String(n).padStart(2, "0");
+export const clock = (at) => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const low = (text) => String(text ?? "").normalize("NFKC").toLowerCase().trim();
+const cut = (text, most) => (text.length > most ? { text: `${text.slice(0, most)}…`, cut: true } : { text });
+const worded = (mine, text, most = Infinity) => { if (!text) return {}; const { text: kept, cut: short } = cut(text, most); return { [mine ? "my_words" : "their_words"]: kept, ...(short && { shortened: true }) }; };
+const kindOf = (m) => (m.type.startsWith("video/") ? "video" : m.type.startsWith("image/") ? "photo" : "file");
+const fades = { 300000: "5 minutes", 86400000: "1 day", 604800000: "7 days" };
+export const fadeSaid = (after) => fades[after] ?? "off";
+export const priceSaid = (amount, currency) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(amount / 100);
+export const nameOf = (one) => one?.name || "Someone";
+export const isContact = (p) => !p.follower && !p.following;
+const handleOf = (p) => (typeof p.username === "string" ? p.username : "");
+
+const listed = new Map();
+
+export function lensOn({ v, data, salt, out }) {
+  const hidden = new Set(out), seenBy = (key) => !hidden.has(key);
+  const ref = (kind, ...parts) => `${kind}_${createHash("sha256").update(JSON.stringify([salt, kind, ...parts])).digest("hex").slice(0, 12)}`;
+  const persons = v.people.filter((p) => seenBy(p.key)), sites = v.sites.filter((p) => seenBy(p.key)), groups = v.groups.filter((g) => seenBy(g.id));
+  const kindNow = (p) => (p.follower ? "follower" : p.following ? "following" : "contact");
+  const pools = () => [
+    ...persons.map((p) => ({ kind: kindNow(p), id: ref("p", p.key), key: p.key, name: nameOf(p), username: handleOf(p), one: p })),
+    ...sites.map((p) => ({ kind: "page", id: ref("p", p.key), key: p.key, name: nameOf(p), username: "", one: p })),
+    ...groups.map((g) => ({ kind: "group", id: ref("g", g.id), key: g.id, name: g.name, username: "", one: g })),
+    ...v.asking.filter((o) => seenBy(o.key)).map((o) => ({ kind: "request", id: ref("r", o.key ?? o.pub), key: o.key, name: nameOf(o), username: "", one: o })),
+    ...v.seen.map((o) => ({ kind: "found", id: ref("f", o.pub), name: nameOf(o), username: "", one: o })),
+    ...v.sought.filter((o) => seenBy(o.key)).map((o) => ({ kind: "found", id: ref("f", o.name ?? o.code), name: o.called ?? o.name ?? "Someone", username: o.name ? `@${o.name}` : o.typed ?? "", one: o, sought: true })),
+    ...v.blocked.filter((p) => seenBy(p.key)).map((p) => ({ kind: "blocked", id: ref("b", p.key), key: p.key, name: nameOf(p), username: "", one: p })),
+    ...[...v.newest, ...listed.values()].filter((p) => seenBy(p.key) && !v.people.some((x) => x.key === p.key)).map((p) => ({ kind: "follower", id: ref("p", p.key), key: p.key, name: nameOf(p), username: "", one: p })),
+  ];
+  const fits = (asked) => {
+    const wanted = low(asked);
+    if (wanted.startsWith("@")) return [(x) => low(x.username) === wanted];
+    return [(x) => low(x.name) === wanted, (x) => low(x.name).split(/\s+/).includes(wanted)];
+  };
+  function find(asked, kinds) {
+    if (typeof asked !== "string" || !asked.trim()) stop("Say who, by name, @username or id");
+    const all = pools().filter((x, i, list) => kinds.includes(x.kind) && list.findIndex((y) => y.id === x.id) === i), byId = all.find((x) => x.id === asked.trim());
+    if (byId) return byId;
+    for (const fit of fits(asked)) {
+      const met = all.filter(fit);
+      if (met.length > 1) stop(`More than one is called that. Ask the person which, then use an id: ${met.slice(0, 8).map((x) => `${x.id} is ${x.name}${x.username ? ` ${x.username}` : ""} (${x.kind})`).join(", ")}`);
+      if (met.length) return { ...met[0], doubt: [...v.people, ...v.groups].some((p) => !seenBy(p.key ?? p.id) && fits(asked).some((same) => same({ name: nameOf(p), username: handleOf(p) }))) };
+    }
+    return stop(`Nobody here is called "${cut(asked, 60).text}". They may be left out of AI access, or not found yet`);
+  }
+
+  const messageRef = (at, m) => ref("m", at, m.mine, m.id);
+  const talks = () => [...persons.map((p) => ({ at: p.key, one: p, name: nameOf(p), group: false })), ...groups.map((g) => ({ at: g.id, one: g, name: g.name, group: true }))];
+  const fileOf = (m) => ({ kind: kindOf(m), ...(m.name && { name: m.name }), size_bytes: m.size, ...(m.have === false && { still_on_their_computer: true }) });
+  function message(talk, m) {
+    const at = talk.at, quoted = m.re && talk.one.messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine));
+    return {
+      id: messageRef(at, m), from: m.mine ? "me" : talk.group ? m.name || "Someone" : talk.name, at: clock(m.at),
+      ...(m.gone ? { deleted: true } : worded(m.mine, m.text)),
+      ...(m.edited && { edited: true }), ...(quoted && { answers: messageRef(at, quoted) }), ...(m.story && { about_a_story: true }),
+      ...(m.once ? { view_once: `${m.kind ?? "file"}, ${m.mine ? "sent" : m.opened ? "opened by the person" : "only the person can open it"}` } : m.media && !m.gone && { file: fileOf(m.media) }),
+      ...(m.fade && { disappears: `${fadeSaid(m.fade)} after being seen` }), ...(m.tip && { tip: priceSaid(m.tip.amount, m.tip.currency) }), ...(m.mine && m.waiting && { not_delivered_yet: true }),
+    };
+  }
+  function findMessage(id) {
+    for (const talk of talks()) for (const m of talk.one.messages) if (messageRef(talk.at, m) === id) return { talk, m };
+    return null;
+  }
+
+  const hiddenWriters = (id) => new Set((data.posts.find((post) => post.id === id)?.comments ?? []).filter((c) => !seenBy(c.by)).map((c) => c.id));
+  function posts() {
+    const own = [...v.posts.map((p) => ({ p, mine: true })), ...v.stories.map((p) => ({ p, mine: true, story: true }))];
+    const theirs = [...persons, ...sites].flatMap((who) => [...(who.posts ?? []).map((p) => ({ p, who })), ...(who.stories ?? []).map((p) => ({ p, who, story: true }))]);
+    const passed = v.shared.filter((p) => !p.original && seenBy(p.key) && (p.mine || p.sharers.some(seenBy))).map((p) => ({ p, passed: true }));
+    return [...own, ...theirs, ...passed].map((x) => ({ ...x, at: x.p.sharedAt ?? x.p.at, id: x.passed ? ref("s", "by", x.p.by, x.p.id) : ref("s", x.mine ? "me" : x.who.key, x.p.id) })).sort((a, b) => b.at - a.at);
+  }
+  const findPost = (id) => posts().find((x) => x.id === id) ?? stop("No such post. It may have been deleted, or belong to someone left out of AI access");
+  const commentRef = (x, c) => ref("c", x.id, c.id);
+  const commentsOf = (x) => { const gone = x.mine && !x.story ? hiddenWriters(x.p.id) : new Set(); return (x.p.comments ?? []).filter((c) => !gone.has(c.id)); };
+  const audience = (p) => (p.subscribers ? "subscribers" : p.public ? "public" : "connections and followers");
+  function post(x, full = false) {
+    const { p, who, mine, story, passed } = x, comments = commentsOf(x), currency = v.pay?.currency;
+    return {
+      id: x.id, by: mine ? "me" : nameOf(who ?? p), ...(who && { person: ref("p", who.key) }), at: clock(p.at), ...(story && { story: true }), ...(passed && { shared_by: p.sharers.filter(seenBy).map((key) => nameOf(v.people.find((one) => one.key === key))), ...(p.mine && { shared_by_me: true }) }),
+      ...(p.title && { title: p.title }), ...(p.locked ? { not_bought: true, holds: p.kind } : worded(mine, p.text, full ? Infinity : POST_SHORT)), ...(p.edited && { edited: true }),
+      ...(mine && !story && { for: audience(p), sharing_allowed: p.sharing === true }), ...(p.price && { price: typeof p.price === "object" ? priceSaid(p.price.amount, p.price.currency) : priceSaid(p.price, currency) }), ...(p.sold !== undefined && { sold: p.sold }),
+      ...(p.media?.length && !p.locked && { files: p.media.map(fileOf) }), ...(Object.keys(p.likes ?? {}).length && { reactions: p.likes }), ...(p.liked && { my_reaction: p.liked }), ...(p.share && { can_be_shared: true, ...(p.share.mine && { shared_by_me: true }) }),
+      ...(comments.length && (full ? { comments: comments.map((c) => ({ id: commentRef(x, c), from: c.mine ? "me" : c.name || "Someone", at: clock(c.at), ...worded(c.mine, c.text), ...(Object.keys(c.likes ?? {}).length && { reactions: c.likes }) })) } : { comments: comments.length })),
+    };
+  }
+
+  function page(all, { before, limit }, shape) {
+    let from = 0;
+    if (before !== undefined) {
+      const [at, id] = String(before).split("/");
+      from = all.findIndex((x) => x.at === Number(at) && x.id() === id);
+      if (from < 0) stop("That page has moved. Start again without `before`");
+    }
+    const items = [];
+    let used = 0, next = null;
+    for (const x of all.slice(from)) {
+      const item = shape(x);
+      used += JSON.stringify(item).length;
+      if (items.length && (items.length >= limit || used > ROOM)) { next = `${x.at}/${x.id()}`; break; }
+      items.push(item);
+    }
+    return { items, ...(next && { before: next }) };
+  }
+  const steady = (list) => list.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.at - a.at || j - i).map(([x]) => x);
+
+  const requestOf = (x) => ({ id: x.id, name: x.name, ...(x.one.username && { by_username: true }), ...worded(false, x.one.text, SHORT) });
+  const summary = (x) => {
+    const p = x.one;
+    if (x.kind === "group") return { id: x.id, name: x.name, made_by_me: p.mine, people: p.names.map((name) => name || "Someone"), unread: p.unread };
+    if (x.kind === "request") return requestOf(x);
+    if (x.kind === "found") return { id: x.id, name: x.name, ...(x.username && { username: x.username }), ...(x.sought ? { state: p.state } : { topic: p.word }), ...worded(false, p.text, SHORT), ...(p.asked || p.waits ? { already_asked: true } : {}), ...((p.open || p.follow) && { can_be_followed: true }), ...(p.former && { warning: `This username used to lead to ${p.former}` }) };
+    if (x.kind === "blocked") return { id: x.id, name: x.name, ...(p.at && { blocked: clock(p.at) }) };
+    return { id: x.id, name: x.name, kind: x.kind, ...(x.username && { username: x.username }), ...(p.online !== undefined && { online: p.online }), ...(p.unread && { unread: p.unread }), ...(p.supporter && { supporter: true }), ...(p.subscriber && { subscribes_to_me: true }) };
+  };
+
+  return {
+    v, data, find, findMessage, findPost, commentsOf, commentRef, ref, seenBy, pools, audience,
+    catchUp({ hours = 24 }, waiting) {
+      const since = Date.now() - hours * HOUR, unread = talks().filter((t) => t.one.unread), newer = posts().filter((x) => !x.mine && x.at >= since), comments = v.posts.flatMap((p) => { const x = { p, mine: true, id: ref("s", "me", p.id) }; return commentsOf(x).filter((c) => !c.mine && c.at >= since).map((c) => ({ x, c })); }).sort((a, b) => b.c.at - a.c.at), asking = pools().filter((x) => x.kind === "request");
+      let used = 0;
+      const room = (list, shape, most) => { const items = []; for (const x of list.slice(0, most)) { const item = shape(x); used += JSON.stringify(item).length; if (items.length && used > ROOM) break; items.push(item); } return items; };
+      const talk = room(unread, (t) => ({ with: t.name, id: t.group ? ref("g", t.at) : ref("p", t.at), unread: t.one.unread, latest: t.one.messages.filter((m) => !m.gone).slice(-Math.min(3, t.one.unread)).map((m) => message(t, m)) }), 15);
+      const asked = room(asking, requestOf, 15), said = room(comments, ({ x, c }) => ({ post: x.id, about: cut(x.p.title || x.p.text || "A photo or video", 60).text, from: c.name || "Someone", at: clock(c.at), ...worded(false, c.text, SHORT) }), 15), seen = room(newer, (x) => { const made = post(x); return { ...made, ...(made.their_words && worded(false, x.p.text, SHORT)) }; }, 10);
+      const caller = v.call && seenBy(v.call.key) && v.people.find((p) => p.key === v.call.key);
+      return {
+        now: clock(Date.now()), ...(v.name && { my_name: v.name }), unread: talk, ...(unread.length > talk.length && { more_unread_conversations: unread.length - talk.length }), requests: asked, ...(asking.length > asked.length && { more_requests: asking.length - asked.length }),
+        comments_on_my_posts: said, ...(comments.length > said.length && { more_comments: comments.length - said.length }), new_posts: seen, ...(newer.length > seen.length && { more_new_posts: newer.length - seen.length }),
+        ...(caller && { call: `${v.call.state === "in" ? "Ringing now" : "On a call"}: ${nameOf(caller)}` }), waiting_for_approval: waiting, ...(v.state !== "online" && { connection: v.state }), ...(v.trouble && { trouble: v.trouble }), ...(v.update?.next && { update: v.update.next }),
+      };
+    },
+    conversation({ with: who, before, limit = 20 }) {
+      const x = find(who, ["contact", "following", "follower", "page", "group"]), talk = { at: x.key, one: x.one, name: x.name, group: x.kind === "group" }, all = [...(x.one.messages ?? [])].reverse().map((m) => ({ at: m.at, m, id: () => messageRef(x.key, m) }));
+      const { items, before: next } = page(all, { before, limit }, ({ m }) => message(talk, m));
+      return { with: x.name, id: x.id, kind: x.kind, ...(x.one.fade && { disappearing_messages: `${fadeSaid(x.one.fade)} after being seen` }), unread: x.one.unread ?? 0, messages: items.reverse(), ...(next && { before: next }) };
+    },
+    search({ words, in: where, before, limit = 20 }) {
+      const wanted = low(words).split(/\s+/).filter(Boolean), has = (...texts) => { const all = low(texts.filter(Boolean).join(" ")); return wanted.every((word) => all.includes(word)); };
+      if (!wanted.length) stop("Give words to look for");
+      const x = where ? find(where, ["contact", "following", "follower", "page", "group"]) : null;
+      const messages = talks().filter((t) => !x || t.at === x.key).flatMap((t) => t.one.messages.filter((m) => !m.gone && !m.once && has(m.text, m.media?.name)).map((m) => ({ at: m.at, id: () => messageRef(t.at, m), shape: () => ({ conversation: t.name, ...message(t, m) }) })));
+      const written = posts().filter((y) => !x || y.who?.key === x.key).flatMap((y) => [...(!y.p.locked && has(y.p.title, y.p.text) ? [{ at: y.at, id: () => y.id, shape: () => post(y) }] : []), ...commentsOf(y).filter((c) => has(c.text)).map((c) => ({ at: c.at, id: () => commentRef(y, c), shape: () => ({ id: commentRef(y, c), comment_on: y.id, from: c.mine ? "me" : c.name || "Someone", at: clock(c.at), ...worded(c.mine, c.text) }) }))]);
+      const { items, before: next } = page(steady([...messages, ...written]), { before, limit }, (y) => y.shape());
+      return { found: items, ...(next && { before: next }) };
+    },
+    posts({ whose = "everyone", id, before, limit = 10 }) {
+      if (id) return post(findPost(id), true);
+      const all = posts(), wide = low(whose), x = ["everyone", "mine"].includes(wide) ? null : find(whose, ["contact", "following", "follower", "page"]);
+      const { items, before: next } = page(all.filter((y) => (x ? y.who?.key === x.key : wide === "mine" ? y.mine : true)).map((y) => ({ at: y.at, y, id: () => y.id })), { before, limit }, ({ y }) => post(y));
+      return { posts: items, ...(next && { before: next }) };
+    },
+    people({ list = "contacts", words, before }, followers) {
+      const wanted = low(words), from = before === undefined ? 0 : Number(before);
+      if (!Number.isSafeInteger(from) || from < 0) stop("Start again without `before`");
+      if (list === "followers") {
+        const { followers: met, more } = followers(words ?? "", from);
+        for (const p of met) { listed.delete(p.key); listed.set(p.key, p); }
+        while (listed.size > 2000) listed.delete(listed.keys().next().value);
+        return { people: met.filter((p) => seenBy(p.key)).map((p) => summary({ kind: "follower", id: ref("p", p.key), name: nameOf(p), one: p })), total: v.followers, ...(more && { before: String(from + met.length) }) };
+      }
+      const kinds = { contacts: ["contact"], groups: ["group"], following: ["following", "page"], requests: ["request"], found: ["found"], blocked: ["blocked"] }[list] ?? stop("No such list");
+      const all = pools().filter((x) => kinds.includes(x.kind) && (!wanted || low(`${x.name} ${x.username} ${x.one.word ?? ""}`).includes(wanted)));
+      if (["contacts", "groups", "following", "blocked"].includes(list)) all.sort((a, b) => a.name.localeCompare(b.name));
+      return { people: all.slice(from, from + PEOPLE_PAGE).map(summary), total: all.length, ...(all.length > from + PEOPLE_PAGE && { before: String(from + PEOPLE_PAGE) }), ...(list === "found" && { searching: v.topics.filter((t) => t.on).map((t) => t.word) }) };
+    },
+    person(x, page, code) {
+      const p = x.one;
+      if (!["contact", "following", "follower", "page"].includes(x.kind)) return summary(x);
+      return {
+        ...summary(x), ...worded(false, p.text, 1000), ...(p.site && { website: p.site }), ...(page && { profile: { ...(page.title && { title: page.title }), ...worded(false, page.text, 3000) } }), ...(p.note && { my_private_note: p.note }),
+        ...(x.kind !== "page" && { can_see_my_posts: p.mayPhoto === true, shares_posts_with_me: p.shares === true, code_checked: p.checked === true }), ...(p.lastSeen && !p.online && { last_online: clock(p.lastSeen) }), ...(isContact(p) && x.kind === "contact" && { disappearing_messages: fadeSaid(p.fade) }), ...(p.canHelp && { i_help_share_their_posts: p.helps === true }),
+        ...(p.tips && { takes_tips: `${priceSaid(p.tips.least, p.tips.currency)} to ${priceSaid(p.tips.most, p.tips.currency)}` }), ...(p.monthly && { subscription_price: `${priceSaid(p.monthly.amount, p.monthly.currency)} a month` }), ...(p.subscription && { i_subscribe: true }), ...(code && { security_code: code }), posts: (p.posts ?? []).length,
+      };
+    },
+    mine() {
+      const on = (value) => (value ? "on" : "off");
+      return {
+        name: v.name, title: v.page.title, description: v.page.text, photo: v.hasPhoto, background: v.hasCover, ...(v.username?.handle && { username: v.username.handle }), topics: v.topics.map((t) => ({ topic: t.word, searching: t.on })), time: clock(Date.now()), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        connection: v.state, ...(v.trouble && { trouble: v.trouble }), stay_visible: on(v.broadcast), hidden: on(v.hidden), let_anyone_follow: on(v.openFollow), ...(v.username && { requests_by_username: on(v.username.on) }),
+        counts: { contacts: persons.filter(isContact).length, groups: groups.length, followers: v.followers, supporters: v.supporters.length, posts: v.posts.length },
+        public_page: v.web ? { address: v.web.address, state: v.web.trouble ?? v.web.state } : "off", payments: v.pay ? { stripe: v.pay.test ? "added, test mode" : "added", currency: v.pay.currency.toUpperCase(), tips: on(v.tips), subscriptions: v.monthly?.on ? `${priceSaid(v.monthly.amount, v.pay.currency)} a month` : "off", ...(v.subscribers && { subscribers: v.subscribers.length ?? v.subscribers }), ...(v.pay.trouble && { trouble: v.pay.trouble }) } : "no Stripe key",
+        sharing: { places: v.sharing.places, upload_gb_a_day: v.sharing.upload, storage_gb: v.sharing.disk }, other_devices: { switch: on(v.phonesOn), devices: v.phones.map((p) => ({ id: ref("d", p.id), added: clock(p.at) })) }, ...(v.update && { update: { state: v.update.state, version: v.update.version, ...(v.update.next && { next: v.update.next }) } }),
+      };
+    },
+    file({ id, number = 1 }) {
+      if (String(id).startsWith("m_")) {
+        const met = findMessage(id) ?? stop("No such message");
+        if (met.m.once) stop("That was sent to be viewed once. Only the person can open it");
+        if (!met.m.media || met.m.gone) stop("That message holds no file");
+        return { ...met.m.media, have: met.m.media.have !== false, from: met.m.mine ? "me" : met.talk.name, at: { key: met.talk.at, id: met.m.media.id, said: true }, message: met.m, key: met.talk.at };
+      }
+      const x = findPost(id), m = x.p.media?.[number - 1];
+      if (x.p.locked) stop("That post hasn't been bought");
+      if (!m) stop("That post holds no such file");
+      return { ...m, have: x.mine || m.have !== false, from: x.mine ? "me" : nameOf(x.who ?? x.p), at: x.passed ? { shared: m.id } : { ...(x.who && { key: x.who.key }), id: m.id }, key: x.who?.key };
+    },
+  };
+}

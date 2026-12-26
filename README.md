@@ -33,6 +33,22 @@ The computer must stay on, with Moonlight running. If it restarts while a device
 
 A device counts as an open page only while its browser is showing it, so tick "Stay visible when the browser is closed" on the Privacy screen to stay online. There are no alerts on another device. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
 
+## Use it from an AI app
+
+You can run Moonlight by talking to an AI app on the same computer. Say "Catch me up", "Tell Mirren I'll be there at six" or "Find people interested in film photography". It works with an app that starts local MCP servers, such as Claude Code or the Claude desktop app. MCP is the standard way an AI app connects to other programs. AI apps on a phone or in a browser can't connect.
+
+1. In Settings, turn on "AI access".
+2. For Claude Code, copy the first line and run it in a terminal. For the Claude desktop app, open Settings, then Developer, then Edit Config. Paste the second line into that file, save it and start the app again. If the file already holds other servers, add only the `moonlight` part beside them.
+3. Ask the app to catch you up. Moonlight must be running.
+
+What the AI reads goes to the company that runs it, and may be kept there. That includes messages that later disappear from Moonlight. In Settings, or in a conversation's menu, you can leave a conversation out. The AI then can't read it, find it or act in it.
+
+Anything that sends, publishes, changes or deletes waits on Moonlight's own page. A card shows the person, the words, the audience, the price, and the file's name, folder and picture. Press Approve and Moonlight does what the card shows, once. A request ends after an hour, when you turn AI access off, when Moonlight stops, or when something it is about changes. "Messages and posts without asking" lets new messages, posts and stories in words alone go straight out. Everything else still waits, and so does every file.
+
+The AI can't approve its own requests or change AI access. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
+
+If you move the Moonlight folder or install Node somewhere else, copy the line again.
+
 ## How it works
 
 1. Each person's site runs on their own computer. It opens only on that computer, with their private link, and on devices they have added.
@@ -70,6 +86,7 @@ A device counts as an open page only while its browser is showing it, so tick "S
 33. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
 34. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
 35. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
+36. The AI app starts a small script, `src/ai-mcp.mjs`, which passes each request to the running Moonlight. The script reads a key from the file `ai.json` in Moonlight's folder. Moonlight makes a new key each time it starts and each time AI access is turned on. That key opens the AI's requests and nothing else. It is refused at the `.onion` address and from any web page.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -200,7 +217,10 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
-- Writing posts with Claude isn't built.
+- An AI app that can also read files or run commands on your computer could read your private link from Moonlight's folder and act without approval. Approval protects you from what others write to you, not from a program with the run of your computer.
+- The AI reads other people's words marked as theirs. A message written to trick it can still mislead what it tells you, so read each card before you approve it.
+- AI access has been tried on a Mac, with Claude Code connecting to it and a test program using the tools. It hasn't been tried on Windows or Linux, or in the Claude desktop app.
+- An AI app sees photos of up to 700 KB. It gets the name and size of a larger photo, a video or any other file, and can ask to save it in Downloads.
 - You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
