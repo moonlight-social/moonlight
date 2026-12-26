@@ -43,7 +43,7 @@ function markCarried(path) {
   if (process.platform === "win32") writeFileSync(`${path}:Zone.Identifier`, "[ZoneTransfer]\r\nZoneId=3\r\n");
 }
 
-const nodeNow = () => (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map((folder) => join(folder, process.platform === "win32" ? "node.exe" : "node")).find((path) => { try { return realpathSync(path) === realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
+export const nodeNow = () => (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map((folder) => join(folder, process.platform === "win32" ? "node.exe" : "node")).find((path) => { try { return realpathSync(path) === realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
 
 export function startAi({ folder, port, data, limits = {}, save, show, look, run, adopt, followers, bytesOf, hasRoom, tidyName, downloads, refuse }) {
   const kept = { on: false, free: false, out: [], ...data.ai }, asked = new Map(), waiters = new Set(), staged = join(folder, "asked"), file = join(folder, "ai.json"), lasts = limits.approvalLasts ?? LASTS;

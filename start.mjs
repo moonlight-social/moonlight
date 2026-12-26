@@ -6,17 +6,19 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { startSite } from "./src/site.js";
 import { RELEASE_KEY, startUpdates } from "./src/release.js";
+import { makeAgentFolder } from "./src/agent-folder.js";
 
 const port = Number(process.argv[3] ?? 8871), home = join(homedir(), ".moonlight"), before = join(homedir(), ".p2p_host");
 const taken = await new Promise((r) => { const s = connect(port, "127.0.0.1"); s.once("connect", () => { s.destroy(); r(true); }); s.once("error", () => r(false)); });
 if (taken) { console.error(`Something is already running on port ${port}. If it is Moonlight, stop it first with Ctrl+C.`); process.exit(1); }
 if (!process.argv[2] && !existsSync(home) && existsSync(before)) renameSync(before, home);
 const root = import.meta.dirname, releaseKey = process.env.MOONLIGHT_RELEASE_KEY ?? RELEASE_KEY, version = JSON.parse(readFileSync(join(root, "package.json"))).version;
-const folder = process.argv[2] ?? home, site = await startSite({
+const folder = process.argv[2] ?? home, fromGit = existsSync(join(root, ".git")), site = await startSite({
   folder, port,
-  updates: /^[0-9a-f]{64}$/.test(releaseKey) && !existsSync(join(root, ".git")) ? (changed, serve) => startUpdates({ folder, root, key: releaseKey, version, changed, serve }) : null,
+  updates: /^[0-9a-f]{64}$/.test(releaseKey) && !fromGit ? (changed, serve) => startUpdates({ folder, root, key: releaseKey, version, changed, serve }) : null,
   restart: async () => { await site.stop(); process.exit(75); },
 });
+if (!fromGit) try { makeAgentFolder({ root, folder }); } catch (e) { console.error(`The Moonlight agent's files couldn't be written: ${e.message}`); }
 console.log(`Moonlight is running. Open it with your private link: ${site.url}/#key=${site.key}`);
 if (process.env.MOONLIGHT_OPEN) {
   const file = join(folder, "open.html"), link = `http://127.0.0.1:${port}/#key=${site.key}`, byTicket = process.platform === "linux";
