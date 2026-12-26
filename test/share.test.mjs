@@ -114,15 +114,22 @@ test("a paid post is shared locked, and 0.7.0 copies keep working and learn noth
   for (const place of [isla.folder, fergus.folder, folder]) for (const secret of ["the-secret-caption", media, hash, String(video.length), video.subarray(300_000, 300_100)]) assert.ok(!holds(place, secret));
   assert.ok(holds(mirren.folder, "the-secret-caption") && holds(mirren.folder, video.subarray(300_000, 300_100)), "which are found where they belong");
   for (const secret of ["the-secret-caption", media, hash]) assert.ok(!JSON.stringify(mirren.saved().passing).includes(secret), "and not in what Mirren passes on");
+
+  await rowan.do("share", { key: m.pub, on: false });
+  await until(() => !isla.site.view().shared.length && !fergus.site.view().shared.length && !bought().share, "Rowan takes Mirren's access away, and the share and its button go");
+  assert.equal(bought().text, "the-secret-caption", "though Mirren keeps what they bought");
+  assert.deepEqual(await refused(mirren, "pass-on", { key: r.pub, post: bought().id }), [409, "Sharing is off for this post"]);
 });
 
 test("a changed, forged or replayed share from a hostile copy is refused, and one person can push only so much", { timeout: 600_000 }, async (t) => {
-  const make = await crowd(t, PORT + 20), [r, m, i, a, x] = await keysFor(5), net = await joinHolepunch();
-  const [rowan, isla] = await Promise.all([make("Rowan", { me: r, ...knows(["Isla", i, { mayPhoto: false }]) }), make("Isla", { me: i, ...knows(["Rowan", r], ["Mallory", m]) })]);
+  const make = await crowd(t, PORT + 20), [r, m, i, a, x, n] = await keysFor(6), net = await joinHolepunch();
+  const [rowan, isla] = await Promise.all([make("Rowan", { me: r, ...knows(["Isla", i, { mayPhoto: false }]) }), make("Isla", { me: i, ...knows(["Rowan", r], ["Mallory", m], ["Nell", n]) })]);
   const photo = film(300_000), other = film(300_000);
   let sends = [], file = photo, asked = 0;
   const mallory = await lineTo(net, m, i.pub, (value) => (value.ask === "posts" ? [{ ok: true, posts: [], shares: sends }] : value.ask === "shared" ? (asked++, [{ ok: true }, file.subarray(value.from, value.from + 400_000)]) : [{ ok: true }]));
-  t.after(async () => { await mallory.stop(); await net.stop(); });
+  let larger = [];
+  const nell = await lineTo(net, n, i.pub, (value) => [value.ask === "posts" ? { ok: true, posts: [], shares: larger } : { ok: true }]);
+  t.after(async () => { await Promise.all([mallory.stop(), nell.stop()]); await net.stop(); });
   await rowan.post("First words", photo, { share: true });
   await rowan.post("Never allowed");
   const passNow = () => { const { said, text, sign } = rowan.saved().posts.find((p) => p.pass).pass; return { said, text, sign, at: Date.now(), hops: 1 }; };
@@ -171,7 +178,15 @@ test("a changed, forged or replayed share from a hostile copy is refused, and on
   await mallory.ask({ ask: "news" });
   await until(() => view().includes("Small 0"), "a flood arrives");
   assert.deepEqual([view().length, view().filter((text) => text.startsWith("Large")).length], [30, 4], "30 posts, and 180 MB of files");
-  step("done");
+  const small = sends.slice(6, 9).map((one) => JSON.parse(one.said).id);
+  larger = await Promise.all(small.map((id, k) => passBy(x, { id, rev: Date.now() + 1000, media: [large()] }, `Grown ${k}`)));
+  await until(() => nell.open(), "a second hostile copy is there");
+  await nell.ask({ ask: "hello", name: "Nell", shares: true });
+  await nell.ask({ ask: "news" });
+  await until(() => view().includes("Grown 2"), "and sends newer versions of three small ones, each with a large file");
+  const held = isla.saved().people[m.pub].relayed.flatMap((one) => JSON.parse(one.said).media).reduce((sum, one) => sum + one.size, 0);
+  step(`${held / 1e6} MB from Mallory`);
+  assert.ok(held <= 200_000_000, "which doesn't raise what Mallory may push");
 });
 
 test("a post shared by two people shows once, never beside the original, and blocking its author hides it", { timeout: 600_000 }, async (t) => {
@@ -205,6 +220,18 @@ test("a post shared by two people shows once, never beside the original, and blo
   assert.deepEqual([isla.site.view().shared, barred.name], [[], "Rowan"]);
   await isla.do("unblock", { key: barred.key });
   await until(() => shared(isla, "The ferry")?.sharers.length === 2, "unblocked, it is back");
+  await rowan.post("The quay", null, { share: true });
+  await until(() => [mirren, finn].every((one) => postOf(one, r.pub, "The quay")?.share), "Mirren and Finn may share another post");
+  await passOn(mirren, r.pub, "The quay");
+  await finn.stop();
+  const quay = rowan.site.view().posts[0].id;
+  await rowan.do("post-edit", { id: quay, text: "The quay", share: false });
+  await until(() => !postOf(mirren, r.pub, "The quay").share, "Rowan withdraws it while Finn is away");
+  await rowan.stop();
+  await finn.start();
+  await until(() => !postOf(finn, r.pub, "The quay").share, "Finn hears of it from Mirren, with Rowan away, and the button goes");
+  assert.deepEqual(await refused(finn, "pass-on", { key: r.pub, post: quay }), [409, "Sharing is off for this post"]);
+
   await mirren.do("block", { key: r.pub });
   await until(() => shared(isla, "The ferry")?.sharers.join() === a.pub, "Mirren blocks Rowan, and stops sharing the post");
   assert.equal(mirren.site.view().shared.length, 0);
@@ -232,6 +259,7 @@ test("a follower shares a creator's post, their supporter carries it while both 
   await Promise.all([rowan.start(), mirren.start()]);
   await rowan.do("share", { key: m.pub, on: false });
   await until(() => [ailsa, fergus, isla].every((one) => !one.site.view().shared.length), "Rowan takes Mirren's access away, and it leaves all three", 240);
+  assert.equal(postOf(mirren, r.pub, "The estuary at dusk")?.share, undefined, "nor can Mirren share it again");
 });
 
 const lookAtShares = async () => {

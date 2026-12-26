@@ -122,6 +122,11 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
   const stands = (told) => { const mark = horizon().newest.get(placeOf(told)) ?? 0; return !told.gone && (mark > 0 ? told.rev >= mark : told.rev > -mark); };
   const sameFiles = (a, b) => JSON.stringify(a.media.map((m) => m.hash)) === JSON.stringify(b.media.map((m) => m.hash));
 
+  const sizeOf = (told) => told.media.reduce((sum, m) => sum + m.size, 0);
+  const within = (list) => { let room = BYTES_EACH; return list.filter((one) => { const size = sizeOf(facts(one)); return size <= room && ((room -= size), true); }); };
+  const mayPass = (pass) => { const told = facts(pass); return stands(told) && !isHidden(told); };
+  const unmark = (person, over) => { if (person?.posts?.some((post) => post.pass && over(post.pass))) person.posts = person.posts.map(({ pass, ...post }) => (pass && !over(pass) ? { ...post, pass } : post)); };
+
   function hear(key, pass) {
     const told = facts(pass), at = placeOf(told), person = data.people[key], before = person.heard?.[at] ?? 0;
     if (told.rev > Math.abs(before) || (told.gone && told.rev === before)) {
@@ -131,7 +136,8 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
     }
     const newer = (one) => { const old = facts(one); return placeOf(old) === at && (old.rev < told.rev || (told.gone && old.rev === told.rev)); };
     const renewed = (list) => list.flatMap((one) => (!newer(one) ? [one] : told.gone ? [] : [{ ...one, ...pass }]));
-    for (const other of Object.values(data.people)) if (other.relayed?.some(newer)) other.relayed = renewed(other.relayed);
+    for (const other of Object.values(data.people)) if (other.relayed?.some(newer)) other.relayed = within(renewed(other.relayed));
+    for (const other of Object.values(data.people)) unmark(other, newer);
     if (!passing.mine.some(newer)) return false;
     passing.mine = renewed(passing.mine).filter((one) => placeOf(facts(one)) !== at || sameFiles(facts(one), told) );
     if (told.gone) keepGone(pass);
@@ -155,7 +161,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
       carried.set(at, told.gone ? 0 : hops);
       const now = stands(told) ? pass : !told.gone && old && stands(facts(old)) ? old : null;
       if (!now || isHidden(told) || live.length === LIVE_MAX) continue;
-      const size = facts(now).media.reduce((sum, m) => sum + m.size, 0);
+      const size = sizeOf(facts(now));
       if (size > room) continue;
       room -= size;
       live.push({ said: now.said, text: now.text, sign: now.sign, at: Math.min(Number.isFinite(one.at) ? one.at : Date.now(), old?.at ?? Infinity, Date.now()), hops });
@@ -190,7 +196,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
     checking.set(key, false);
     try {
       const { signs } = data.people[key] ?? {}, have = {};
-      for (const one of signs ? [...passing.mine, ...Object.values(data.people).flatMap((person) => person.relayed ?? [])] : []) { const told = facts(one); if (told.by === signs) have[told.id] = Math.abs(horizon().newest.get(placeOf(told)) ?? told.rev); }
+      for (const one of signs ? [...passing.mine, ...Object.values(data.people).flatMap((person) => person.relayed ?? []), ...(data.people[key].posts ?? []).flatMap((post) => post.pass ?? [])] : []) { const told = facts(one); if (told.by === signs) have[told.id] = Math.abs(horizon().newest.get(placeOf(told)) ?? told.rev); }
       const ids = Object.entries(have).slice(0, ASKED_MAX);
       if (!ids.length || !isHere(key)) return;
       const answer = await askThem(key, { ask: "shares", have: Object.fromEntries(ids) }), person = data.people[key];
@@ -238,6 +244,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
 
   function dropFrom(key) {
     const person = data.people[key], kept = passing.mine.filter((one) => one.via !== key), mineToo = kept.length < passing.mine.length;
+    unmark(person, () => true);
     if (!person?.relayed?.length && !mineToo) return;
     if (person) delete person.relayed;
     passing.mine = kept;
@@ -257,7 +264,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
     let pass, via, hops = 1;
     if (key) {
       const person = data.people[key], from = person?.posts?.find((one) => one.id === post);
-      if (!from?.pass) refuse(409, "Sharing is off for this post");
+      if (!from?.pass || !mayPass(from.pass)) refuse(409, "Sharing is off for this post");
       ({ pass } = from);
       via = key;
       for (const [n, m] of facts(pass).media.entries()) {
@@ -270,7 +277,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
       }
     } else {
       const [best] = copiesOf(`${by}:${id}`);
-      if (!best || isHidden(facts(best.one)) || !stands(facts(best.one))) refuse(404, "That post has gone");
+      if (!best || !mayPass(best.one)) refuse(404, "That post has gone");
       if (best.one.hops >= HOPS_MAX) refuse(409, "This post can't be shared further");
       const { said, text, sign: given } = best.one;
       pass = { said, text, sign: given };
@@ -278,6 +285,7 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
       via = best.key;
       hops = best.one.hops + 1;
     }
+    if (!mayPass(pass)) refuse(409, "Sharing is off for this post");
     const at = placeOf(facts(pass));
     if (isMine(at)) return;
     passing.mine = [{ ...pass, at: Date.now(), via, hops }, ...passing.mine].slice(0, LIVE_MAX);
