@@ -43,3 +43,15 @@ test("a listener whose first announcement went to the wrong computers is found s
   t.after(() => calling.stop());
   await until(() => opened.size === 2, "both ends open", 120);
 });
+
+test("a creator whose first announcement went to the wrong computers is found by a follower soon after", { timeout: 180_000 }, async (t) => {
+  const [home, away] = await Promise.all([joinHolepunch(), joinHolepunch()]);
+  let entered = false, trying = true;
+  t.after(() => { trying = false; return Promise.all([home.stop(), away.stop()]); });
+  const creator = pairOfKeys(randomBytes(32)), follower = pairOfKeys(randomBytes(32));
+  await announceFarAwayOnce(home.dht, creator.publicKey);
+  const door = await home.open(creator, { most: 1, waiting: 0, onCaller: () => (entered = true) });
+  t.after(() => door.stop());
+  (async () => { while (trying && !entered) (await away.call(creator.publicKey, follower))?.destroy(); })();
+  await until(() => entered, "the follower gets in", 120);
+});
