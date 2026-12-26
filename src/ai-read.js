@@ -24,8 +24,8 @@ export function lensOn({ v, data, salt, out }) {
   const ref = (kind, ...parts) => `${kind}_${createHash("sha256").update(JSON.stringify([salt, kind, ...parts])).digest("hex").slice(0, 12)}`;
   const persons = v.people.filter((p) => seenBy(p.key)), sites = v.sites.filter((p) => seenBy(p.key)), leftNames = new Set([...v.people, ...v.blocked].filter((p) => !seenBy(p.key)).flatMap((p) => [p.name, nameOf(p)]).filter(Boolean).map(low));
   const groups = v.groups.filter((g) => seenBy(g.id)).map((g) => {
-    const writers = g.mine ? new Map(data.groups[g.id].messages.map((m) => [m.id, m.by])) : null, messages = g.messages.filter((m) => m.mine || (writers ? seenBy(writers.get(m.id)) : !leftNames.has(low(m.name ?? ""))));
-    return { ...g, messages, unread: Math.min(g.unread, messages.filter((m) => !m.mine).length), present: g.names.filter((name, i) => (g.mine ? seenBy(g.members[i]) : !leftNames.has(low(name ?? "")))) };
+    const { host } = data.joined[g.id] ?? {}, writers = new Map(g.mine ? data.groups[g.id].messages.map((m) => [m.id, m.by]) : data.joined[g.id].messages.filter((m) => m.host).map((m) => [m.id, host])), messages = g.messages.filter((m) => m.mine || (writers.has(m.id) ? seenBy(writers.get(m.id)) : !leftNames.has(low(m.name ?? ""))));
+    return { ...g, messages, unread: Math.min(g.unread, messages.filter((m) => !m.mine).length), present: g.names.filter((name, i) => (g.mine || i === 0 ? seenBy(g.mine ? g.members[i] : host) : !leftNames.has(low(name ?? "")))) };
   });
   const kindNow = (p) => (p.follower ? "follower" : p.following ? "following" : "contact");
   const pools = () => [

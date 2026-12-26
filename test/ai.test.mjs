@@ -16,12 +16,13 @@ const folderFor = () => mkdtempSync(join(tmpdir(), "moonlight-test-"));
 const said = (text, more = {}) => ({ id: randomUUID(), mine: false, text, at: Date.now() - 60_000, ...more });
 
 async function rowan(t, port, more = {}, limits = {}) {
-  const folder = folderFor(), pictures = folderFor(), [me, mirren, ailsa] = await Promise.all([newKeys(), newKeys(), newKeys()]), group = randomUUID(), quiet = randomUUID();
+  const folder = folderFor(), pictures = folderFor(), [me, mirren, ailsa] = await Promise.all([newKeys(), newKeys(), newKeys()]), group = randomUUID(), quiet = randomUUID(), far = randomUUID();
   const known = (name, messages, rest = {}) => ({ name, text: `${name}'s words`, mayPhoto: true, shares: true, messages, posts: [], ...rest });
   writeFileSync(join(folder, "data.json"), JSON.stringify({
     ownerKey: randomUUID(), me, name: "Rowan", page: { title: "Boats", text: "Film and small boats" },
     people: { [mirren.pub]: known("Mirren", [said("Are you coming at six?")]), [ailsa.pub]: known("Ailsa", [said("A quiet word about six")]) },
     groups: { [group]: { name: "Rowing club", members: [mirren.pub, ...more.rowers?.(ailsa.pub) ?? []], messages: more.rowers ? [{ id: randomUUID(), by: ailsa.pub, text: "Ailsa rows at six", at: Date.now() - 6000 }, { id: randomUUID(), by: mirren.pub, text: "Mirren rows at six", at: Date.now() - 5500 }] : [] }, [quiet]: { name: "Quiet corner", members: [ailsa.pub], messages: [{ id: randomUUID(), by: ailsa.pub, text: "Six by the wall", at: Date.now() - 5000 }] } },
+    joined: more.rowers ? { [`${ailsa.pub}:${far}`]: { host: ailsa.pub, id: far, name: "Harbour walk", names: ["Mirren", "Ailsa"], messages: [{ id: randomUUID(), host: true, text: "Ailsa hosts at six", at: Date.now() - 6000 }, { id: randomUUID(), name: "Ailsa", text: "Ailsa again at six", at: Date.now() - 5900 }, { id: randomUUID(), name: "Mirren", text: "Mirren walks at six", at: Date.now() - 5800 }] } } : {},
     posts: [{ id: randomUUID(), rev: 1, at: Date.now() - 9000, text: "Low water at six", media: [], comments: [{ id: randomUUID(), by: mirren.pub, text: "Lovely", at: Date.now() - 4000 }, { id: randomUUID(), by: ailsa.pub, text: "Six again", at: Date.now() - 3000 }] }],
     pay: { key: SECRET, currency: "gbp", test: true, tips: false }, ...more,
   }));
@@ -134,10 +135,10 @@ test("a conversation left out can't be read, found or acted in", { timeout: 60_0
   await ok(site, "ai-leave-out", { key: one.quiet, on: true });
   assert.equal((await one.approve(waits.id)).status, 409, "what was waiting there stops");
   const post = (await ai.use("read_posts", { whose: "mine" })).posts[0];
-  const all = JSON.stringify([await ai.use("catch_up", { hours: 720 }), await ai.use("search", { words: "six" }), await ai.use("people"), await ai.use("people", { list: "groups" }), await ai.use("read_posts", { id: post.id }), await ai.use("read_posts"), await ai.use("my_moonlight"), await ai.use("read_conversation", { with: "Rowing club" }), await ai.use("send_message", { to: "Rowing club", text: "Out at six" })]);
+  const all = JSON.stringify([await ai.use("catch_up", { hours: 720 }), await ai.use("search", { words: "six" }), await ai.use("people"), await ai.use("people", { list: "groups" }), await ai.use("read_posts", { id: post.id }), await ai.use("read_posts"), await ai.use("my_moonlight"), await ai.use("read_conversation", { with: "Rowing club" }), await ai.use("read_conversation", { with: "Harbour walk" }), await ai.use("send_message", { to: "Rowing club", text: "Out at six" })]);
   assert.deepEqual(one.waiting().at(-1).card.rows, [["People", "Mirren, Ailsa"]], "the card still tells the person everyone who gets it");
   assert.doesNotMatch(all, /Ailsa|quiet word|Quiet corner|by the wall|Six again/);
-  assert.match(all, /Mirren rows at six/);
+  for (const words of [/Mirren rows at six/, /Mirren walks at six/]) assert.match(all, words);
   assert.match(all, /Lovely/, "the rest is still there");
   const missing = (who) => `Nobody here is called "${who}". They may be left out of AI access, or not found yet`;
   assert.equal(await ai.refused("read_conversation", { with: "Nobody" }), missing("Nobody"));
