@@ -1,6 +1,7 @@
 import { subscribeOn } from "/subscribe.js";
 import { tipsOn } from "/tip.js";
 import { isWebAddress, sitesOn } from "/sites.js";
+import { sharesOn } from "/share.js";
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
@@ -56,6 +57,7 @@ const PATHS = {
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.4"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', call: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>', video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>', videooff: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3M3 3l18 18"/>', shrink: '<path d="M6 9l6 6 6-6"/>', open: '<path d="M6 15l6-6 6 6"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>', play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
   clip: '<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.6 1.6 0 0 1-2.3-2.3L15 7.3"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>', down: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
+  share: '<path d="M9.5 3.5L6 7l3.5 3.5M6 7h9.5A3.5 3.5 0 0 1 19 10.5V12M14.5 20.5L18 17l-3.5-3.5M18 17H8.5A3.5 3.5 0 0 1 5 13.5V12"/>', block: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   once: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.4"/><path d="M10.5 9.5L12.5 8v8"/>', timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   heart: '<path fill="currentColor" d="M12 20C5 14.6 3.5 11.8 3.5 9a4.4 4.4 0 0 1 8.5-1.6A4.4 4.4 0 0 1 20.5 9c0 2.8-1.5 5.6-8.5 11z"/>',
@@ -530,7 +532,7 @@ function mediaOf(key, m, said) {
   if (url) return video ? h("video", { class: "media", src: url, controls: true, preload: "metadata", playsInline: true }) : h("img", { class: "media", src: url, alt: "Photo" });
   if (url === undefined) {
     blobs.set(id, "");
-    call("media-get", { key, id: m.id, ...(said && { said: true }) }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) blobs.set(id, URL.createObjectURL(b)); ui.loaded++; render(); });
+    call("media-get", m.shared ? { shared: m.id } : { key, id: m.id, ...(said && { said: true }) }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) blobs.set(id, URL.createObjectURL(b)); ui.loaded++; render(); });
   }
   return h("div", { class: "media wait" });
 }
@@ -567,9 +569,9 @@ function lockedBody(p, who) {
 }
 function rewrite(p) {
   const text = h("textarea", { "data-keep": `rewrite ${p.id}`, rows: Math.min(12, Math.max(3, p.text.split("\n").length)), maxLength: 5000, "aria-label": "Post text", value: p.text }), title = p.price ? h("input", { type: "text", "data-keep": `retitle ${p.id}`, maxLength: 80, value: p.title }) : null;
-  const done = () => { ui.rewriting = null; ui.reaching = null; render(); }, open = ui.reaching ?? p.public === true;
-  return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value, ...(!p.subscribers && { public: open }) })) done(); } },
-    title ? field("Title", title) : null, text, p.subscribers ? null : audience(open ? FOR_ALL : FOR_KNOWN, (now) => { ui.reaching = now === FOR_ALL; render(); }), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
+  const sharing = ui.sharing?.id === p.id ? ui.sharing.on : p.sharing, done = () => { ui.rewriting = ui.reaching = ui.sharing = null; render(); }, open = ui.reaching ?? p.public === true;
+  return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value, ...(!p.subscribers && { public: open, share: sharing }) })) done(); } },
+    title ? field("Title", title) : null, text, p.subscribers ? null : audience(open ? FOR_ALL : FOR_KNOWN, (now) => { ui.reaching = now === FOR_ALL; render(); }), p.subscribers ? null : passing.tick(sharing, (on) => { ui.sharing = { id: p.id, on }; render(); }), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
 }
 function post(p, who) {
   const by = who ?? { key: "me", name: s.name || "You" }, open = who?.page ? () => pagesNow.visit(who) : who ? () => toContact(who.key) : () => go("pages");
@@ -583,7 +585,7 @@ function post(p, who) {
     p.locked ? lockedBody(p, who) : null,
     p.text && (who || ui.rewriting !== p.id) ? h("p", { class: "body", text: p.text }) : null,
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
-    who?.page ? null : p.locked ? (who?.tips ? h("div", { class: "react" }, tip.small(who)) : null) : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null), who?.tips ? tip.small(who) : null),
+    who?.page ? null : p.locked ? (who?.tips || p.share ? h("div", { class: "react" }, who?.tips ? tip.small(who) : null, passing.button(p, who)) : null) : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null), who?.tips ? tip.small(who) : null, passing.button(p, who)),
     talk ? h("div", { class: "talk" },
       (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), supporterMark(c), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
@@ -592,6 +594,7 @@ function post(p, who) {
 const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
 const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
 const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
+const passing = sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money, mediaOf, toContact, personOf: (key) => s?.people.find((p) => p.key === key), ui, render: () => render() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -761,7 +764,7 @@ async function share() {
     media.push((await r.json()).id);
     if (make !== m) return;
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(m.public && { public: true }), ...(m.subscribers && { subscribers: true }), ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(m.file && { name: m.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(!m.subscribers && { share: m.sharing ?? s.allowShare }), ...(m.public && { public: true }), ...(m.subscribers && { subscribers: true }), ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) return failed(r);
   if (m.re) ui.writing = null;
@@ -825,7 +828,7 @@ function drawMaker() {
     bar = [back(() => { if (m.outUrl !== m.url) URL.revokeObjectURL(m.outUrl); if (m.asIs) drop(); m.out = m.outUrl = null; m.step = m.file ? "frame" : "pick"; drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
     body = h("div", { class: `write ${m.out && !m.asIs ? "" : "solo"}` }, m.asIs ? h("div", { class: "file" }, fileIcon(m.file.type, m.file.name), h("div", { class: "grow" }, h("strong", { text: m.file.name }), h("small", { text: sizeOf(m.file.size) }), hidesPlace(m.file) ? h("small", { text: "Keeps hidden details, such as location" }) : null)) : m.out ? h("div", { class: "stage" }, m.video ? h("video", { src: m.outUrl, controls: true, playsInline: true }) : h("img", { src: m.outUrl, alt: "Your photo" })) : null,
       h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
-        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : [...reaching(m), m.subscribers ? null : pricing(m)]].flat()));
+        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : m.out ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : m.out ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : [...reaching(m), ...(m.subscribers ? [] : [pricing(m), passing.tick(m.sharing ?? s.allowShare, (on) => { m.sharing = on; }, m.busy)])]].flat()));
   }
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
     m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
@@ -836,16 +839,17 @@ function drawMaker() {
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: () => openMaker() }, ico("plus", 18), "New post");
 const seek = () => h("input", { type: "search", "data-keep": "query", placeholder: "Search", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
 const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.title ?? ""} ${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
-const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => post(p, who)) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
+const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => (p.sharers ? passing.post(p, route.name === "pages") : post(p, who))) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
 const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
 const which = () => h("div", { class: "seg", role: "group", "aria-label": "Posts" }, [["feed", "All posts"], ["pages", "Your posts"]].map(([name, label]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: label, onclick: () => go(name) })));
+const byTime = ([a], [b]) => (b.sharedAt ?? b.at) - (a.sharedAt ?? a.at);
 function feed() {
-  const all = [...s.posts.map((p) => [p, null]), ...[...s.people, ...s.sites].flatMap((who) => (who.posts ?? []).map((p) => [p, who]))].sort((a, b) => b[0].at - a[0].at);
+  const all = [...s.posts.map((p) => [p, null]), ...[...s.people, ...s.sites].flatMap((who) => (who.posts ?? []).map((p) => [p, who])), ...passing.seen(s.shared.filter((p) => p.sharers.length && !p.original))].sort(byTime);
   if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), h("p", { class: "last", text: "No posts yet" })));
   return h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), posts(all)));
 }
 const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), note(), access(),
-  posts(s.posts.map((p) => [p, null])), shared()));
+  posts([...s.posts.map((p) => [p, null]), ...passing.seen(s.shared.filter((p) => p.mine))].sort(byTime)), shared()));
 
 async function loadTheirs(key) {
   ui.theirs[key] = { loading: true }; render();
@@ -865,7 +869,7 @@ function theirs() {
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
       : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` }), p.subscription ? h("div", { class: "acts" }, subscribe.button(p)) : null]
         : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips || p.monthly || p.subscription ? h("div", { class: "acts" }, subscribe.button(p), p.tips ? tip.wide(p) : null) : null)),
-    posts((p.posts ?? []).map((x) => [x, p]))));
+    posts([...(p.posts ?? []).map((x) => [x, p]), ...passing.seen(s.shared.filter((x) => x.sharers.includes(p.key) && !x.original))].sort(byTime))));
 }
 
 async function moreFollowers(query, from = 0) {

@@ -9,7 +9,7 @@ import { isAuthor, isHex, tagOf } from "./signed.js";
 const EVERY = 30 * 60_000, SETTLES = 45_000, CARRIED = 6, HELD_MOST = 200_000_000, SITES_MOST = 200, LOST_AFTER = 2, AT_ONCE = 4, ASK_FIRST = 3000, ASK_SLOWEST = 5 * 60_000, FILE_TRIES = 3;
 const SAYS = { gone: "There's no Moonlight page there", lost: "There's no page at that address", away: "That page didn't answer. Try again.", moved: "There's no Moonlight page there", large: "That page can't be read", near: "That isn't a web address" };
 
-export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, refuse }) {
+export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, refuse }) {
   const { pageEvery = EVERY, pageSettles = SETTLES } = limits, get = pageGetter(from), dir = join(folder, "pages"), reading = new Map(), tags = new Map(), due = new Map(), asks = new Map(), stop = new AbortController();
   data.sites ??= {};
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -123,6 +123,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
       const isNew = !data.people[key];
       if (isNew) data.people[key] = { name: site.name, text: site.text, mayPhoto: false, messages: [], following: true, visits };
       data.people[key].signs = site.by;
+      signed();
       pairUp(site, key);
       if (isNew) flock().visit(key);
     } finally {
@@ -171,11 +172,12 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
   function learn(key, { signs, page }) {
     const person = data.people[key];
     if (!person || !isAuthor(key, signs) || (person.signs && person.signs !== signs.by)) return;
-    if (!isContact(key)) { person.signs = signs.by; return; }
+    if (!isContact(key)) { person.signs = signs.by; signed(); return; }
     const known = data.sites[signs.by];
     if (known && known.who !== tagFor(key)) return;
     const { by } = signs, address = tidyAddress(page), before = JSON.stringify([person.signs, data.sites[by]?.key, data.sites[by]?.told]);
     person.signs = by;
+    signed();
     if (address && (known || Object.keys(data.sites).length < SITES_MOST)) {
       const site = (data.sites[by] ??= { by, who: tagOf(key), address });
       if (site.key !== key) pairUp(site, key);

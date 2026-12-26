@@ -63,6 +63,13 @@ A device counts as an open page only while its browser is showing it, so tick "S
 26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
 27. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
 28. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
+29. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
+30. Pressing Share passes the post to the sharer's own connections and followers. They see it in Home with the author's name and "Shared by" the sharer. Pressing it again takes it back. A post that several people share shows once, and not at all beside the original. Someone who receives a shared post can share it on, up to eight people away from the author. When one person in that line takes it back, it goes from everyone who got it through them.
+31. The sharer's computer keeps a copy of a shared post and its file, so readers get it while the author is offline. Supporters of the sharer carry it to the sharer's followers.
+32. The author's computer signs the text, files, name, date and price of a post that may be shared. A reader's computer refuses a copy in which any of these has changed, and an older version of one it has already seen. When the author edits or deletes the post, or unticks "Allow sharing", the sharer's computer hears of it the next time it reaches the author's. It then passes the change on to the readers.
+33. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
+34. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
+35. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -98,6 +105,7 @@ Your computer reads the page only when neither the creator nor a supporter gives
 
 An edit or a deletion reaches you by whichever route is first, and an older copy can't undo it. A post changed from Public to "Connections and followers" stays with a follower who has it, and goes from someone who only follows the page. If the page is turned off, its posts go from people who only follow the page.
 
+## Sell a post
 
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
@@ -155,7 +163,6 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - When a follower's subscription ends, the 50 newest subscriber posts are sent again to every other subscribed follower, in the new feed.
 - Moonlight keeps your 50 newest subscriber posts on a subscriber's computer, besides the 50 newest others.
 - Someone on a version without subscriptions sees no Subscribe button and gets no subscriber post.
-
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
@@ -206,6 +213,12 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - Moonlight keeps up to 500 MB of the photos and videos that arrive by themselves from one person's messages. After that, each new one waits for Download.
 - Moonlight takes no file that would leave less than 500 MB free on the disk.
+- A shared post can't always be recalled. A copy stays with a reader until their computer hears from the sharer's, or from a supporter of the sharer. If the sharer's computer never reaches the author's again, the sharer and their readers keep the last version. A screenshot stays, and someone running changed software could keep a copy or go on passing it out.
+- Taking a sharer's access away ends their share the next time their computer reaches the author's. Blocking them doesn't, because their computer then can't reach the author's at all.
+- One person's shared posts reach a reader up to 30 at a time, with up to 200 MB of files. Sharing a thirty-first drops the oldest.
+- The author isn't told who shared a post.
+- Readers of a shared post can tell which other shared posts have the same author, even if that author changes their name.
+- Someone on a version before this one sees no Share button and no shared posts. Everything else still works between them.
 - Disappearing messages, view once and stories don't stop a screenshot, and someone running changed software could keep a copy.
 - Someone on a version before 0.7.0 gets no disappearing message, view-once photo or story. Those messages wait on the sender's computer until they update.
 - A disappearing message is deleted from a computer only while Moonlight runs there. One that is due while it is closed goes the next time it starts. The sender's copy counts from when their computer hears that the message was seen.

@@ -9,7 +9,7 @@ import sodium from "sodium-universal";
 import { opening, seal, SEALED_MORE, sealing } from "./seal.js";
 
 const LIST_WITHIN = 20_000, LOOK_AGAIN = 5_000, LOOK_SLOWEST = 60_000, REDIAL = 5_000, REDIALS = 5, SHORT_AFTER = 10_000, NEWEST = 500, READERS = 256, NOT_HERE = 1;
-const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 100, LIST_MOST = 200_000_000, OFFSET_MOST = 2 ** 31;
+const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 150, LIST_MOST = 200_000_000, OFFSET_MOST = 2 ** 31;
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const storeIn = (folder) => { mkdirSync(folder, { recursive: true, mode: 0o700 }); chmodSync(folder, 0o700); return new Corestore(folder); };
 const oneAtATime = () => { let last = Promise.resolve(); return (work) => (last = last.catch(() => {}).then(work)); };

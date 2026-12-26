@@ -64,10 +64,10 @@ export function joinPosts({ posts: told = [], rev = 0, whole = true }, list) {
   const kept = told.filter((post) => post.bought || !((gone.get(post.id) ?? 0) > (post.rev ?? 0))).map((post) => {
     const page = onPage.get(post.id);
     if (!page) return post;
-    const media = post.media.map((m) => (m.have || !page.media.some((one) => one.id === m.id && one.have) ? m : { ...m, have: true }));
+    const { pass: _, ...rest } = post, media = post.media.map((m) => (m.have || !page.media.some((one) => one.id === m.id && one.have) ? m : { ...m, have: true }));
     if (page.rev <= (post.rev ?? 0)) return { ...post, media };
-    if (page.locked) return { ...post, media, title: page.title, price: page.price, rev: page.rev };
-    return { ...post, media, text: page.text, public: true, rev: page.rev, ...(page.edited && { edited: true }) };
+    if (page.locked) return { ...rest, media, title: page.title, price: page.price, rev: page.rev };
+    return { ...rest, media, text: page.text, public: true, rev: page.rev, ...(page.edited && { edited: true }) };
   });
   const more = list.posts.filter((post) => !had.has(post.id) && (list.rev > rev || (!whole && post.at < oldest)));
   return [...kept, ...more.map(asPost)].sort((a, b) => b.at - a.at);
