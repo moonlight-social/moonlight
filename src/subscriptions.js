@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CURRENCIES, isCustomerPage, isPayPage, isTestPage, PRICE_MAX, StripeTrouble, tidyPrice } from "./stripe.js";
 
 const DAY = 86_400_000, GRACE = 3 * DAY, SETTLES = 3 * 3_600_000, A_RUN = 100, WHEN_HERE = 3_600_000, WHEN_ASKED = 15_000, AFTER_TROUBLE = 60_000, LOOKED_LATELY = 5_000, WAITS_FOR = 15 * 60_000;
-const REFUSED = [400, 401, 403, 404], STATES = ["active", "ending", "late", "held"];
+const REFUSED = [400, 401, 403, 404], GONE = [400, 404], STATES = ["active", "ending", "late", "held"];
 const NOT_OPEN = { ok: false, closed: true };
 
 export function readAnswer({ status, began, start, end, cancelAt, endedAt, reason }, paidBefore, now) {
@@ -26,12 +26,13 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
   const place = (key) => `subscription:${key}`, has = (sale) => data.subscribing.includes(sale), drop = (sale) => { data.subscribing = data.subscribing.filter((x) => x !== sale); };
   const offer = () => (data.pay?.monthly?.on ? data.pay.monthly : null);
   const isOpen = (sub, now = Date.now()) => now < sub.ends || (sub.state !== "over" && sub.checked < sub.ends && Boolean(data.pay));
-  const mine = (key) => data.subscriptions.filter((sub) => sub.key === key), reads = (key) => mine(key).some((sub) => isOpen(sub));
+  const mine = (key) => data.subscriptions.filter((sub) => sub.key === key), reads = (key) => mine(key).some((sub) => sub.open);
   const listed = (sale) => ({ at: place(sale.key), key: sale.key, sale, held: () => has(sale), drop: () => drop(sale), paid: (session) => received(sale, session) });
 
   function received(sale, session) {
     if (!has(sale)) return;
     drop(sale);
+    for (const other of data.subscribing) if (other.key === sale.key && !other.off) stop(other);
     const { key, amount, currency } = sale, id = session.subscription;
     if (typeof id !== "string" || data.subscriptions.some((sub) => sub.id === id)) return void save();
     const now = Date.now(), sub = { key, id, amount, currency, page: data.pay?.monthly?.page, state: "active", paid: now, renews: now, ends: now + GRACE, checked: 0, tried: 0, open: false };
@@ -100,13 +101,17 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
     for (const sub of mine(key)) if (Date.now() - sub.tried >= WHEN_ASKED) await check(sub);
     settle();
     if (mine(key).some((sub) => sub.state !== "over" && !sub.lost)) return { ok: true, running: true };
-    let sale = data.subscribing.find((x) => x.key === key);
-    if (sale?.link && !sale.off && sale.price === monthly.price && Date.now() - sale.looked < LOOKED_LATELY) return { ok: true, url: sale.url };
+    for (const old of data.subscribing.filter((x) => x.key === key && x.link && x.price !== monthly.price)) {
+      if (old.off && Date.now() - old.looked < LOOKED_LATELY) continue;
+      try { if (await close.off(pay, listed(old))) return { ok: true, running: true }; }
+      catch (e) { if (!GONE.includes(e.status)) { refused(pay, e); return NOT_OPEN; } drop(old); }
+    }
+    let sale = data.subscribing.find((x) => x.key === key && x.price === monthly.price);
+    if (sale?.link && !sale.off && Date.now() - sale.looked < LOOKED_LATELY) return { ok: true, url: sale.url };
     try {
       if (sale?.link) {
         if (await close.look(pay, listed(sale))) return { ok: true, running: true };
-        if (sale.price !== monthly.price) { if (await close.off(pay, listed(sale))) return { ok: true, running: true }; drop(sale); sale = null; }
-        else if (sale.off) { await stripe.turn(pay.key, sale.link, true); sale.off = 0; }
+        if (sale.off) { await stripe.turn(pay.key, sale.link, true); sale.off = 0; }
       }
       if (!sale) data.subscribing.push(sale = { key, price: monthly.price, amount: monthly.amount, currency: pay.currency, once: randomUUID() });
       if (!sale.link) {

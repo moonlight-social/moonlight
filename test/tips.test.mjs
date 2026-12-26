@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { joinHolepunch } from "../src/holepunch.js";
 import { newKeys } from "../src/seal.js";
 import { startSite } from "../src/site.js";
+import { creatorWith, crowd, follows } from "./crowd.mjs";
 import { fakeStripe, KEY } from "./fake-stripe.mjs";
 import { call, lineTo, ok, openBrowser, openPage, until } from "./help.mjs";
 
@@ -195,4 +196,19 @@ test("a tipper's copy opens only Stripe's own page, and believes only its own ti
   assert.equal(them().tipping, null);
   await line.ask({ ask: "hello", name: "Mallory", shares: true });
   assert.equal(them().tips, null, "someone on an older version, or with Tips unticked, takes none");
+});
+
+test("a follower tips over a visit, and hears it was paid", { timeout: 300_000 }, async (t) => {
+  const fake = await fakeStripe(t), make = await crowd(t, PORT + 4, fake.url);
+  const { rowan, keys: [mine], creator } = await creatorWith(make, { followers: 1, pay: { key: KEY, currency: "gbp", test: true, tips: true } });
+  await rowan.post("Low water at six", null);
+  const mirren = await make("Mirren", { me: mine, ...follows(creator) }), tipping = () => mirren.person(rowan.key).tipping;
+  await until(() => mirren.person(rowan.key).tips && mirren.has(rowan.key, "Low water at six"), "the follower may tip", 90);
+  const { url } = await (await mirren.do("tip", { key: rowan.key, amount: 500, note: "For the curlews" })).json();
+  assert.equal(tipping().paid, false);
+  fake.pay([...fake.links.values()].find((link) => link.url === url));
+  await until(() => rowan.person(mine.pub)?.messages.some((m) => m.tip), "the creator is told", 60);
+  await until(() => tipping().paid, "the follower hears it was paid", 90);
+  const [{ mine: own, text, tip }] = rowan.person(mine.pub).messages;
+  assert.deepEqual([own, text, tip], [false, "For the curlews", { amount: 500, currency: "gbp" }]);
 });

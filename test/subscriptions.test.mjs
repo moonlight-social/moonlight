@@ -36,17 +36,19 @@ test("a subscription opens old and new posts, and a missed payment closes them a
   for (const one of [mirren, fergus]) assert.deepEqual(posts(one).map((post) => post.title ?? post.text).sort(), ["An essay", "For everyone"]);
   assert.equal(await said(await call(rowan.site, "post-create", { text: "x", subscribers: true, price: 300, title: "x" })), "Choose subscribers or a price");
 
-  const visit = await visitTo(net, mallory, at, creator.visits), asks = async (value) => visit.ask(value), peer = randomBytes(32).toString("hex");
+  const visiting = async (who, run) => { const line = await visitTo(net, who, at, creator.visits); await run(line); line.stop(); }, peer = randomBytes(32).toString("hex");
   const turnedAway = async (line) => {
     const listed = await line.ask({ ask: "posts" }), feeds = await line.ask({ ask: "feed", peer, helps: true, lacks: false, got: hidden });
     assert.deepEqual(feeds.feeds.map((feed) => feed.name), ["followers"], "the key to subscribers' posts goes only to subscribers");
     for (const id of hidden) assert.ok(!JSON.stringify([listed, feeds]).includes(id), "and nobody else is told they exist");
     for (const value of [{ ask: "media", media: hidden[2], from: 0 }, { ask: "react", post: hidden[0], emoji: "🔥" }, { ask: "comment", post: hidden[0], text: "hi" }, { ask: "buy", post: hidden[0] }, { ask: "block", feed: "subscribers", index: 0 }]) assert.equal((await line.ask({ id: randomUUID(), ...value })).ok, false, JSON.stringify(value));
   };
-  await turnedAway(visit);
-  await asks({ ask: "hello", name: "Mallory", shares: true, subscription: { state: "active", until: Date.now() + 365 * DAY, amount: 500, currency: "gbp" }, monthly: { amount: 1, currency: "gbp" } });
-  await asks({ ask: "subscription" });
-  await turnedAway(visit);
+  await visiting(mallory, async (line) => {
+    await turnedAway(line);
+    await line.ask({ ask: "hello", name: "Mallory", shares: true, subscription: { state: "active", until: Date.now() + 365 * DAY, amount: 500, currency: "gbp" }, monthly: { amount: 1, currency: "gbp" } });
+    await line.ask({ ask: "subscription" });
+    await turnedAway(line);
+  });
 
   const essay = posts(mirren).find((post) => post.locked).id, unlocked = await (await mirren.do("unlock", { key: at, post: essay })).json();
   fake.pay(linkOf(fake, unlocked.url));
@@ -59,7 +61,7 @@ test("a subscription opens old and new posts, and a missed payment closes them a
   await until(() => mirren.has(at, "New this week"), "a new one arrives", 60);
   assert.ok(!JSON.stringify(fake.calls).includes(mirren.key) && !JSON.stringify(fake.calls).includes("Mirren"), "Stripe is told no key and no name");
   assert.deepEqual(rowan.site.view().subscribers, 1);
-  await turnedAway(visit);
+  await visiting(mallory, turnedAway);
   assert.deepEqual([fergus.saved().people[at].feeds.map((feed) => feed.name), posts(fergus).length, holds(fergus.folder, hidden[0])], [["followers"], 2, false], "a supporter who doesn't subscribe holds none of it");
 
   const before = rowan.saved().feeds.subscribers.secret, missed = Math.floor(Date.now() / 1000) * 1000 - 3 * DAY + 45_000;
@@ -75,13 +77,10 @@ test("a subscription opens old and new posts, and a missed payment closes them a
   await rowan.post("Later, for everyone", null);
   await until(() => mirren.has(at, "Later, for everyone") && fergus.has(at, "Later, for everyone"), "a later post for everyone arrives", 90);
   assert.ok(!mirren.person(at).posts.some((post) => post.subscribers) && !holds(mirren.folder, own("After the lapse").id));
-  const line = await visitTo(net, keys[0], at, creator.visits);
-  await turnedAway(line);
-  line.stop();
+  await visiting(keys[0], turnedAway);
 
   fake.turn(sub, { from: missed, to: missed + 30 * DAY, status: "active" });
   await looks(mirren, at, () => mirren.has(at, "After the lapse") && mirren.has(at, "Older, with a film"), "once the card is put right, everything opens again");
-  visit.stop();
 });
 
 test("a cancelled subscription lasts until the paid month ends", { timeout: 300_000 }, async (t) => {
@@ -318,4 +317,45 @@ test("the page sets a price, subscribes and shows where to cancel", { timeout: 3
   await until(() => [...fake.links.values()].some((link) => link.price), "Mirren presses Subscribe", 90);
   fake.subscribe([...fake.links.values()].find((link) => link.price));
   assert.deepEqual(await paying, { offer: ["Subscribe to Rowan", "£5 a month"], waiting: ["Waiting for payment", "Open Stripe", "noopener noreferrer", true], cancel: ["Cancel subscription", PAGE, "noopener noreferrer", true] });
+});
+
+test("someone still paying the old price when it changes gets what they paid for, once", { timeout: 300_000 }, async (t) => {
+  const fake = await fakeStripe(t), mirren = await newKeys(), rowan = await (await crowd(t, PORT + 70, fake.url))("Rowan", { pay: PAY, people: { [mirren.pub]: known("Mirren") } }), net = await joinHolepunch(), line = await lineTo(net, mirren, rowan.key);
+  t.after(async () => { await line.stop(); await net.stop(); });
+  await until(() => line.open(), "Mirren is connected", 270);
+  await rowan.do("pay-monthly", { on: true, amount: 500, page: PAGE });
+  await rowan.post("For subscribers", null, { subscribers: true });
+  const old = linkOf(fake, (await line.ask({ ask: "subscribe" })).url);
+  await rowan.do("pay-monthly", { on: true, amount: 600, page: PAGE });
+  const fresh = linkOf(fake, (await line.ask({ ask: "subscribe" })).url);
+  assert.deepEqual([old.amount, old.active, fresh.amount, fresh.active], [500, false, 600, true]);
+  fake.subscribe(old);
+  await until(() => rowan.saved().subscriptions[0]?.open, "the payment at the old price is noticed", 60);
+  assert.deepEqual((await line.ask({ ask: "posts" })).posts.map((post) => post.text), ["For subscribers"]);
+  await until(() => !fresh.active, "the link at the new price is off", 30);
+  assert.equal(rowan.saved().subscriptions[0].amount, 500);
+  assert.deepEqual([(await line.ask({ ask: "subscribe" })).running, fake.links.size], [true, 2]);
+});
+
+test("blocking a follower whose subscription has just ended still starts a new feed", { timeout: 200_000 }, async (t) => {
+  const [mirren, fergus] = [await newKeys(), await newKeys()], now = Date.now(), net = await joinHolepunch(), follower = (name) => ({ name, text: "", mayPhoto: true, messages: [], follower: true });
+  t.after(() => net.stop());
+  const taken = ({ pub }, more = {}) => ({ key: pub, id: `sub_${pub}`, amount: 500, currency: "gbp", page: PAGE, state: "active", paid: now, renews: now + 30 * DAY, ends: now + 33 * DAY, checked: now, tried: now, open: true, ...more });
+  const rowan = await (await crowd(t, PORT + 80))("Rowan", { subscriptions: [taken(mirren), taken(fergus)], posts: [{ id: randomUUID(), at: now, text: "For subscribers", media: [], subscribers: true }], people: { [mirren.pub]: follower("Mirren"), [fergus.pub]: follower("Fergus") } });
+  let visit = null;
+  const knock = () => visitTo(net, mirren, rowan.key, rowan.site.flock.myVisits).then((line) => { visit = line; }, () => setTimeout(knock, 1000));
+  knock();
+  await until(() => visit, "Mirren's visit is let in", 90);
+  const feed = () => rowan.saved().feeds.subscribers?.secret;
+  const { feeds } = await visit.ask({ ask: "feed", peer: randomBytes(32).toString("hex"), helps: false, lacks: false, got: [] });
+  visit.stop();
+  assert.ok(feeds.some((one) => one.name === "subscribers"), "Mirren holds the key");
+  await until(feed, "the feed is kept", 30);
+  await rowan.stop();
+  const before = feed();
+  writeFileSync(join(rowan.folder, "data.json"), JSON.stringify({ ...rowan.saved(), subscriptions: [taken(mirren, { state: "over", ends: Date.now() - 1000 }), taken(fergus)] }));
+  await rowan.start();
+  assert.ok(rowan.saved().subscriptions.find((one) => one.key === mirren.pub).open, "it has ended, and nothing has noticed yet");
+  await rowan.do("block", { key: mirren.pub });
+  await until(() => feed() !== before, "a new one starts", 60);
 });
