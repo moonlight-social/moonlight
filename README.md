@@ -1,6 +1,6 @@
 # Moonlight
 
-Moonlight is a messaging app and a place for your own posts, both kept on your own computer. People find each other by topic and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who searches one of your topics sees your name and description. Write there only what a stranger may read.
+Moonlight is a messaging app and a place for your own posts, both kept on your own computer. People find each other by topic or username and connect directly over [Holepunch](https://docs.pears.com), with no directory and no server run by the publisher. This is an early version, and its limits are listed below. Anyone who searches one of your topics sees your name and description. Write there only what a stranger may read.
 
 ## Run it
 
@@ -60,6 +60,12 @@ A device counts as an open page only while its browser is showing it, so tick "S
 23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
 24. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 25. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+26. A username is a name, a dot and a code of 16 letters and digits, such as `@rowan.k7m2p9xq4t8hw3cd`. The person picks the name in Profile. The code is worked out from the key that is theirs alone, and never changes. Any number of people can pick the same name, and their codes differ. A changed name does no harm, because the code finds the person whatever name stands in front of it.
+27. A person can be found by username only after ticking "Findable by username" in Privacy. It is off at first, and choosing "Connections only" or "Hidden" unticks it. While it is on, an encrypted record on Holepunch's network holds their name, description, website, and a small copy of their photo. Only someone with the code can find and open it. The searcher's computer works out the code from the key that signed the record, and drops every record whose code differs. "Key matches" under a result means that check passed. It says nothing about who the person is.
+28. Someone found by username can be asked to connect, or followed if they allow it. The request goes through sealed notes, with the same calculations and daily limits as a topic. A topic never lists a person for their username.
+29. "Copy link" in Profile gives a link to put on other sites. The username stands after the `#`, which a browser doesn't send to the website it opens. Pasting the link into Search finds the person.
+30. A profile can name one website, and Moonlight can check that the website names the profile back. The home page must hold the username's link, or a tag such as `<meta name="moonlight" content="@rowan.k7m2p9xq4t8hw3cd">`. The check runs on the viewer's computer, and only when they press Check. It takes at most 1 MB in 12 seconds, over https, and refuses private addresses and a move to another site. A link marked `nofollow` or `ugc` doesn't count, since a visitor may have left it.
+31. Search and requests warn about a name that looks like a contact's, unless the code shows it is that contact.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -87,6 +93,13 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
+- Looking up a username shows the searcher's internet address to about 20 computers near its place on Holepunch's network. Anyone who knows the username can work out that place, join the network near it, and collect the addresses of people who look it up. The person looked up isn't told until they are asked. A VPN hides the address.
+- Anyone who knows a findable person's username can tell whether they are online.
+- A username says that the same person holds it each time. It doesn't say who they are. Compare it with the one on a site you already trust.
+- A flood of made-up entries at a username's place can delay a search. It can't put another person in the result.
+- A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
+- A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.
+- A contact on 0.7.0 or before has no code to compare, so a second person with their name is marked "May not be your contact".
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
@@ -102,7 +115,7 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
-- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings and both are searching the same topic. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
+- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. The two must be searching the same topic, or the person must be found by username. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.

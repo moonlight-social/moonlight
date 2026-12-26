@@ -8,7 +8,7 @@ import { ok, openPage, until } from "./help.mjs";
 
 export const film = (size) => Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), randomBytes(size - 4)]);
 
-export async function crowd(t, port, stripe) {
+export async function crowd(t, port, stripe, web) {
   const folders = [], sites = new Set();
   t.after(async () => { await Promise.all([...sites].map((site) => site.stop())); for (const folder of folders) rmSync(folder, { recursive: true }); });
   return async (name, more = {}, limits = {}) => {
@@ -18,7 +18,7 @@ export async function crowd(t, port, stripe) {
     const one = {
       folder, me, key: me.pub, site: null,
       saved: () => JSON.parse(readFileSync(file)),
-      async start() { one.site = await startSite({ folder, port: at, stripe, limits: { visitEvery: 5000, battery: async () => false, ...limits } }); sites.add(one.site); await openPage(one.site); },
+      async start() { one.site = await startSite({ folder, port: at, stripe, web, limits: { visitEvery: 5000, battery: async () => false, ...limits } }); sites.add(one.site); await openPage(one.site); },
       async stop() { sites.delete(one.site); await one.site.stop(); },
       do: (action, body, type) => ok(one.site, action, body, type),
       person: (key) => one.site.view().people.find((p) => p.key === key),
