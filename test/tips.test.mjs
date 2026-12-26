@@ -210,5 +210,5 @@ test("a follower tips over a visit, and hears it was paid", { timeout: 300_000 }
   await until(() => rowan.person(mine.pub)?.messages.some((m) => m.tip), "the creator is told", 60);
   await until(() => tipping().paid, "the follower hears it was paid", 90);
   const [{ mine: own, text, tip }] = rowan.person(mine.pub).messages;
-  assert.deepEqual([own, text, tip], [false, "For the curlews", { amount: 500, currency: "gbp" }]);
+  assert.deepEqual([own, text, tip], [false, "", { amount: 500, currency: "gbp" }], "with no note, since only a connection can write");
 });
