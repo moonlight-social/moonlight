@@ -38,9 +38,13 @@ async function passBy(me, facts, text = "") {
 
 test("a shared post reaches connections and followers with its author away, and so do its edits, withdrawal and deletion", { timeout: 600_000 }, async (t) => {
   const make = await crowd(t, PORT), [r, m, i, f, a] = await keysFor(5);
-  const [rowan, mirren] = await Promise.all([make("Rowan", { me: r, ...knows(["Mirren", m]) }), make("Mirren", { me: m, ...knows(["Rowan", r], ["Isla", i], ["Fergus", f, { follower: true }]) })]);
+  const raised = { id: randomUUID(), at: Date.now() - 1000, text: "Raised elsewhere", media: [], rev: Date.now() + 3_600_000 };
+  const [rowan, mirren] = await Promise.all([make("Rowan", { me: r, posts: [raised], ...knows(["Mirren", m]) }), make("Mirren", { me: m, ...knows(["Rowan", r], ["Isla", i], ["Fergus", f, { follower: true }]) })]);
   const [isla, fergus, ailsa] = await Promise.all([make("Isla", { me: i, ...knows(["Mirren", m], ["Ailsa", a]) }), make("Fergus", { me: f, ...follows({ pub: m.pub, visits: mirren.site.flock.myVisits }) }), make("Ailsa", { me: a, ...knows(["Isla", i]) })]);
   const readers = [isla, fergus, ailsa], video = film(1_500_000), all = (text) => readers.every((one) => shared(one, text));
+  await rowan.do("post-edit", { id: raised.id, text: raised.text, share: true });
+  const signedNow = rowan.saved().posts.find((p) => p.id === raised.id);
+  assert.deepEqual([signedNow.rev, JSON.parse(signedNow.pass.said).rev], [raised.rev + 1, raised.rev + 1], "a signed version follows the post's own, and becomes it");
   await rowan.post("Not for sharing");
   await rowan.post("The harbour", video, { share: true });
   await until(() => mirren.has(r.pub, "The harbour") && postOf(mirren, r.pub, "The harbour").share && mirren.has(r.pub, "Not for sharing"), "Mirren has both posts");

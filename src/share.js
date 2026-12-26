@@ -71,7 +71,8 @@ export async function startShares({ folder, data, tools, save, show, tell, isHer
       const { rev, ...said } = JSON.parse(post.pass.said);
       if (text === post.pass.text && JSON.stringify(said) === JSON.stringify({ ...head, ...body })) return false;
     }
-    post.pass = signed({ ...head, rev: Math.max(Date.now(), (before?.rev ?? 0) + 1), ...body }, text);
+    post.rev = Math.max(Date.now(), (post.rev ?? 0) + 1, (before?.rev ?? 0) + 1);
+    post.pass = signed({ ...head, rev: post.rev, ...body }, text);
     return true;
   }
   async function allow(post, on) {
