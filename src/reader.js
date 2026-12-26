@@ -16,6 +16,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
   const home = (site) => join(dir, site.by), fileOf = (site, id) => join(home(site), id);
   const siteOf = (key) => (Object.hasOwn(data.sites, key) ? data.sites[key] : null) ?? Object.values(data.sites).find((site) => site.key === key);
   const tagFor = (key) => { if (!tags.has(key)) tags.set(key, tagOf(key)); return tags.get(key); };
+  const isContact = (key) => Boolean(data.people[key]) && !data.people[key].follower;
   const listOf = (site) => (site.posts && !site.off ? site : null);
   const still = (site) => data.sites[site.by] === site && !stop.signal.aborted;
   const spread = () => pageEvery * (0.8 + Math.random() * 0.4);
@@ -136,10 +137,11 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     const now = Date.now();
     session.began ??= now;
     for (const site of Object.values(data.sites)) {
+      if (!site.chosen && !isContact(site.key)) { remove(site); continue; }
       if (!site.key && site.door && !site.off && session.net) ask(session, site).catch(() => {});
       if (reading.has(site.by) || reading.size >= AT_ONCE) continue;
       if (!due.has(site.by)) due.set(site.by, (site.readAt ?? 0) + spread());
-      if (site.key && (gives(site.key) || now - session.began < pageSettles)) continue;
+      if (isContact(site.key) && (gives(site.key) || now - session.began < pageSettles)) continue;
       const late = site.key && flock().carried(site.key) ? (CARRIED - 1) * pageEvery : 0;
       if (now >= due.get(site.by) + late) read(site);
     }
@@ -163,19 +165,22 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     if (key && signs) pairUp(site, key);
     save(); show();
     if (!reading.has(site.by)) reading.set(site.by, bring(site, address).catch(() => {}).finally(() => reading.delete(site.by)));
-    return { key: site.key && data.people[site.key] ? site.key : site.by };
+    return { key: isContact(site.key) ? site.key : site.by };
   }
 
   function learn(key, { signs, page }) {
     const person = data.people[key];
-    if (!person || !isAuthor(key, signs)) return;
+    if (!person || !isAuthor(key, signs) || (person.signs && person.signs !== signs.by)) return;
+    if (!isContact(key)) { person.signs = signs.by; return; }
+    const known = data.sites[signs.by];
+    if (known && known.who !== tagFor(key)) return;
     const { by } = signs, address = tidyAddress(page), before = JSON.stringify([person.signs, data.sites[by]?.key, data.sites[by]?.told]);
     person.signs = by;
-    if (address) {
+    if (address && (known || Object.keys(data.sites).length < SITES_MOST)) {
       const site = (data.sites[by] ??= { by, who: tagOf(key), address });
       if (site.key !== key) pairUp(site, key);
       if (site.told !== address) { site.told = address; if (!site.chosen) site.address = address; delete site.readAt; due.delete(by); }
-    } else if (data.sites[by]) {
+    } else if (!address && known) {
       const site = data.sites[by], over = !site.chosen || site.told === site.address;
       if (site.key !== key) pairUp(site, key);
       delete site.told;
@@ -194,16 +199,16 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
   for (const name of readdirSync(dir)) if (!isHex(name, 64) || !data.sites[name]) rmSync(join(dir, name), { recursive: true, force: true });
   return {
     look, follow, learn,
-    postsOf(key) { const person = data.people[key], site = siteOf(key); return joinPosts({ posts: person.posts, rev: person.rev, whole: person.whole }, site && listOf(site)); },
-    view: () => Object.values(data.sites).filter((site) => !data.people[site.key]).map((site) => ({
+    postsOf(key) { const person = data.people[key], site = isContact(key) && siteOf(key); return joinPosts({ posts: person.posts, rev: person.rev, whole: person.whole }, site && listOf(site)); },
+    view: () => Object.values(data.sites).filter((site) => site.chosen && !isContact(site.key)).map((site) => ({
       key: site.by, page: site.address, name: site.name ?? "", text: site.text ?? "", faceId: faceIdOf(site), posts: withoutTheirs(site), off: site.off === true, asking: Boolean(site.door), messages: [], online: false,
     })),
     file(key, id) { const site = siteOf(key), m = mediaIn(site, id); return m && { type: m.type, bytes: readFileSync(fileOf(site, id)) }; },
     faceId: (key) => faceIdOf(siteOf(key)),
     face(key) { const site = siteOf(key); return site?.photo?.have ? { type: site.photo.type, bytes: readFileSync(join(home(site), "photo")) } : null; },
     lend(key, m, to) { const site = siteOf(key), mine = mediaIn(site, m.id); if (!mine || mine.size !== m.size || !existsSync(fileOf(site, m.id))) return false; copyFileSync(fileOf(site, m.id), to); return true; },
-    leave(key) { const site = Object.hasOwn(data.sites, key) && data.sites[key]; if (!site || data.people[site.key]) refuse(404, "No such page"); remove(site); },
-    forget(key) { const site = siteOf(key); if (site) remove(site); },
+    leave(key) { const site = Object.hasOwn(data.sites, key) && data.sites[key]; if (!site || isContact(site.key)) refuse(404, "No such page"); remove(site); },
+    forget(key) { for (const site of Object.values(data.sites)) if (site.key === key || site.who === tagFor(key)) remove(site); },
     async stop() { stop.abort(); await Promise.all([...reading.values()].map((one) => one.catch(() => {}))); },
   };
 }

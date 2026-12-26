@@ -7,7 +7,7 @@ import { authorOf, tagOf } from "../src/signed.js";
 import { crowd, creatorWith, film, follows } from "./crowd.mjs";
 import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
 import { fakeStripe, KEY } from "./fake-stripe.mjs";
-import { call, ok, openBrowser, step, until } from "./help.mjs";
+import { call, lineTo, openBrowser, step, until } from "./help.mjs";
 
 const PORT = Number(process.env.PORT ?? 12200), QUICK = { pageEvery: 2000, pageSettles: 3000 }, ADDRESS = "https://rowan.pages.dev";
 const said = async (reply) => (await reply.json()).error;
@@ -188,6 +188,24 @@ describe("followers read the public page", { concurrency: true }, () => {
     await fergus.do("site-follow", { address: "liar.example.org" });
     await until(() => heard.filter((ask) => ask.follow).length >= 2, "Fergus's computer asks at the door Mallory opened, twice", 200);
     assert.deepEqual([fergus.site.view().people, fergus.site.view().sites.length], [[], 1], "and never takes Mallory for Rowan");
+  });
+
+  test("nobody can put a page in the Home of someone who didn't choose to follow them", { timeout: 400_000 }, async (t) => {
+    const { fake, make } = await start(t, PORT + 35), [mallory, isla] = [await newKeys(), await newKeys()], knows = (name, more) => ({ name, text: "", mayPhoto: true, messages: [], ...more });
+    const rowan = await make("Rowan", { people: { [mallory.pub]: knows("Mallory", { follower: true, note: "Met at the harbour" }), [isla.pub]: knows("Isla") } }), net = await joinHolepunch();
+    const lines = await Promise.all([mallory, isla].map((me) => lineTo(net, me, rowan.key)));
+    t.after(async () => { await Promise.all(lines.map((line) => line.stop())); await net.stop(); });
+    await until(() => lines.every((line) => line.open()) && rowan.site.view().people.every((one) => one.online), "Mallory, a follower, and Isla, a connection, are connected", 240);
+    const greet = async (line, name, { claim }) => assert.equal((await line.ask({ ask: "hello", name, shares: false, signs: claim, page: `https://${name.toLowerCase()}.example.org` })).ok, true);
+    const first = await authorOf(isla), others = await Promise.all([1, 2, 3].map(async () => authorOf({ ...(await newKeys()), pub: isla.pub })));
+    await greet(lines[0], "Mallory", await authorOf(mallory));
+    await greet(lines[1], "Isla", first);
+    for (const other of others) await greet(lines[1], "Isla", other);
+    await until(() => fake.reads.some((read) => read.host === "isla.example.org"), "Isla's page is read, for a connection");
+    assert.deepEqual(Object.keys(rowan.saved().sites), [first.by], "one page for Isla, whatever other keys sign for them, and none for Mallory");
+    assert.ok(!fake.reads.some((read) => read.host === "mallory.example.org"));
+    await rowan.do("block", { key: isla.pub });
+    assert.deepEqual([rowan.saved().sites, rowan.site.view().sites], [{}, []], "blocking Isla leaves no page of theirs");
   });
 
   test("the page is read only when the creator gives nothing", { timeout: 600_000 }, async (t) => {
