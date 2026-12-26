@@ -39,5 +39,5 @@ export const readHandle = (text) => { const name = saidIn(text); return name !==
 export const isMeantAsHandle = (text) => saidIn(text) !== null;
 export function suggestName(name) {
   const said = plain(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, NAME_MOST).replace(/-+$/, "");
-  return isName(said) ? said : "";
+  return isName(said) && said !== OWN ? said : "";
 }
