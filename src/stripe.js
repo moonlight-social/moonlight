@@ -2,6 +2,7 @@ export const CURRENCIES = { gbp: 30, eur: 50, usd: 50, aud: 50, cad: 50 };
 export const PRICE_MAX = 100_000;
 const APART = 60, VERSION = "2026-09-30.endive", PAY_PAGE = "https://buy.stripe.com/";
 export const isPayPage = (url) => typeof url === "string" && url.length < 500 && URL.canParse(url) && new URL(url).href.startsWith(PAY_PAGE);
+export const tidyPrice = (price) => (Object.hasOwn(CURRENCIES, price?.currency) && Number.isInteger(price.amount) && price.amount >= CURRENCIES[price.currency] && price.amount <= PRICE_MAX ? { amount: price.amount, currency: price.currency } : null);
 export class StripeTrouble extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 const permission = (message) => {
@@ -27,11 +28,11 @@ export function stripeAt(base = "https://api.stripe.com") {
     throw new StripeTrouble(reply.status, reply.status === 401 ? "Stripe doesn't recognise that key" : reply.status === 403 ? permission(answer.error?.message) : reply.status === 404 ? "Stripe no longer has that" : "Stripe refused that. Try again.");
   }
   const allows = (key, path) => ask(key, path).then(() => true, (e) => { if (e.status === 403) return false; throw e; });
-  const link = async (key, { amount, currency, title }, once) => {
+  const link = async (key, { amount, currency, title, after = "Go back to Moonlight to see the post." }, once) => {
     const { id, url } = await ask(key, "payment_links", {
       "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": currency, "line_items[0][price_data][unit_amount]": String(amount), "line_items[0][price_data][product_data][name]": title,
       "restrictions[completed_sessions][limit]": "1", "payment_method_types[0]": "card",
-      "after_completion[type]": "hosted_confirmation", "after_completion[hosted_confirmation][custom_message]": "Go back to Moonlight to see the post.",
+      "after_completion[type]": "hosted_confirmation", "after_completion[hosted_confirmation][custom_message]": after,
     }, once);
     return { id, url };
   };

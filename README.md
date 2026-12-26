@@ -68,7 +68,7 @@ Settings has a light and a dark appearance. Auto follows the device.
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
 1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
-2. In Settings on your computer, under Paid posts, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
+2. In Settings on your computer, under Payments, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
 3. In a new post, tick Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
@@ -81,6 +81,19 @@ A buyer keeps what they paid for, even after you delete the post or take their a
 
 Stripe knows who you are, and sees the title and price of each sale and the buyer's card details. You see the buyer's payment details in Stripe. Moonlight sends Stripe no name, no key and nothing else from the post. Stripe's own rules say what may be sold, and they ban adult content.
 
+## Take tips
+
+A tip is any amount someone chooses to give you, once. It uses the same Stripe key as paid posts and needs no other permission.
+
+1. Add your Stripe key, as above.
+2. In Settings, under Payments, tick Tips.
+
+A Tip button then shows on your profile, your posts and your stories, for everyone who may see your posts. They choose 2, 5 or 10 in your currency, or enter another amount up to 1,000, and can add a note. The least is 0.30 in pounds and 0.50 in the other currencies. They pay on Stripe's own page by card.
+
+Your computer makes the payment link and asks Stripe whether it was paid, as it does for a paid post. It must be online for someone to start a tip. When Stripe says the tip was paid, their conversation shows "Tipped £5" with their note. Only your computer can add that message, and nobody else you know sees it. The person who tipped can't change or delete it.
+
+A payment link left unpaid for a day is turned off, and you get no message. Unticking Tips turns off every open link. A payment already under way can still finish, and still counts as a tip. Stripe sees the amount and the word "Tip", and never the note.
+
 ## Limits
 
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
@@ -91,6 +104,9 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
+- Tips have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- One person can have 10 unpaid tips waiting. Each unpaid tip counts for about two days.
+- Someone on a version without tips sees no Tip button.
 - A message sent while a photo is on its way arrives after the photo.
 - Someone on a version before 0.5.0 sees the original of an edited or deleted message until they update. The change is sent once they do.
 - A new person's profile, and a request to connect, take about 5 to 25 seconds to arrive.

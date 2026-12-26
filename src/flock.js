@@ -171,7 +171,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   }
 
   const keyBytes = (key) => Buffer.from(unb64(key));
-  const paying = (person) => Object.entries(person.unlocks ?? {}).some(([id, at]) => Date.now() - at < PAYING_FOR && person.posts?.some((post) => post.id === id && post.locked));
+  const paying = (key, person) => site.paying(key) || Object.entries(person.unlocks ?? {}).some(([id, at]) => Date.now() - at < PAYING_FOR && person.posts?.some((post) => post.id === id && post.locked));
   function plan(key, after) {
     clearTimeout(timers.get(key));
     if (!session || !data.people[key]?.visits) return void timers.delete(key);
@@ -180,7 +180,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   function planNext(key) {
     const person = data.people[key];
     if (!person) return;
-    const usual = paying(person) ? Math.min(PAYING, person.every ?? visitEvery) : person.every ?? visitEvery, missed = misses.get(key) ?? 0;
+    const usual = paying(key, person) ? Math.min(PAYING, person.every ?? visitEvery) : person.every ?? visitEvery, missed = misses.get(key) ?? 0;
     plan(key, missed ? Math.min(usual, VISIT_AGAIN * 2 ** Math.min(missed - 1, 10)) : usual);
   }
   function visit(key) {
