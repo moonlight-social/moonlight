@@ -1,5 +1,6 @@
 import { subscribeOn } from "/subscribe.js";
 import { tipsOn } from "/tip.js";
+import { leaveOn } from "/leave.js";
 import { isWebAddress, sitesOn } from "/sites.js";
 import { sharesOn } from "/share.js";
 import { isMeantAsHandle } from "/handle.js";
@@ -601,6 +602,7 @@ function post(p, who) {
 }
 const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
 const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
+const leave = leaveOn({ h, btn, round, field, two, call, many: (...of) => many(...of), wordmark: () => wordmark(), scene: (...of) => scene(...of), state: () => s });
 const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
 const passing = sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money, mediaOf, toContact, personOf: (key) => s?.people.find((p) => p.key === key), ui, render: () => render() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
@@ -1045,7 +1047,7 @@ function settings() {
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
-      s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null))));
+      s.folder ? h("div", {}, two("Stored on this computer", s.folder)) : null, s.phone ? null : leave.row()))));
 }
 
 function welcome() {
@@ -1260,7 +1262,7 @@ function callView() {
 }
 function render() {
   const app = document.getElementById("app");
-  if (!gate && !s) return;
+  if (leave.over() || (!gate && !s)) return;
   showCall();
   tell();
   tip.draw();
@@ -1320,6 +1322,8 @@ for (;;) {
       if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
+  if (leave.over()) break;
+  if (leave.busy()) { await new Promise((r) => setTimeout(r, 500)); continue; }
   if (s?.call) { s.call = null; syncCall(); }
   lost = HERE ? "Moonlight isn't running on this computer." : "Can't reach your computer. Trying again. If it has just come back on, close your Tor browser and open it again.";
   if (s) render(); else document.getElementById("app").replaceChildren(h("p", { class: "pad", role: "status", text: lost }));

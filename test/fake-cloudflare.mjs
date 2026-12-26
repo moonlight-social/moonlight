@@ -91,6 +91,8 @@ export async function fakeCloudflare(t) {
     const id = rest?.split("/")[1], one = project.deployments.find((x) => x.id === id);
     if (!one) return refuse(404, 8000009, "Deployment not found");
     if (request.method === "GET") return give(one);
+    if (fake.lost === "old") return refuse(503, 10001, "Service unavailable");
+    if (fake.lost === "right") return refuse(403, 10000, "Authentication error");
     if (one === project.deployments[0]) return refuse(400, 8000034, "The active production deployment can't be deleted");
     project.deployments = project.deployments.filter((x) => x !== one);
     give({});

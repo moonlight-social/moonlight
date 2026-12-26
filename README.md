@@ -271,6 +271,21 @@ Every file of a release is signed with the publisher's key, and a copy accepts f
 
 To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.
 
+## Delete Moonlight
+
+In Settings on your computer, press the bin beside Delete Moonlight. It lists what will go. Type your name to confirm. Moonlight then does this, in order:
+
+1. It turns off your open payment links in Stripe and ends the subscriptions people pay you for. The Stripe key this README describes can't end a subscription, so Moonlight asks you to end those in Stripe first. A key with Subscriptions set to write lets Moonlight do it.
+2. It deletes your public page and your usernames from Cloudflare. Anyone can then take those names.
+3. It removes access from your other devices.
+4. It deletes your messages, posts, contacts and keys from the computer, and stops.
+
+The last screen names the folder to put in the bin, which is the one you unzipped. If Cloudflare or Stripe doesn't answer, Moonlight stops and keeps everything on the computer, so you can try again. It also asks you to cancel each subscription you pay for yourself.
+
+Tick "Keep a copy in Downloads" to be able to come back. Your files move to a folder named "Moonlight copy", with a note that says how to return. The copy holds your private keys, and your Cloudflare token and Stripe key if you saved them. With a copy, you can also keep your usernames.
+
+Messages and posts that other people already have stay on their computers. Moonlight can't delete those.
+
 ## Licence
 
 Moonlight is free to use, change and share under the [MIT licence](LICENSE).

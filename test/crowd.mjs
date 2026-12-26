@@ -10,7 +10,7 @@ export const film = (size) => Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3
 
 export async function crowd(t, port, stripe, web = {}) {
   const folders = [], sites = new Set();
-  t.after(async () => { await Promise.all([...sites].map((site) => site.stop())); for (const folder of folders) rmSync(folder, { recursive: true }); });
+  t.after(async () => { await Promise.all([...sites].map((site) => site.stop())); for (const folder of folders) rmSync(folder, { recursive: true, force: true }); });
   return async (name, more = {}, limits = {}) => {
     const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), file = join(folder, "data.json"), at = port + folders.length, me = more.me ?? (await newKeys());
     folders.push(folder);

@@ -1,0 +1,40 @@
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "tor", "open.html", "data.json.new", "data.json"];
+const STAYS = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+const BACK = `This is your copy of Moonlight. It holds your messages, posts, contacts and keys, so keep it private.
+
+To come back:
+1. Install Moonlight, but don't start it yet.
+2. Rename this folder to .moonlight and move it into your home folder.
+3. Start Moonlight.
+`;
+
+export function putAway(folder, keep, within) {
+  const held = HELD.filter((name) => existsSync(join(folder, name)));
+  let copy = null;
+  if (keep) {
+    const base = within ?? [join(homedir(), "Downloads"), homedir()].find((one) => existsSync(one));
+    copy = join(base, "Moonlight copy");
+    for (let n = 2; existsSync(copy); n++) copy = join(base, `Moonlight copy ${n}`);
+    mkdirSync(copy, { mode: 0o700 });
+    if (statSync(folder).dev === statSync(copy).dev) for (const name of held) renameSync(join(folder, name), join(copy, name));
+    else {
+      try { for (const name of held) cpSync(join(folder, name), join(copy, name), { recursive: true }); } catch (e) { rmSync(copy, STAYS); throw e; }
+    }
+    writeFileSync(join(copy, "How to come back.txt"), BACK, { mode: 0o600 });
+  }
+  for (const name of held) rmSync(join(folder, name), STAYS);
+  if (!readdirSync(folder).length) rmdirSync(folder);
+  return { copy, rest: existsSync(folder) ? folder : null };
+}
+
+const PAGES = "https://dash.cloudflare.com", STRIPE = "https://dashboard.stripe.com";
+export const leftOf = {
+  mine: ({ name, subscription }) => ({ text: `Cancel your subscription to ${name || "Someone"}`, url: subscription.page ?? null }),
+  site: ({ project }) => ({ text: `Delete ${project} in Cloudflare`, url: PAGES }),
+  subscribers: (count) => ({ text: count === 1 ? "End 1 subscription in Stripe" : `End ${count} subscriptions in Stripe`, url: `${STRIPE}/subscriptions` }),
+  links: () => ({ text: "Turn off your payment links in Stripe", url: `${STRIPE}/payment-links` }),
+};
