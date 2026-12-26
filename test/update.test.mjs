@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -11,9 +11,9 @@ import { startSite } from "../src/site.js";
 import { ok, call, openBrowser, step, until } from "./help.mjs";
 
 const project = join(import.meta.dirname, ".."), TOP = ["README.md", "START HERE.txt", "Start Moonlight.command", "Start Moonlight.bat", "package.json", "package-lock.json", "start.mjs"];
-function copy(to, version) {
+function copy(to, version, from = project) {
   mkdirSync(to);
-  for (const name of [...TOP, "src", "public"]) cpSync(join(project, name), join(to, name), { recursive: true });
+  for (const name of [...TOP, "src", "public"]) cpSync(join(from, name), join(to, name), { recursive: true });
   symlinkSync(join(project, "node_modules"), join(to, "node_modules"));
   const pack = JSON.parse(readFileSync(join(to, "package.json")));
   writeFileSync(join(to, "package.json"), JSON.stringify({ ...pack, version }));
@@ -211,4 +211,31 @@ test("the update marker opens Settings and starts the update, and its card answe
     at("restarting", "Restarting", "", true, ""),
   ]);
   await until(() => restarts === 1, "it restarts once");
+});
+
+for (const [n, [what, before, file, was]] of [
+  ["a page from before accounts", "f8effe6", "site.js", "await quieten(); closePage();"],
+  ["this version's page", null, "accounts.js", "await stopUpdates(); close();"],
+].entries()) test(`${what} opens again after an update, however slowly the old copy closes`, { timeout: 450_000 }, async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8890) + 10 + n, old = join(tmp, "old"), next = join(tmp, "next"), folder = join(tmp, "data");
+  let from = project;
+  if (before) { from = join(tmp, "before"); mkdirSync(from); execFileSync("tar", ["-x", "-C", from], { input: execFileSync("git", ["-C", project, "archive", before], { maxBuffer: 200_000_000 }) }); }
+  copy(old, "0.0.1", from); copy(next, "0.0.2");
+  const change = (root, name, a, b) => { const at = join(root, name), text = readFileSync(at, "utf8"); assert.equal(text.split(a).length, 2, a); writeFileSync(at, text.replace(a, () => b)); };
+  change(old, join("src", file), was, was.replace(/(\w+\(\);)$/, "await new Promise((done) => setTimeout(done, 5000)); $1"));
+  change(next, join("public", "page.js"), "const HERE = ", `await fetch("/api/name", { method: "POST", headers: { authorization: "Bearer " + localStorage.getItem("key") }, body: '{"name":"Opened"}' });\nconst HERE = `);
+  const out = await publish({ store: join(tmp, "store"), root: next, files: walk(next) }), named = () => JSON.parse(readFileSync(join(folder, "data.json"))).name;
+  let site = run(old, folder, port, out.key);
+  t.after(async () => { const gone = site.child.exitCode === null && site.child.signalCode === null && new Promise((done) => site.child.once("exit", done)); site.child.kill(); await gone; await out.close(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+  await until(() => site.key, "the old copy started");
+  await ok(site, "name", { name: "Rowan" });
+  await watch(site);
+  await until(() => site.state?.update?.state === "available", "it sees the release", 270);
+  const browser = await openBrowser(t, 900, 700);
+  await browser(`${site.url}/#key=${site.key}`, `async () => { while (!document.querySelector("nav")) await new Promise((done) => setTimeout(done, 100)); }`);
+  await ok(site, "update-install");
+  await until(() => site.code !== null, "the old copy closed");
+  assert.deepEqual([site.code, named()], [75, "Rowan"]);
+  site = run(old, folder, port, out.key);
+  await until(() => named() === "Opened", "the page opens on the new version", 60);
 });

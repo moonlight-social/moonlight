@@ -115,7 +115,7 @@ export function aiOn({ h, ico, own, star, btn, round, avatar, two, many, copyKey
     const line = (label, text) => h("div", { class: "col" }, h("p", { class: "small soft", text: label }), h("div", { class: "cmd" }, h("code", { text }), copyKey(text)));
     const all = ai.on ? [...groups, ...people.filter((p) => !p.follower || leftOut(p.key)), ...sites] : [], out = all.filter((p) => leftOut(p.key ?? p.id)).length;
     return [
-      h("label", {}, two("AI access", "What it reads goes to the company that runs it"), h("input", { type: "checkbox", checked: ai.on, onchange: (e) => act("ai-switch", { on: e.target.checked }) })),
+      h("label", {}, two("AI access", "Your AI can read your messages and posts"), h("input", { type: "checkbox", checked: ai.on, onchange: (e) => act("ai-switch", { on: e.target.checked }) })),
       ...(ai.on ? [line("Claude Code, in a terminal", ai.lines.code), line("Claude desktop app, in Settings > Developer > Edit Config", ai.lines.app),
         h("label", {}, two("Messages and posts without asking", "Words only. Files still ask"), h("input", { type: "checkbox", checked: ai.free, onchange: (e) => act("ai-free", { on: e.target.checked }) })),
         h("div", {}, two("Left out", out ? many(out, "conversation") : "No conversations"), all.length ? btn(ui.aiPick ? "Done" : "Choose", () => { ui.aiPick = !ui.aiPick; render(); }) : null),

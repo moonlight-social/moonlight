@@ -1,13 +1,5 @@
-import { stepsOn } from "/steps.js";
-import { subscribeOn } from "/subscribe.js";
-import { tipsOn } from "/tip.js";
-import { leaveOn } from "/leave.js";
-import { isWebAddress, sitesOn } from "/sites.js";
-import { sharesOn } from "/share.js";
-import { isMeantAsHandle } from "/handle.js";
-import { tidyTyped, usernamesOn } from "/username.js";
-import { aiOn } from "/ai.js";
-import { accountsOn } from "/accounts.js";
+const part = (at) => import(at).catch(() => new Promise(() => setTimeout(() => location.reload(), 1000)));
+const [{ stepsOn }, { subscribeOn }, { tipsOn }, { leaveOn }, { isWebAddress, sitesOn }, { sharesOn }, { isMeantAsHandle }, { tidyTyped, usernamesOn }, { aiOn }, { accountsOn }] = await Promise.all(["/steps.js", "/subscribe.js", "/tip.js", "/leave.js", "/sites.js", "/share.js", "/handle.js", "/username.js", "/ai.js", "/accounts.js"].map(part));
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
@@ -179,7 +171,7 @@ function drawUpdate() {
   if (!u) return;
   if (updating === "install" && u.state !== "available") updating = "";
   if (updating === "cancel" && u.state !== "installing") updating = "";
-  if (u.state === "restart" && !s.call && !s.accounts?.some((one) => one.call)) { updating = "restart"; ui.reload = true; }
+  if (u.state === "restart" && !s.call && !s.accounts?.some((one) => one.call)) { updating = "restart"; ui.reload = u.version; }
   const now = JSON.stringify([u, updating, s.phone]);
   if (now === drawnUpdate) return;
   drawnUpdate = now;
@@ -205,7 +197,7 @@ function drawUpdate() {
   at(".bar").setAttribute("aria-valuenow", share);
   const ask = async (name) => { updating = name; drawUpdate(); if (!(await act(`update-${name}`)) || name !== "restart") updating = ""; drawUpdate(); };
   const key = s.phone ? null : { available: ["Install", "install"], installing: ["Cancel", "cancel"], restart: ["Restart", "restart"] }[phase];
-  if (at(".act").textContent !== (key?.[0] ?? "")) at(".act").replaceChildren(...(key ? [btn(key[0], () => { if (key[1] === "restart") ui.reload = true; ask(key[1]); })] : []));
+  if (at(".act").textContent !== (key?.[0] ?? "")) at(".act").replaceChildren(...(key ? [btn(key[0], () => { if (key[1] === "restart") ui.reload = s.update.version; ask(key[1]); })] : []));
 }
 const PLAIN = ["Sent", "Call ended", "No answer"];
 const toast = h("div", { class: "toast", role: "status", hidden: true }, h("span", { class: "sr" }), h("span", { "aria-hidden": "true" }));
@@ -1383,7 +1375,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); accounts.hear(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { const now = JSON.parse(lines.at(-1)); if (lost && ui.reload && now.update?.version !== ui.reload) location.reload(); s = now; lost = ""; alertNew(); saveReady(); syncCall(); accounts.hear(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (leave.over() || accounts.moving()) break;
