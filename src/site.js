@@ -21,6 +21,8 @@ import { startReader } from "./reader.js";
 import { authorOf, nextVersion } from "./signed.js";
 import { DISK, PLACES, startFlock, UPLOAD } from "./flock.js";
 import { startNames } from "./username.js";
+import { startAi } from "./ai.js";
+import { onlyHere } from "./ai-ask.js";
 import { isMeantAsHandle } from "../public/handle.js";
 import { dayOf, onTopic, startStamps, toPerson } from "./stamp.js";
 import { sharedFile, startShares } from "./share.js";
@@ -36,7 +38,7 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
 const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, MEDIA_NEW = 1, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
-const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, ASK_WITHIN = 300_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
+const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, ASK_WITHIN = 300_000, AI_ASK = 200_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
   stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
@@ -371,6 +373,21 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     catch (e) { if (e instanceof RangeError) return false; throw e; }
     finally { closeSync(film); }
   }
+  function adopt({ path, type, size }) {
+    const id = randomUUID(), to = join(mediaDir, id);
+    renameSync(path, to);
+    if (!playable(to, type, size)) { rmSync(to, { force: true }); throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again."); }
+    uploaded.set(id, { id, type, size });
+    return id;
+  }
+  function fileAt({ key, id, said, shared: hash }) {
+    const gone = () => { throw new Refusal(404, "No such file"); };
+    if (hash) { const item = share.file(hash) ?? gone(); return { type: item.type, from: item.path }; }
+    if (!isId(id)) gone();
+    if (said === true) { const m = data.people[key]?.messages.find((x) => x.media?.id === id && !x.once && (x.mine || x.media.have)) ?? gone(); return { type: m.media.type, from: join(m.mine ? mediaDir : saidOf(key), m.media.id) }; }
+    const whose = key ? data.people[key] : data, item = [...(whose?.posts ?? []), ...(whose?.stories ?? [])].flatMap((post) => post.media).find((m) => m.id === id && (!key || m.have));
+    return item ? { type: item.type, from: join(key ? keptOf(key) : mediaDir, item.id) } : (key && reader.file(key, id)) || gone();
+  }
   function saveLink(path, media) {
     const id = randomBytes(24).toString("base64url");
     links.set(id, { path, media });
@@ -391,7 +408,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   let pairing = null, opening = null;
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing, stopped = false;
 
-  let flock = null, share = null, names = null;
+  let flock = null, share = null, names = null, ai = null;
   const lookings = () => [...data.topics, ...names.lookings()];
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? flock?.book.get(who)?.name ?? "");
   const mayRead = (key) => data.people[key]?.mayPhoto ?? Boolean(flock.book.has(key) && !flock.book.get(key).withheld);
@@ -407,7 +424,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     comments: (post.comments ?? []).map((c) => ({ id: c.id, name: nameIn(c.by), text: c.text, at: c.at, mine: c.by === viewer, ...(flock?.book.counts(c.by) && { supporter: true }), ...tally(c.likes, viewer) })) });
   const shown = (post, viewer) => (locked(post, viewer) ? { id: post.id, rev: post.rev, at: post.at, locked: true, price: post.price, title: post.title, kind: kindOf(post), preview: post.preview, ...(post.public && { public: true }), ...share.ofPost(post) } : whole(post, viewer));
   const asFollower = (key) => { const one = flock.book.get(key); return { key, name: one.name ?? "", follower: true, supporter: flock.book.counts(key), mayPhoto: !one.withheld, online: isHere(key) || flock.lately(key) }; };
-  const view = () => ({
+  const everything = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
     state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, web: web.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, shared: share.view(), allowShare: share.last(), openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), sharing: data.sharing, passed: flock.passedToday(), withheld: flock.book.withheld(),
@@ -422,7 +439,8 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     phones: data.phones.map(({ id, at, byPassphrase }) => ({ id, at, byPassphrase })), code: pairing && Date.now() < pairing.until ? pairing.code : null,
     blocked: [...Object.entries(data.blocked).map(([key, p]) => ({ key, text: p.text, name: p.name, at: p.at, messages: p.messages.length, ...(p.subscription && { subscription: p.subscription }) })), ...share.barred()],
   });
-  const lineFor = (page) => JSON.stringify({ ...view(), phone: Boolean(page.phone), ...(page.phone ? { code: null } : { folder }) }) + "\n";
+  const view = () => { const now = everything(); return { ...now, ai: ai?.view(now) ?? { on: false } }; };
+  const lineFor = (page) => { const now = view(); return JSON.stringify({ ...now, phone: Boolean(page.phone), ...(page.phone ? { code: null, ai: { ...now.ai, lines: null } } : { folder }) }) + "\n"; };
   const show = () => {
     for (const page of pages) {
       if (page.phone && !data.phones.some((p) => p.id === page.phone)) page.end();
@@ -1683,23 +1701,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
         show();
         return { type, bytes };
       }
-      if (action === "media-get") {
-        if (ask.shared) {
-          const item = share.file(ask.shared);
-          if (!item) throw new Refusal(404, "No such file");
-          return { type: item.type, bytes: readFileSync(item.path) };
-        }
-        if (!isId(ask.id)) throw new Refusal(404, "No such file");
-        if (ask.said === true) {
-          const m = data.people[ask.key]?.messages.find((x) => x.media?.id === ask.id && !x.once && (x.mine || x.media.have));
-          if (!m) throw new Refusal(404, "No such file");
-          return { type: m.media.type, bytes: readFileSync(join(m.mine ? mediaDir : saidOf(ask.key), m.media.id)) };
-        }
-        const from = ask.key ? data.people[ask.key] : data, item = [...(from?.posts ?? []), ...(from?.stories ?? [])].flatMap((post) => post.media).find((m) => m.id === ask.id && (!ask.key || m.have));
-        if (!item && ask.key && reader.file(ask.key, ask.id)) return reader.file(ask.key, ask.id);
-        if (!item) throw new Refusal(404, "No such file");
-        return { type: item.type, bytes: readFileSync(join(ask.key ? keptOf(ask.key) : mediaDir, item.id)) };
-      }
+      if (action === "media-get") { const { type, from, bytes } = fileAt(ask); return { type, bytes: bytes ?? readFileSync(from) }; }
       if (action === "post-create") {
         const ids = Array.isArray(ask.media) ? ask.media : [];
         if (ids.length > MEDIA_NEW) throw new Refusal(400, "A post holds one photo or video");
@@ -2158,7 +2160,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     for await (const part of request) { size += part.length; if (size > max) throw new Refusal(413, "Too large"); parts.push(part); }
     return Buffer.concat(parts);
   }
-  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
+  const files = { "/": ["index.html", "text/html; charset=utf-8"], "/page.js": ["page.js", "text/javascript"], "/handle.js": ["handle.js", "text/javascript"], "/username.js": ["username.js", "text/javascript"], "/night.webp": ["night.webp", "image/webp"], "/day.webp": ["day.webp", "image/webp"], "/dusk.webp": ["dusk.webp", "image/webp"], "/icon.svg": ["icon.svg", "image/svg+xml"], "/icon.png": ["icon.png", "image/png"], "/favicon.png": ["favicon.png", "image/png"], "/favicon.ico": ["favicon.png", "image/png"], "/look.js": ["look.js", "text/javascript"], "/sites.js": ["sites.js", "text/javascript"], "/share.js": ["share.js", "text/javascript"], "/tip.js": ["tip.js", "text/javascript"], "/leave.js": ["leave.js", "text/javascript"], "/subscribe.js": ["subscribe.js", "text/javascript"], "/voice.js": ["voice.js", "text/javascript"], "/ai.js": ["ai.js", "text/javascript"], "/wash.svg": ["wash.svg", "image/svg+xml"], "/wash-light.svg": ["wash-light.svg", "image/svg+xml"], "/stroke.svg": ["stroke.svg", "image/svg+xml"], "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"] };
   async function answerPage(request, response, here) {
     const late = setTimeout(() => { if (!request.complete) request.destroy(); }, askWithin);
     late.unref();
@@ -2188,9 +2190,13 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
       }
       if (!here && request.method === "POST" && request.url === "/api/pair") return json(200, await pair(await read(request, 1000)));
       const key = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+      if (here && ai.holds(key)) {
+        if (request.headers.origin !== undefined || request.method !== "POST" || request.url !== "/api/ai") return json(403, { error: "AI access can't do that" });
+        return json(200, await ai.answer(JSON.parse(await read(request, AI_ASK))));
+      }
       const owned = key === data.ownerKey, phone = owned ? null : data.phones.find((p) => p.hash === hashOf(key))?.id;
       if (!(owned && here) && !phone) return json(401, { error: here ? "Open Moonlight with your own link" : "Add this device first" });
-      if (phone && request.method === "POST" && /^\/api\/(pay-|web-|moonlight-|username-(reserve|give-up)|update-|call-(start|answer|audio|video|media)$)/.test(request.url)) return json(403, { error: "Do this on your computer" });
+      if (phone && request.method === "POST" && onlyHere(request.url.slice(5))) return json(403, { error: "Do this on your computer" });
       if (away) return json(503, { error: "Moonlight is being deleted" });
       if (request.method === "POST" && request.url === "/api/call-media") {
         const mine = calling;
@@ -2214,6 +2220,12 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
         return settle();
       }
       if (request.method !== "POST" || !request.url.startsWith("/api/")) return json(404, { error: "Nothing here" });
+      if (request.url.startsWith("/api/ai-")) {
+        const action = request.url.slice(5), given = JSON.parse((await read(request, 2 * PHOTO_MAX)).toString() || "{}");
+        if (action !== "ai-file") return json(200, await ai.settle(action, given, Boolean(phone)));
+        const { type, bytes } = ai.fileFor(given.id);
+        return response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
+      }
       if (request.url === "/api/media") {
         clearTimeout(late);
         request.setTimeout(idle, () => request.destroy());
@@ -2247,9 +2259,16 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   } });
   for (const g of Object.values(data.groups)) if (!g.members.every((key) => isLinked(data.people[key]))) { g.members = g.members.filter((key) => isLinked(data.people[key])); keepOwed(g); }
   followDoor = await pageDoor({ data, author, flock, flat, stamps, plainFollows, show: () => { save(); show(); } });
+  ai = startAi({
+    folder, port, data, limits, save, show, adopt, bytesOf: fileAt, hasRoom, tidyName, downloads: pagesIn, look: everything,
+    run: async (action, body, type) => (action.startsWith("phone-") ? { type: "application/json", bytes: JSON.stringify(await phones(action, body)) } : owner(action, body, type)),
+    followers: (query, from) => { const { found, more } = flock.book.find(clip(query, 40), from); return { followers: found.map(asFollower), more }; },
+    refuse: (status, message) => { throw new Refusal(status, message); },
+  });
   save();
   const page = createServer(patience, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));
+  ai.start();
   sweep();
   const sweeping = setInterval(sweep, SWEEP);
   sweeping.unref();
@@ -2263,6 +2282,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
   const quieten = () => (quiet ??= hush());
   async function hush() {
     stopped = true;
+    ai.close();
     clearTimeout(closing);
     clearInterval(salesTimer);
     clearInterval(renewalsTimer);

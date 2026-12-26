@@ -7,16 +7,31 @@ Moonlight is a messaging app and a place for your own posts, both kept on your o
 Moonlight runs on a Mac, on Linux and on Windows.
 
 1. Install Node 26 or later from [nodejs.org](https://nodejs.org).
-2. Get the folder. Unzip `moonlight.zip`, or on GitHub choose Code, then Download ZIP, and unzip that.
+2. Get the folder. On GitHub choose Code, then Download ZIP, and unzip it.
 3. On a Mac, right-click `Start Moonlight.command` and choose Open. On Windows, double-click `Start Moonlight.bat`. On Linux, run `sh "Start Moonlight.command"` in a terminal.
 
-The first start downloads the three libraries Moonlight uses. Then Moonlight opens in your browser. From a terminal, `npm ci --ignore-scripts` and then `npm start` do the same, and print the private link to open.
+The first start downloads the libraries Moonlight uses. Then Moonlight opens in your browser. From a terminal, `npm ci --ignore-scripts` and then `npm start` do the same, and print the private link to open.
 
 Keep the window that opened while you use Moonlight. Closing it, or pressing Ctrl+C there, stops Moonlight.
 
 Your name, messages, posts and keys stay in the folder `.moonlight` in your home folder. Nothing backs it up. To move to another computer, stop Moonlight, copy that folder to the new computer's home folder and start Moonlight there. Never run two copies of one folder at once. For a second person on the same computer, run `node start.mjs <folder> <port>`.
 
 `npm test` drives made-up people over Holepunch's live network, in about ten minutes. The tests that open the page use Chrome or Chromium without showing a window, and fail where neither is installed.
+
+## Set it up with Claude
+
+If you use Claude Code in the Claude desktop app, it can do the steps above. Download the zip, drop it into a new session and send:
+
+> Install and start Moonlight
+
+The rest of this section is for Claude.
+
+1. Unzip the folder somewhere the person will keep it, such as their home folder, and say where. If a Moonlight folder is already there, ask before replacing it. The folder `.moonlight` holds the person's own messages and keys: never move, change or open it.
+2. Run `node -v`. If Node is missing or older than 26, say so and ask before installing the newest version from [nodejs.org](https://nodejs.org).
+3. In the folder, run `npm ci --ignore-scripts`.
+4. Start Moonlight in a window of its own, so it keeps running when this session ends. On a Mac, run `open "Start Moonlight.command"`. On Windows, run `start "" "Start Moonlight.bat"` in Command Prompt. On Linux, open a terminal window that runs `sh "Start Moonlight.command"`. Then check that `http://127.0.0.1:8871` answers. If another copy already holds that port, Moonlight is running already: say so, and don't stop it.
+5. Moonlight opens in the person's browser by itself. Ask whether they see it. If the browser shows "Access to the file was denied" or nothing, ask them to open the link printed in Moonlight's window. The link is private: it opens their whole Moonlight. Don't repeat it, save it or send it anywhere.
+6. Tell the person what comes next. The window must stay open while they use Moonlight, and the same start file opens it again. They can open this folder in Claude Code to run Moonlight by talking to it. That needs "AI access" turned on in Moonlight's Settings, and it is off until they do.
 
 ## Use it from another device
 
@@ -32,6 +47,36 @@ A code works once, for 5 minutes, and stops after 5 wrong tries. Tor browsers of
 The computer must stay on, with Moonlight running. If it restarts while a device's page is open, the device can take several minutes to find it again. Closing the Tor browser and opening it again is usually quicker. A new address can also take a few minutes to work the first time.
 
 A device counts as an open page only while its browser is showing it, so tick "Stay visible when the browser is closed" on the Privacy screen to stay online. There are no alerts on another device. Anyone who can read the `tor` folder inside your Moonlight folder can take over your address, so keep it to yourself. Your internet provider can see that you use Tor, but not what for.
+
+## Use it from an AI app
+
+You can run Moonlight by talking to an AI app on the same computer. Say "Catch me up", "Tell Mirren I'll be there at six" or "Find people interested in film photography". It works with an app that starts local MCP servers, such as Claude Code or the Claude desktop app. MCP is the standard way an AI app connects to other programs. AI apps on a phone or in a browser can't connect.
+
+### The Moonlight agent
+
+Open Moonlight's folder in Claude Code, in a terminal or in the Code tab of the Claude desktop app, and say that you trust it. You are then talking to the Moonlight agent, already connected, with nothing to paste. Turn on "AI access" in Settings first. While it is off, the agent says so and can read nothing.
+
+The agent answers questions from the user guide. It also has all 25 of Cloudflare's own skills, for help with your public page, your domain and its DNS records. You still type the Cloudflare token into Moonlight's page yourself. The agent can't run commands, change files or open Moonlight's data folder.
+
+Moonlight writes the agent's files into its folder each time it starts: `.mcp.json` and the folder `.claude`. They hold no key. Anything you add there stays, including through an update. A copy run from a git checkout doesn't write them, so people who change the code get an ordinary session. If two people run Moonlight from one folder, the agent belongs to whoever started it first.
+
+### Other AI apps
+
+1. In Settings, turn on "AI access".
+2. For Claude Code in any other folder, copy the first line and run it in a terminal. For the Claude desktop app, open Settings, then Developer, then Edit Config. Paste the second line into that file, save it and start the app again. If the file already holds other servers, add only the `moonlight` part beside them.
+3. Ask the app to catch you up. Moonlight must be running.
+
+### What it reads and does
+
+What the AI reads goes to the company that runs it, and may be kept there. That includes messages that later disappear from Moonlight. In Settings, or in a conversation's menu, you can leave a conversation out. The AI then can't read it, find it or act in it. What that person writes in a shared group or in comments on your posts is left out too. In a group someone else made, Moonlight knows the other members only by name. If one of them changes their name, the AI can read what they write there, so leave that group out as well.
+
+Anything that sends, publishes, changes or deletes waits on Moonlight's own page. A card shows the person, the words, the audience, the price, and the file's name, folder and picture. Press Approve and Moonlight does what the card shows, once. A request ends after an hour, when you turn AI access off, when Moonlight stops, or when something it is about changes. "Messages and posts without asking" lets new messages, posts and stories in words alone go straight out. Everything else still waits, and so does every file.
+
+The AI can look up a username, and message someone by theirs once you are connected. It shows a username only when the page at that address proves who holds it. Registering a username, giving one up and turning your public page on or off wait for you like the rest. You add the Cloudflare token yourself, on Moonlight's page.
+
+The AI can't approve its own requests, change AI access or delete Moonlight. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
+
+If you move the Moonlight folder or install Node somewhere else, copy the line again.
 
 ## How it works
 
@@ -71,6 +116,7 @@ A device counts as an open page only while its browser is showing it, so tick "S
 34. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
 35. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
 36. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
+37. The AI app starts a small script, `src/ai-mcp.mjs`, which passes each request to the running Moonlight. The script reads a key from the file `ai.json` in Moonlight's folder. Moonlight makes a new key each time it starts and each time AI access is turned on. That key opens the AI's requests and nothing else. It is refused at the `.onion` address and from any web page.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -227,7 +273,11 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
-- Writing posts with Claude isn't built.
+- An AI app that can also read files or run commands on your computer could read your private link from Moonlight's folder and act without approval. Approval protects you from what others write to you, not from a program with the run of your computer.
+- The AI reads other people's words marked as theirs. A message written to trick it can still mislead what it tells you, so read each card before you approve it.
+- AI access has been tried on a Mac, with Claude Code connecting to it and test programs using the tools. The Moonlight agent has been opened in Claude Code in a terminal there. Neither has been tried on Windows or Linux, or in the Claude desktop app.
+- Cloudflare's skills are written for people who build software, and some tell an AI to run commands or use a token. The Moonlight agent has no way to run a command. Another AI app that reads them might.
+- An AI app sees photos of up to 700 KB. It gets the name and size of a larger photo, a video or any other file, and can ask to save it in Downloads.
 - You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, by their username, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
@@ -269,6 +319,8 @@ Settings shows how much of the update has arrived, and says so when no one onlin
 
 Every file of a release is signed with the publisher's key, and a copy accepts files from that drive alone. A copy that isn't hidden also passes updates on to other copies, so they stay available while the publisher's computer is off. A hidden copy still checks for updates, and passes nothing on.
 
+The agent's user guide, `src/agent/skills/moonlight-guide/guide.md`, is a copy of the website's guide. Copy it again before a release.
+
 To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.
 
 ## Delete Moonlight
@@ -284,8 +336,10 @@ The last screen names the folder to put in the bin, which is the one you unzippe
 
 Tick "Keep a copy in Downloads" to be able to come back. Your files move to a folder named "Moonlight copy", with a note that says how to return. The copy holds your private keys, and your Cloudflare token and Stripe key if you saved them. With a copy, you can also keep your usernames.
 
+The files of the Moonlight agent are in the folder you put in the bin. If you added Moonlight to another AI app, remove it there yourself.
+
 Messages and posts that other people already have stay on their computers. Moonlight can't delete those.
 
 ## Licence
 
-Moonlight is free to use, change and share under the [MIT licence](LICENSE).
+Moonlight is free to use, change and share under the [MIT licence](LICENSE). The skills in `src/agent/cloudflare` are Cloudflare's, under the [Apache License 2.0](src/agent/cloudflare/LICENSE), and are unaltered.

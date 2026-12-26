@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "tor", "open.html", "data.json.new", "data.json"];
+const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "asked", "ai.json.new", "ai.json", "tor", "open.html", "data.json.new", "data.json"];
 const STAYS = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 const BACK = `This is your copy of Moonlight. It holds your messages, posts, contacts and keys, so keep it private.
 

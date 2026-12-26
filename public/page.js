@@ -5,6 +5,7 @@ import { isWebAddress, sitesOn } from "/sites.js";
 import { sharesOn } from "/share.js";
 import { isMeantAsHandle } from "/handle.js";
 import { tidyTyped, usernamesOn } from "/username.js";
+import { aiOn } from "/ai.js";
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
@@ -306,7 +307,7 @@ function groupChat(g) {
       h("span", { class: "grow" }, h("strong", { text: g.name }), h("br"), h("span", { class: "tiny soft", text: g.names.map((name) => name || "Someone").join(", ") })),
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" }, ui.blocking ? h("div", { class: "acts" }, btn(g.mine ? "Delete group" : "Leave group", end, "red"), btn("Cancel", () => { ui.blocking = false; render(); }))
-      : h("div", { class: "acts" }, g.mine ? btn("Members", () => go("members", g.id)) : null, btn(g.mine ? "Delete group" : "Leave group", () => { ui.blocking = true; render(); }))) : null,
+      : [ai.tick(g.id), h("div", { class: "acts" }, g.mine ? btn("Members", () => go("members", g.id)) : null, btn(g.mine ? "Delete group" : "Leave group", () => { ui.blocking = true; render(); }))]) : null,
     note(),
     h("div", { class: "thread", "data-thread": g.id }, kids),
     g.closed ? null : composer({ at: g.id, to: g.name, messages, nameFor, send: (text, re) => act("group-message", { group: g.id, text, re: re?.id }), edit: (m, text) => act("group-message-edit", { group: g.id, id: m.id, text }) }));
@@ -365,6 +366,7 @@ function chat() {
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       names.aboutThem(p),
+      ai.tick(p.key),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
       p.canHelp ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.helps === true, onchange: (e) => act("help", { key: p.key, on: e.target.checked }) }), h("span", { class: "grow" }, "Help share", h("br"), h("span", { class: "small soft", text: `${them}'s followers can see your internet address` }))) : null,
       !isLinked(p) ? null : field("Disappearing messages", h("select", { onchange: (e) => act("fade", { key: p.key, after: Number(e.target.value) }) }, [[0, "Off"], ...FADES].map(([after, label]) => h("option", { value: String(after), text: label, selected: after === p.fade }))), "After being seen"),
@@ -605,6 +607,7 @@ const two = (title, text) => h("span", { class: "grow" }, h("span", { text: titl
 const leave = leaveOn({ h, btn, round, field, two, call, many: (...of) => many(...of), wordmark: () => wordmark(), scene: (...of) => scene(...of), state: () => s });
 const subscribe = subscribeOn({ h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
 const passing = sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money, mediaOf, toContact, personOf: (key) => s?.people.find((p) => p.key === key), ui, render: () => render() });
+const ai = aiOn({ h, ico, own, star: STAR, btn, round, avatar, two, many: (...of) => many(...of), copyKey, sizeOf, act, call, plain, tiny: (m) => tiny(m), hold: (start) => hold(start), nameOf, ui, state: () => s, render: () => { last = ""; render(); }, alertNow, opened: () => showCall() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
 const SHAPES = [["Original", 0], ["Square", 1], ["Portrait", 0.8], ["Wide", 16 / 9]];
 const CAMERA = HERE && Boolean(navigator.mediaDevices?.getUserMedia);
@@ -1044,6 +1047,7 @@ function settings() {
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
     sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting()),
+    sec("AI", ai.section()),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
     sec(HERE ? "This computer" : "This device", canAlert ? h("label", {}, two("Message alerts", alerting ? allow : "Only while Moonlight is open in your browser"), h("input", { type: "checkbox", checked: alerting, onchange: alerts })) : null,
@@ -1267,6 +1271,7 @@ function render() {
   tell();
   tip.draw();
   subscribe.draw();
+  ai.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
   if (name === "theirs" && person() && !ui.theirs[route.key]) return loadTheirs(route.key);
   drawUpdate();
@@ -1285,7 +1290,7 @@ function render() {
   app.toggleAttribute("data-bare", Boolean(gate) || first);
   app.toggleAttribute("data-split", split);
   app.setAttribute("data-route", name);
-  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [behind, nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost && updating !== "restart" ? warn() : null].filter(Boolean));
+  app.replaceChildren(...[...(gate ? [signIn()] : first ? [welcome()] : [ai.pill, behind, nav(), listPane(), SCREENS[name](), split ? h("div", { class: "aside" }, h("div", { class: "pad" }, myPage(), shared())) : null]), lost && updating !== "restart" ? warn() : null].filter(Boolean));
   for (const e of app.querySelectorAll("[data-keep]")) {
     if (kept.has(e.dataset.keep)) e.value = kept.get(e.dataset.keep);
     if (e.dataset.keep === active) { e.focus(); try { e.setSelectionRange(...at); } catch {} }

@@ -1,16 +1,17 @@
 import { projectOf, whyNot } from "../public/handle.js";
 import { cloudflareAt, CloudTrouble } from "./cloudflare.js";
 
-const GAP = 60_000, GAP_MOST = 60 * 60_000, KEPT_MOST = 1, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
+export const KEPT_MOST = 1;
+const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
 export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
   const cloud = cloudflareAt(base), hashes = new Map(), runs = new WeakMap();
-  let joining = false, clearing = null, stopped = false;
+  let joining = false, ending = null, clearing = null, stopped = false;
   const held = () => data.username.held, all = () => [data.web, ...held()].filter((site) => site?.project), saved = () => all()[0];
   const runOf = (site) => { if (!runs.has(site)) runs.set(site, { timer: null, running: null, stopper: null, leaving: false, fails: 0 }); return runs.get(site); };
   const main = () => (data.web?.project ? data.web.address : held()[0]?.address ?? "");
-  const page = () => draw(main());
+  const page = () => draw(main()), shown = () => data.web ?? ending;
   const working = (site) => all().includes(site) && !runOf(site).leaving;
 
   function notice() {
@@ -145,14 +146,15 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
     if (site?.project) await takeAway(site, forget);
     data.web = null;
     if (site) {
-      try { for (const one of held()) if (!(forget === true && REFUSED.includes(one.kind))) await uploadNow(one); } catch (e) { data.web = { named: true }; throw e; }
+      if (site.named) ending = site;
+      try { for (const one of held()) if (!(forget === true && REFUSED.includes(one.kind))) await uploadNow(one); } catch (e) { data.web = { named: true }; throw e; } finally { ending = null; }
     }
     if (!all().length) hashes.clear();
   }
 
   return {
     notice, main,
-    pageAt: () => (data.web?.project ? [data.web] : data.web ? held() : []).find((site) => site.live)?.address ?? null,
+    pageAt: () => (shown()?.project ? [shown()] : shown() ? held() : []).find((site) => site.live)?.address ?? null,
     nameNow: () => held().find((site) => site.live)?.name ?? "",
     turnOn: (ask) => once(async () => {
       if (data.web) throw new CloudTrouble("refused", "Your page is already on");
@@ -234,8 +236,8 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       return { address: site.address, project: site.project, at: site.at ?? null, refused, trouble: WAITS.includes(site.kind) ? null : site.trouble ?? null, state: site.trouble && WAITS.includes(site.kind) ? "waiting" : site.due || !site.sum ? "updating" : "on" };
     },
     view() {
-      const site = data.web?.named ? held()[0] : data.web;
-      return site ? { ...this.stateOf(site), ...(data.web.named && { named: true }) } : null;
+      const site = shown()?.named ? held()[0] : shown();
+      return site ? { ...this.stateOf(site), ...(shown().named && { named: true }) } : null;
     },
     hasToken: () => Boolean(saved()),
   };
