@@ -193,7 +193,7 @@ test("the update marker opens Settings and starts the update, and its card answe
   const { seen, marked } = await open(`${site.url}/#key=${site.key}`, lookAtCard);
   for (const line of seen) step(JSON.stringify(line));
   const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
-  assert.deepEqual(marked, ["Update", "Updating 0%", "Updating 40%", "Update", "Updating 0%", "Restarting"]);
+  assert.deepEqual(marked, ["Update to 0.0.2", "Updating 0%", "Updating 40%", "Update to 0.0.2", "Updating 0%", "Restarting"]);
   assert.deepEqual(seen, [
     at("installing", "Downloading", "0%", true, "Cancel"),
     at("installing", "Downloading", "40%", true, "Cancel"),

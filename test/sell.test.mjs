@@ -59,11 +59,11 @@ test("a paid post stays on the seller's computer until Stripe says it is paid", 
   const post = a.view().posts[0], own = () => a.view().posts.find((p) => p.id === post.id), seen = () => theirs().posts?.find((p) => p.id === post.id);
   await ok(a, "comment", { post: post.id, text: "comment-secret" });
   await until(() => theirs().online && seen() && line.open(), "the locked post reaches Mirren, and Mallory is connected");
-  assert.deepEqual(seen(), { id: post.id, at: post.at, locked: true, price: { amount: 300, currency: "gbp" }, title: "Estuary at dawn", kind: "photo", preview: PREVIEW, text: "", media: [], likes: {}, liked: null, comments: [] });
+  assert.deepEqual(seen(), { id: post.id, rev: post.rev, at: post.at, locked: true, price: { amount: 300, currency: "gbp" }, title: "Estuary at dawn", kind: "photo", preview: PREVIEW, text: "", media: [], likes: {}, liked: null, comments: [] });
   for (const hidden of [secret, media, "comment-secret", KEY]) assert.ok(!file(1).includes(hidden), "nothing locked is on Mirren's computer");
 
   const list = await line.ask({ ask: "posts" });
-  assert.deepEqual(Object.keys(list.posts[0]).sort(), ["at", "id", "kind", "locked", "preview", "price", "title"], "changed software gets no more than that");
+  assert.deepEqual(Object.keys(list.posts[0]).sort(), ["at", "id", "kind", "locked", "preview", "price", "rev", "title"], "changed software gets no more than that");
   for (const value of [{ ask: "media", media, from: 0 }, { ask: "react", post: post.id, emoji: "🔥" }, { ask: "comment", post: post.id, text: "hi" }, { ask: "uncomment", post: post.id, comment: own().comments[0].id }, { ask: "buy", post: randomUUID() }, { ask: "buy" }]) assert.equal((await line.ask({ id: randomUUID(), ...value })).ok, false, JSON.stringify(value));
 
   fake.down = true;

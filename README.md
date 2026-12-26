@@ -58,24 +58,60 @@ A device counts as an open page only while its browser is showing it, so tick "S
 21. A supporter is a follower who ticked "Help share" in the creator's conversation menu. It is off until they tick it. The creator's Contacts lists supporters by how much of the last 14 days they were online, then by how much of the feed they hold. Time online is measured against the creator's own. Before counting a supporter, the creator's computer asks theirs for one piece of the feed picked at random. A heart shows beside a supporter's name on their comments, and the creator's profile shows how many there are.
 22. A supporter passes on up to 2 GB a day and keeps up to 5 GB, for all the creators they help. Both can be changed in Settings. Their computer passes nothing on while it runs on battery or Moonlight is Hidden.
 23. A paid post's text and files are sealed with a key of their own inside the feed. Supporters carry them without being able to open them. A buyer's computer gets that key once Stripe says the post is paid.
-24. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
-25. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
-26. A username is a name, a dot and a code of 16 letters and digits, such as `@rowan.k7m2p9xq4t8hw3cd`. The person picks the name in Profile. The code is worked out from the key that is theirs alone, and never changes. Any number of people can pick the same name, and their codes differ. A changed name does no harm, because the code finds the person whatever name stands in front of it.
-27. A person can be found by username only after ticking "Findable by username" in Privacy. It is off at first, and choosing "Connections only" or "Hidden" unticks it. While it is on, an encrypted record on Holepunch's network holds their name, description, website, and a small copy of their photo. Only someone with the code can find and open it. The searcher's computer works out the code from the key that signed the record, and drops every record whose code differs. "Key matches" under a result means that check passed. It says nothing about who the person is.
-28. Someone found by username can be asked to connect, or followed if they allow it. The request goes through sealed notes, with the same calculations and daily limits as a topic. A topic never lists a person for their username.
-29. "Copy link" in Profile gives a link to put on other sites. The username stands after the `#`, which a browser doesn't send to the website it opens. Pasting the link into Search finds the person.
-30. A profile can name one website, and Moonlight can check that the website names the profile back. The home page must hold the username's link, or a tag such as `<meta name="moonlight" content="@rowan.k7m2p9xq4t8hw3cd">`. The check runs on the viewer's computer, and only when they press Check. It takes at most 1 MB in 12 seconds, over https, and refuses private addresses and a move to another site. A link marked `nofollow` or `ugc` doesn't count, since a visitor may have left it.
-31. Search and requests warn about a name that looks like a contact's, unless the code shows it is that contact.
+24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
+25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
+26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
+27. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
+28. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
+29. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
+30. Pressing Share passes the post to the sharer's own connections and followers. They see it in Home with the author's name and "Shared by" the sharer. Pressing it again takes it back. A post that several people share shows once, and not at all beside the original. Someone who receives a shared post can share it on, up to eight people away from the author. When one person in that line takes it back, it goes from everyone who got it through them.
+31. The sharer's computer keeps a copy of a shared post and its file, so readers get it while the author is offline. Supporters of the sharer carry it to the sharer's followers.
+32. The author's computer signs the text, files, name, date and price of a post that may be shared. A reader's computer refuses a copy in which any of these has changed, and an older version of one it has already seen. When the author edits or deletes the post, or unticks "Allow sharing", the sharer's computer hears of it the next time it reaches the author's. It then passes the change on to the readers.
+33. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
+34. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
+35. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
 
 Settings has a light and a dark appearance. Auto follows the device.
+
+## Public page
+
+Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
+
+1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
+2. In Settings on your computer, under Public page, tick the box. Enter the token and choose the address, which ends in `.pages.dev`.
+3. In a new post, or when you edit one, choose Public.
+
+If Moonlight can't tell which Cloudflare account to use, it asks for the account ID. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
+
+The page never holds your connections, your title, background picture, comments, reactions, follower count, stories or messages, or any post you didn't mark Public. A topic that is a private code from Search is left out. A paid post marked Public shows its title, its price and a link to Moonlight. Its photo, video and text are never uploaded. The page has no script, cookie or form.
+
+When something on the page changes, Moonlight uploads it again, at most once a minute. Settings shows "Updating…", then the time of the last upload. While Cloudflare can't be reached the change waits, and Moonlight tries again each minute. After each upload it deletes the earlier ones, so a post you take down doesn't stay at an older address.
+
+Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
+
+"Save as a website" writes the same page to a new folder in Downloads, for any other host. It needs no Cloudflare account.
+
+## Follow from the page
+
+In Search, enter the page's address under "Follow a page". Home shows its public posts straight away, even while the creator is offline. An address on the creator's own domain works as well as one ending in `.pages.dev`. Contacts lists each page you follow, with an Unfollow button.
+
+If "Let anyone follow you" is ticked in the creator's Settings, your computer then asks to follow them. That completes when you are both online. From then on you also get the posts for followers, and you can react, comment and buy. If it isn't ticked, you keep getting public posts only.
+
+Beside the page, Moonlight uploads a file named `moonlight.json`. It holds the 50 newest public posts, the names of their files, and a signature made by the creator's computer. It also lists the ids of deleted posts that were once public. Your computer checks the signature, and refuses a file that is changed, older than the last one it read, or signed by someone else. It checks each photo and video against the signed list too. Whoever holds the Cloudflare account can take the page away, but can't put words in the creator's mouth.
+
+A post keeps one id however it reaches you, so Home shows it once. The creator's computer gives each post a number, and a higher one each time the post changes. The highest number wins, and your own clock plays no part. If two copies have the same number, the one from the creator or a supporter is kept.
+
+Your computer reads the page only when neither the creator nor a supporter gives you the posts. That is about every half hour. It is about every three hours while a supporter is connected, and never while you are Hidden. A read shows your internet address to Cloudflare, or to whoever runs the host, as opening the page in a browser does. The request holds no name, no key, no cookie and nothing that says it comes from Moonlight. Your computer reads only from the page's own address, follows no redirect, and stops a download that is too large or too slow.
+
+An edit or a deletion reaches you by whichever route is first, and an older copy can't undo it. A post changed from Public to "Connections and followers" stays with a follower who has it, and goes from someone who only follows the page. If the page is turned off, its posts go from people who only follow the page.
 
 ## Sell a post
 
 A post can have a price. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read, and leave everything else at none.
-2. In Settings on your computer, under Paid posts, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
-3. In a new post, tick Paywall, then enter a price and a title.
+1. In Stripe, open API keys and make a restricted key. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+2. In Settings on your computer, under Payments, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
+3. In a new post, choose Paywall, then enter a price and a title.
 
 Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
@@ -87,8 +123,46 @@ A buyer keeps what they paid for, even after you delete the post or take their a
 
 Stripe knows who you are, and sees the title and price of each sale and the buyer's card details. You see the buyer's payment details in Stripe. Moonlight sends Stripe no name, no key and nothing else from the post. Stripe's own rules say what may be sold, and they ban adult content.
 
+## Take tips
+
+A tip is any amount someone chooses to give you, once. It uses the same Stripe key as paid posts and needs no other permission.
+
+1. Add your Stripe key, as above.
+2. In Settings, under Payments, tick Tips.
+
+A Tip button then shows on your profile, your posts and your stories, for everyone who may see your posts. They choose 2, 5 or 10 in your currency, or enter another amount up to 1,000. A connection can add a note. The least is 0.30 in pounds and 0.50 in the other currencies. They pay on Stripe's own page by card.
+
+Your computer makes the payment link and asks Stripe whether it was paid, as it does for a paid post. It must be online for someone to start a tip. When Stripe says the tip was paid, their conversation shows "Tipped £5", with a connection's note. Only your computer can add that message, and nobody else you know sees it. The person who tipped can't change or delete it.
+
+A payment link left unpaid for a day is turned off, and you get no message. Unticking Tips turns off every open link. A payment already under way can still finish, and still counts as a tip. Stripe sees the amount and the word "Tip", and never the note.
+
+## Take subscriptions
+
+People can pay you a monthly price to see your subscriber posts. You set one price, and it opens every subscriber post, old and new. To set it up:
+
+1. Give your Stripe key the three permissions for subscriptions, listed above. A key saved without them still sells posts and takes tips. Settings names each one it needs. If Stripe gives you a new key, remove the old one in Settings and enter the new one. Then set the monthly price again.
+2. In Stripe, open Settings, Billing, then Customer portal. Check that customers can cancel subscriptions, then activate the link and copy it. With a test key, do this in test mode.
+3. In Settings on your computer, under Payments, press Set up beside Subscriptions. Enter the monthly price, up to 1,000, and paste the link.
+4. In a new post, choose Subscribers.
+
+A Subscribe button with the price then shows on your profile, for everyone who may see your posts. They pay on Stripe's own page by card, and Stripe charges the card each month. Your computer must be online for someone to subscribe and for the posts to reach them. Someone who hasn't subscribed gets no subscriber post, and no sign that one exists.
+
+Your computer asks Stripe about each subscription once a day. If a payment is missed, the subscriber keeps access for 3 days after the paid month ends. Then their Moonlight deletes your subscriber posts, and keeps any posts they bought. If your computer was off when a payment was due, it asks Stripe before it ends anyone's access.
+
+To cancel, the subscriber presses the subscription button on your profile, then Cancel subscription. It opens Stripe's page, where they sign in with the email address they paid with. They keep access until the paid month ends.
+
+A new price is for new subscribers only. Turning subscriptions off closes them to new people, and current subscribers keep paying and keep access. Removing your key doesn't stop them either. Settings then shows how many are still running, and you end those in Stripe. Without a key, Moonlight can't tell who has paid, so access ends 3 days after the month last seen as paid.
+
+Stripe takes its card fee, and a further fee for subscriptions. The publisher of Moonlight takes nothing. Stripe sees the price and the words "Monthly subscription", and no post. Make refunds in Stripe.
+
 ## Limits
 
+- Subscriptions have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- Blocking a subscriber, or unticking them, takes their access away but doesn't stop the monthly charge. End it in Stripe. A subscriber who blocks you is shown the link to cancel.
+- Someone running changed software could keep subscriber posts after their subscription ends. They could also pass on the feed's key, which opens that feed until a new one starts. They get nothing posted after the new feed starts.
+- When a follower's subscription ends, the 50 newest subscriber posts are sent again to every other subscribed follower, in the new feed.
+- Moonlight keeps your 50 newest subscriber posts on a subscriber's computer, besides the 50 newest others.
+- Someone on a version without subscriptions sees no Subscribe button and gets no subscriber post.
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them, and tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
@@ -103,7 +177,19 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
+- Search engines and visitors can keep a public post after you take it down. Cloudflare holds a copy of what is on the page, and can remove it.
+- Nobody can count the people who only follow a page. They are not in the follower count, and the creator can't see or block them. Someone blocked can still read the public page, as anyone can, but their follow never completes.
+- The first time you follow a page, you trust the address. Someone who holds the Cloudflare account could put another person's page there before then. Once you follow, they can't replace the creator. They could only hold back what is new, or show an older page to someone new.
+- A follow from the page needs the address the page opens at. An address that only redirects, such as one with `www.` in front, is refused.
+- A change reaches someone who only follows the page at their next read, up to about 40 minutes later. A page that has gone is read once more before its posts go.
+- Followers get posts from the page only once both copies have a version of Moonlight that has this. Older versions keep working beside it, and don't read the page.
+- Cloudflare takes files of up to 25 MB, so a larger photo or video can't be Public unless the post is paid.
+- The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
+- Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
+- Tips have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
+- One person can have 10 unpaid tips waiting. Each unpaid tip counts for about two days.
+- Someone on a version without tips sees no Tip button.
 - A message sent while a photo is on its way arrives after the photo.
 - Someone on a version before 0.5.0 sees the original of an edited or deleted message until they update. The change is sent once they do.
 - A new person's profile, and a request to connect, take about 5 to 25 seconds to arrive.
@@ -115,25 +201,31 @@ Stripe knows who you are, and sees the title and price of each sale and the buye
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
-- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. The two must be searching the same topic, or the person must be found by username. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
+- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
 - A follower is counted only once their computer has proved its lasting key. Settings shows how many there are.
 - A feed has been tried with 13 followers on one computer, not with thousands of real ones. Moonlight has been started with 100,000 made-up follower records.
-- A follower gets a new post from a supporter within seconds, but learns of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
+- A follower gets a new post from a supporter within seconds. They learn of a new feed or a payment only at their next visit. With 10,000 followers that is about every 17 minutes.
 - A new or unticked follower may wait for a supporter they can reach. Where none is online, they wait for one of the creator's own places.
 - Taking a follower's access away sends the 50 newest posts to every other follower again, in the new feed. The same happens once the list of what a feed held passes 100 MB.
 - The creator's posts take up twice the space on the creator's computer once someone follows, and a supporter's copies do on theirs.
-- Someone running changed software could keep a feed's key and give it to others, who could then read that feed until a new one starts.
+- Someone running changed software could keep a feed's key and give it to others. Those people could then read that feed until a new one starts.
 - A follower on a version before this one is served over a link of their own. It takes one of the same places, in turns of 10 minutes. They can't help share. Their messages to the person they follow wait on their computer, and only an updated copy can ask to connect from there.
 - Stopping on battery has been tested with a stand-in for the battery. Reading the computer's own power has been tried on a Mac on mains power only.
 - The calculation makes made-up people cost time, and does not stop someone with powerful computers. On a topic anyone can search, that person can use up a day's 20 requests, and over days fill that topic's 100 places. Real requests on that topic then wait, and requests on other topics are still taken. Removing the topic clears its requests. The same person can add made-up followers. Each must prove a key of its own, and can be blocked from its conversation's menu. A private code avoids both.
 - Search reads up to 100 people a topic at each look and lists up to 100, and those who did the calculation go first. Each computer on Holepunch's network gives up to 20 people for a topic. A flood of made-up entries there can still keep a real person from being found. Moonlight can't prevent that.
-- People on 0.7.0 or before don't do the calculation, so they are listed last. At most 5 of their requests and 20 of their new follows are taken on a topic each day.
+- People on 0.7.0 or before don't do the calculation, so they are listed last. At most 5 of their requests and 20 of their new follows are taken on a topic each day. A public page takes 20 new follows a day from computers that didn't do the calculation, and any number from those that did.
 - Moonlight holds about 8 MB of answers for one connection at a time. Asks for photos, videos or posts beyond that wait until some have gone. A group's picture waits once 2 MB are held. A connection that leaves more than 16 MB of answers uncollected is closed, and opens again within seconds.
 - Moonlight keeps up to 500 MB of the photos and videos that arrive by themselves from one person's messages. After that, each new one waits for Download.
 - Moonlight takes no file that would leave less than 500 MB free on the disk.
+- A shared post can't always be recalled. A copy stays with a reader until their computer hears from the sharer's, or from a supporter of the sharer. If the sharer's computer never reaches the author's again, the sharer and their readers keep the last version. A screenshot stays, and someone running changed software could keep a copy or go on passing it out.
+- Taking a sharer's access away ends their share the next time their computer reaches the author's. Blocking them doesn't, because their computer then can't reach the author's at all.
+- One person's shared posts reach a reader up to 30 at a time, with up to 200 MB of files. Sharing a thirty-first drops the oldest.
+- The author isn't told who shared a post.
+- Readers of a shared post can tell which other shared posts have the same author, even if that author changes their name.
+- Someone on a version before this one sees no Share button and no shared posts. Everything else still works between them.
 - Disappearing messages, view once and stories don't stop a screenshot, and someone running changed software could keep a copy.
 - Someone on a version before 0.7.0 gets no disappearing message, view-once photo or story. Those messages wait on the sender's computer until they update.
 - A disappearing message is deleted from a computer only while Moonlight runs there. One that is due while it is closed goes the next time it starts. The sender's copy counts from when their computer hears that the message was seen.

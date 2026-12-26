@@ -44,12 +44,12 @@ export async function placesOf(code) {
 }
 export const askKey = async (keys, pub) => derive(await shared(keys, pub), "username ask");
 
-export async function startNames({ data, seen, web, tools }) {
-  const { save, show, hurry, helloAll, begin, dropVia, renewStamp, outline, inTurn, other, hearNote, leaveNotes, isHere, reached, onlineNow, jpegSize, flat, clip, refuse } = tools;
+export async function startNames({ data, seen, websites, tools }) {
+  const { save, show, hurry, helloAll, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached, onlineNow, jpegSize, flat, clip, refuse } = tools;
   data.username ??= { name: "", on: false, site: "" };
   data.sought ??= [];
   const pair = pairOfKeys(await derive(unb64(data.me.secret), "share")), by = pair.publicKey.toString("hex"), codes = startCodes(), code = await codes(by), home = await placesOf(code);
-  const keys = keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)), faces = new Map(), checks = new Map(), check = siteChecker(web);
+  const keys = keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)), faces = new Map(), checks = new Map(), check = siteChecker(websites);
   const mine = {
     word: null, holder: true, code, keys, seed: data.username.on ? "held" : null, found: { topic: home.asks, note: pair },
     get on() { return data.username.on; }, get today() { return data.username.today; }, set today(today) { data.username.today = today; },
@@ -98,7 +98,7 @@ export async function startNames({ data, seen, web, tools }) {
     const [others] = await Promise.all([
       net.lookup(home.asks), net.announce(home.place, pair), seal(home.key, card()).then((bytes) => net.leave(pair, bytes)), leaveFace(session),
     ]);
-    const queue = inTurn(session, others).reverse();
+    const queue = inOrder(session, others).reverse();
     await Promise.all(Array.from({ length: 10 }, async () => { for (let k; (k = queue.pop()); ) await other(session, mine, k).catch(() => {}); }));
   }
 

@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { newKeys } from "../src/seal.js";
+import { crowd } from "./crowd.mjs";
+import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
+import { ok, openPage, until } from "./help.mjs";
+
+const PORT = Number(process.env.PORT ?? 12300), HERE = fileURLToPath(new URL("..", import.meta.url)), RELEASE = "609ee09";
+
+test("a copy of 0.7.0 keeps working beside one with a public page", { timeout: 600_000, skip: !existsSync(join(HERE, ".git")) && "needs the git history, which holds 0.7.0" }, async (t) => {
+  const old = mkdtempSync(join(tmpdir(), "moonlight-old-")), folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
+  process.on("exit", () => [old, folder].forEach((one) => rmSync(one, { recursive: true, force: true })));
+  execFileSync("tar", ["-x", "-C", old], { input: execFileSync("git", ["-C", HERE, "archive", RELEASE], { maxBuffer: 200_000_000 }) });
+  symlinkSync(join(HERE, "node_modules"), join(old, "node_modules"));
+  const { startSite } = await import(join(old, "src/site.js")), fake = await fakeCloudflare(t), make = await crowd(t, PORT, undefined, { cloudflare: fake.url, pagesFrom: `${fake.url}/site` });
+  const [me, theirs] = [await newKeys(), await newKeys()], knows = (name) => ({ name, text: "", mayPhoto: true, shares: true, messages: [] });
+  const rowan = await make("Rowan", { me, openFollow: true, page: { title: "", text: "Walks along the estuary" }, people: { [theirs.pub]: knows("Fergus") } });
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: theirs, name: "Fergus", broadcast: true, people: { [me.pub]: knows("Rowan") } }));
+  const fergus = await startSite({ folder, port: PORT + 30 });
+  t.after(() => fergus.stop());
+  await openPage(fergus);
+  await rowan.do("web-on", { token: TOKEN, name: "rowan" });
+  await rowan.post("For everyone", null, { public: true });
+  await rowan.post("For friends");
+  const posts = () => fergus.view().people[0].posts ?? [], own = () => rowan.site.view().posts, person = () => rowan.site.view().people[0];
+  await until(() => posts().length === 2, "0.7.0 has both posts", 240);
+  await rowan.do("post-edit", { id: own()[1].id, text: "For everyone, again" });
+  await until(() => posts()[1].text === "For everyone, again", "and the edit");
+  await ok(fergus, "react", { key: me.pub, post: posts()[1].id, emoji: "❤️" });
+  await until(() => own()[1].likes["❤️"] === 1, "its reaction arrives");
+  await ok(fergus, "post-create", { text: "From 0.7.0" });
+  await ok(fergus, "message", { key: me.pub, text: "Hello" });
+  await until(() => person().posts?.[0]?.text === "From 0.7.0" && person().messages.length === 1, "and its post and message");
+  await rowan.do("post-delete", { id: own()[0].id });
+  await until(() => posts().length === 1, "and a deletion reaches it");
+  assert.deepEqual(rowan.site.view().sites, []);
+});

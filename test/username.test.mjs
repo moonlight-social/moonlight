@@ -189,7 +189,7 @@ test("a website is confirmed only when it and the profile name each other", { ti
     "inside.example": { at: ["192.168.1.1"], answer: page(tag) },
     "mixed.example": { at: [...far, "::1"], answer: page(tag) },
   };
-  const { web, asked } = await websites(t, sites), make = await crowd(t, PORT + 40, undefined, { ...web, within: 4000 });
+  const { web, asked } = await websites(t, sites), make = await crowd(t, PORT + 40, undefined, { websites: { ...web, within: 4000 } });
   const rowan = await make("Rowan", { ...about("Photographs"), topics: [] }), mirren = await make("Mirren", { ...about("Bookbinder"), topics: [] }), { code } = await named(rowan, "rowan", "rowan.example");
   link = mine(rowan).link;
   assert.equal(await refused(rowan, "username-save", { name: "rowan", site: "photos.example/rowan" }), "Use a whole website, such as rowan.example");

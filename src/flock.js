@@ -14,7 +14,7 @@ const isPub = (value) => typeof value === "string" && value.length === 43 && b64
 const isPostId = (value) => typeof value === "string" && value.length <= 64;
 const today = () => new Date().toDateString();
 
-function firstFrame(socket, within) {
+export function firstFrame(socket, within) {
   return new Promise((done) => {
     const timer = setTimeout(() => socket.destroy(), within);
     const end = (frame) => { clearTimeout(timer); socket.removeListener("data", take); socket.removeListener("close", gone); done(frame); };
@@ -104,7 +104,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   }
   const dealSoon = () => { dealing ??= setTimeout(deal, DEAL_AFTER).unref(); };
 
-  function contents({ posts, stories }) {
+  function contents({ posts, stories, shares = () => [] }) {
     const notes = new Map(), files = new Map();
     for (const post of posts()) {
       const whole = site.whole(post, "");
@@ -115,6 +115,11 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     for (const story of stories()) {
       notes.set(`/stories/${story.id}.json`, { open: story });
       for (const m of story.media) files.set(`/media/${m.id}`, { from: site.mediaFile(m.id) });
+    }
+    notes.set("/about.json", { open: site.aboutMe() });
+    for (const { name, note, files: carried } of shares()) {
+      notes.set(`/shares/${name}.json`, { open: note });
+      for (const { id, from } of carried) files.set(`/media/${id}`, { from });
     }
     return { notes, files };
   }
@@ -138,7 +143,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     return { likes, comments };
   }
   async function check(key) {
-    for (const name of Object.keys(site.feeds)) {
+    for (const name of Object.keys(site.feeds).filter((one) => !site.feeds[one].given)) {
       if (!book.get(key)?.helps || !own.has(name) || !site.feeds[name].reads(key)) continue;
       const pick = await own.pick(name);
       if (!pick) continue;
@@ -154,7 +159,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     return named;
   }
   async function giveFeed(key, call) {
-    const one = book.get(key), names = Object.keys(site.feeds).filter((name) => site.feeds[name].reads(key));
+    const one = book.get(key), names = Object.keys(site.feeds).filter((name) => site.feeds[name].reads(key) && (site.feeds[name].given?.() ?? true));
     if (!one || !isHex(call.peer)) return { ok: false };
     for (const id of Array.isArray(call.got) ? call.got.slice(0, 200) : []) site.arrived(key, id);
     const was = lately.get(key) ?? seenNow(key), counted = book.counts(key), changed = book.helps(key, call.helps === true) || was.peer !== call.peer || was.lacks !== (call.lacks === true);
@@ -171,7 +176,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   }
 
   const keyBytes = (key) => Buffer.from(unb64(key));
-  const paying = (person) => Object.entries(person.unlocks ?? {}).some(([id, at]) => Date.now() - at < PAYING_FOR && person.posts?.some((post) => post.id === id && post.locked));
+  const paying = (key, person) => site.paying(key) || Object.entries(person.unlocks ?? {}).some(([id, at]) => Date.now() - at < PAYING_FOR && person.posts?.some((post) => post.id === id && post.locked));
   function plan(key, after) {
     clearTimeout(timers.get(key));
     if (!session || !data.people[key]?.visits) return void timers.delete(key);
@@ -180,7 +185,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   function planNext(key) {
     const person = data.people[key];
     if (!person) return;
-    const usual = paying(person) ? Math.min(PAYING, person.every ?? visitEvery) : person.every ?? visitEvery, missed = misses.get(key) ?? 0;
+    const usual = paying(key, person) ? Math.min(PAYING, person.every ?? visitEvery) : person.every ?? visitEvery, missed = misses.get(key) ?? 0;
     plan(key, missed ? Math.min(usual, VISIT_AGAIN * 2 ** Math.min(missed - 1, 10)) : usual);
   }
   function visit(key) {
@@ -236,7 +241,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have));
     const told = await site.callSite(key, { ask: "feed", peer: followed.peer(), helps: before.helps === true, lacks, got }), person = data.people[key];
     if (!told.ok || !Array.isArray(told.feeds) || !person?.visits) return;
-    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens, by, proof }) => ({ name: name.slice(0, 40), key: at, secret: opens, by, proof }));
+    const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens, by, proof, empty }) => ({ name: name.slice(0, 40), key: at, secret: opens, by, proof, ...(empty === true && { empty }) }));
     const known = JSON.stringify([person.feeds, person.keys, person.marks, person.supporters, person.every]);
     person.every = Math.min(VISIT_SLOWEST, Math.max(Math.min(visitEvery, VISIT_EVERY), Number(told.every) || visitEvery));
     person.supporters = Number.isInteger(told.supporters) && told.supporters > 0 ? Math.min(told.supporters, 1e6) : 0;
@@ -253,15 +258,17 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     show();
   }
   async function postsOf(key) {
-    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [];
+    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [], shares = [], told = {};
     const own = (one) => ({ ...one, liked: marks.likes[one.id] ?? null, mine: marks.comments.includes(one.id) });
     for (const { path, value } of followed.notes(key)) {
+      if (path === "/about.json") { Object.assign(told, value); continue; }
       if (path.startsWith("/stories/")) { stories.push(value); continue; }
+      if (path.startsWith("/shares/")) { shares.push(value); continue; }
       let post = value;
       if (value?.locked && keys[value.id] && typeof value.sealed === "string") post = await unseal(unb64(keys[value.id]), Buffer.from(value.sealed, "base64")).catch(() => value);
       if (post) posts.push({ ...own(post), comments: (Array.isArray(post.comments) ? post.comments : []).filter(Boolean).map(own) });
     }
-    return { posts: posts.sort((a, b) => b.at - a.at), stories };
+    return { ...told, posts: posts.sort((a, b) => b.at - a.at), stories, shares };
   }
 
   async function everyMinute() {
@@ -280,12 +287,20 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   if (Object.values(data.people).some((person) => person.helps)) onPower = await battery();
   return {
     book, own, followed, hold, letGo, visit, askFeed, giveFeed, postsOf, write, renew, matters, moved, myVisits, isPub,
-    readable: (key) => Boolean(data.people[key]?.feeds?.length) && followed.known(key),
+    readable: (key) => Boolean(data.people[key]?.feeds?.length) && followed.known(key, data.people[key].feeds.filter((feed) => feed.empty).map((feed) => feed.key)),
+    carried: (key) => Boolean(followed.drive(key)?.core.peers.length),
     async placed(key, call) { if (data.people[key]?.visits) followed.dial(key, call.direct === true && isHex(call.peer) ? Buffer.from(call.peer, "hex") : null); return { ok: true }; },
     async blockFor(key, call) { return Number.isSafeInteger(call.index) && call.index >= 0 && data.people[key]?.helps ? followed.block(key, call.feed, call.index) : null; },
     follow(key, name, visitsNow) { book.add(key, { name, at: Date.now(), ...(!visitsNow && { old: true }) }); if (!visitsNow) { old.add(key); dealSoon(); } openEntrance(); },
     drop(key) { book.drop(key); old.delete(key); linked.delete(key); lately.delete(key); deal(); },
     unfollow(key) { clearTimeout(timers.get(key)); timers.delete(key); reached.delete(key); followed.dial(key, null); return followed.set(key, []); },
+    async leaveFeed(key, name) {
+      const person = data.people[key];
+      if (!person?.feeds?.some((feed) => feed.name === name)) return;
+      person.feeds = person.feeds.filter((feed) => feed.name !== name);
+      save();
+      await followed.set(key, person.feeds.filter((feed) => isClaimed(key, feed)), { helps: person.helps === true });
+    },
     passedToday: uploaded,
     renamed(key, name) { const one = book.get(key); if (one && one.name !== name) { one.name = name; book.saveLater(); } },
     withhold(key, on) { if (!book.withhold(key, on)) return false; deal(); return true; },
