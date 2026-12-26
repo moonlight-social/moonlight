@@ -16,7 +16,7 @@ const walk = (at, dir = "") => readdirSync(join(at, dir), { withFileTypes: true 
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 
 async function unzipped(t) {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "moonlight-test-"))), root = join(tmp, "moonlight-main"), folder = join(tmp, "data"), home = join(tmp, "home"), mirren = await newKeys(), me = await newKeys();
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "moonlight-test-"))), root = join(tmp, "moonlight-main"), folder = join(tmp, "my [data] (1)"), home = join(tmp, "home"), mirren = await newKeys(), me = await newKeys();
   for (const path of [root, folder, home]) mkdirSync(path);
   for (const name of ["AGENTS.md", "README.md", "package.json", "package-lock.json", "start.mjs", "src", "public"]) cpSync(join(PROJECT, name), join(root, name), { recursive: true });
   symlinkSync(join(PROJECT, "node_modules"), join(root, "node_modules"), "junction");
@@ -71,10 +71,12 @@ test("starting Moonlight makes its folder open as the agent, and keeps what the 
   mkdirSync(second);
   await start(one, second, PORT + 1);
   assert.equal(json(join(root, ".mcp.json")).mcpServers.moonlight.args[1], folder, "a second person's copy doesn't take the agent over");
+  for (const shut of [folder, second]) for (const does of ["Read", "Edit"]) assert.ok(json(join(own, "settings.json")).permissions.deny.includes(`${does}(${rulePath(shut)}/**)`), `${does} is refused in ${shut}`);
 });
 
 test("a Windows folder is written the way Claude Code reads one", () => {
   assert.deepEqual([rulePath("C:\\Users\\rowan\\.moonlight"), rulePath("/Users/rowan/.moonlight")], ["//c/Users/rowan/.moonlight", "//Users/rowan/.moonlight"]);
+  assert.equal(rulePath("/Users/rowan/my [moon]"), "//Users/rowan/my \\[moon\\]");
 });
 
 test("Claude Code opened in the folder is the Moonlight agent, within its limits", { timeout: 240_000, skip: !hasClaude && "Claude Code isn't installed" }, async (t) => {

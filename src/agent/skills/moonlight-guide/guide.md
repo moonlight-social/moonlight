@@ -431,7 +431,9 @@ What the AI reads goes to the company that runs it, and that company may keep it
 
 You are talking to the Moonlight agent. It answers questions from this guide, and helps with Cloudflare for your public page and your own domain. The folder is the one that holds the start file.
 
-**Another AI app:** in Settings, copy the line for your app. The first line is for Claude Code in any other folder, and you run it in a terminal. The second is for the Claude desktop app's chats. In that app, open Settings, then Developer, then Edit Config. Paste the line, save the file and start the app again. If the file already holds other servers, add only the `moonlight` part. Other apps that start local MCP servers can use it too. MCP is the standard way an AI app connects to other programs.
+**Claude Code in any other folder:** copy the first line in Settings and run it in a terminal.
+
+**Chats in the Claude desktop app:** copy the second line. In that app, open Settings, then Developer, then Edit Config. Paste the line, save the file and start the app again. If the file already holds other servers, add only the `moonlight` part. Other apps that start local MCP servers can use this line too.
 
 **Things to say:** "Tell Mirren I'll be there at six." "Post this photo and allow sharing." "Find people interested in film photography and ask the best three to connect."
 

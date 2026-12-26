@@ -43,6 +43,6 @@ The person does these steps in Cloudflare's dashboard, and you guide them one at
 3. Enter the domain and continue. A domain with nothing in front, such as `example.com`, must first be added to the same Cloudflare account and use Cloudflare's nameservers. A name in front, such as `me.example.com`, can stay with another company.
 4. Add the DNS record Cloudflare shows, if it doesn't add it by itself. For a name in front, that is a CNAME record that points to the project's `.pages.dev` address.
 
-Add the domain in Custom domains before making the record, or the address shows error 522. Before anyone changes a record on a domain that already carries a website or email, ask what it is used for, and leave the email records alone.
+Add the domain in Custom domains before making the record, or the address shows error 522. Before anyone changes a record on a domain that already carries a website or email, ask what it is used for. Leave the email records alone.
 
 Never delete a Pages project whose name starts with `moonlight-` to tidy up. It holds the person's username, and someone else could then take it.
