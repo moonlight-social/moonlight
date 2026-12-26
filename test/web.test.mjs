@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,9 +13,11 @@ import { call, ok, openBrowser, openPage, step, until } from "./help.mjs";
 const PORT = Number(process.env.PORT ?? 8960), MINUTE = 60_000, PREVIEW = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAALCAAIAAgBAREA/9k=";
 const known = (name) => ({ name, text: "", mayPhoto: true, shares: true, messages: [] });
 const said = async (r) => (await r.json()).error;
-const temporary = (t) => { const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")); t.after(() => rmSync(folder, { recursive: true })); return folder; };
+const folders = [];
+const temporary = () => { const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")); folders.push(folder); return folder; };
+after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 async function siteFor(t, port, value = {}) {
-  const folder = temporary(t), out = temporary(t), fake = await fakeCloudflare(t);
+  const folder = temporary(), out = temporary(), fake = await fakeCloudflare(t);
   writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: await newKeys(), name: "Rowan", page: { title: "", text: "Walks along the estuary" }, people: {}, ...value }));
   const start = () => startSite({ folder, port, cloudflare: fake.url, pagesIn: out }), held = { folder, out, fake, start, site: await start() };
   t.after(() => held.site.stop());
@@ -30,7 +32,7 @@ const html = (fake) => fake.get("rowan", "/").bytes.toString();
 describe("the public page", { concurrency: true }, () => {
   test("the upload holds the public posts and nothing else", { timeout: 400_000 }, async (t) => {
     const [rowan, mirren] = [await newKeys(), await newKeys()], held = await siteFor(t, PORT, { me: rowan, page: { title: "A title only friends see", text: "Walks & <b>birds</b>" }, people: { [mirren.pub]: known("Mirren") } });
-    const { site: a, fake } = held, theirs = temporary(t);
+    const { site: a, fake } = held, theirs = temporary();
     writeFileSync(join(theirs, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: mirren, name: "Mirren", people: { [rowan.pub]: known("Rowan") } }));
     const b = await startSite({ folder: theirs, port: PORT + 1 });
     t.after(() => b.stop());

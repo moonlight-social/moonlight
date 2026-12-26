@@ -20,7 +20,7 @@ async function act(action, body = {}, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, crowd: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
   history.pushState(route, "");
   render();
 }
@@ -54,6 +54,7 @@ const PATHS = {
   reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>', trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',
   once: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.4"/><path d="M10.5 9.5L12.5 8v8"/>', timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  heart: '<path fill="currentColor" d="M12 20C5 14.6 3.5 11.8 3.5 9a4.4 4.4 0 0 1 8.5-1.6A4.4 4.4 0 0 1 20.5 9c0 2.8-1.5 5.6-8.5 11z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
 const ico = (name, size = 22) => own("ico", `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PATHS[name]}</svg>`);
@@ -118,7 +119,9 @@ const copy = async (text) => {
 };
 const copyKey = (text) => round(ui.copied === text ? "tick" : "copy", ui.copied === text ? "Copied" : "Copy", () => copy(text));
 const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
-const followMark = (p) => (p.follower || p.following ? [" ", h("span", { class: "tiny soft kind", text: p.follower ? "Follower" : "Following" })] : []);
+const followMark = (p) => (p.follower || p.following ? [" ", h("span", { class: "tiny soft kind", text: p.follower ? "Follower" : p.helps ? "Supporting" : "Following" })] : []);
+const supporterMark = (one) => (one.supporter ? h("span", { class: "sure", role: "img", "aria-label": "Supporter", title: "Supporter" }, ico("heart", 14)) : null);
+const many = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 const nameLine = (name, text, mark) => h("span", { class: "grow" }, h("strong", { text: name || "Someone" }), mark, h("span", { class: "small soft one", text }));
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -342,6 +345,7 @@ function chat() {
       h("button", { type: "button", class: "round", "aria-label": "More", "aria-expanded": String(ui.menu), onclick: () => { ui.menu = !ui.menu; ui.blocking = false; render(); } }, ico("more"))),
     ui.menu ? h("div", { class: "menu" },
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
+      p.canHelp ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.helps === true, onchange: (e) => act("help", { key: p.key, on: e.target.checked }) }), h("span", { class: "grow" }, "Help share", h("br"), h("span", { class: "small soft", text: `${them}'s followers can see your internet address` }))) : null,
       field("Disappearing messages", h("select", { onchange: (e) => act("fade", { key: p.key, after: Number(e.target.value) }) }, [[0, "Off"], ...FADES].map(([after, label]) => h("option", { value: String(after), text: label, selected: after === p.fade }))), "After being seen"),
       h("div", { class: "acts" }, p.shares || p.posts?.length ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
@@ -368,7 +372,7 @@ const myTop = () => {
   return h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
 };
 const about = (...acts) => h("div", { class: "in" },
-  h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null),
+  h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null, s.followers ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: [many(s.followers, "follower"), s.supporters.length && many(s.supporters.length, "supporter")].filter(Boolean).join(" · ") }) : null),
   s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a short description of yourself" }),
   s.topics.length ? h("div", { class: "words" }, s.topics.map((t) => h("span", { class: "word", text: t.word }))) : null,
   h("div", { class: "acts" }, acts));
@@ -389,11 +393,11 @@ function profile() {
     h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red")))));
 }
 function access() {
-  const open = s.people.filter((p) => p.mayPhoto).length;
+  const known = s.people.filter((p) => !p.follower), all = [...known, ...s.newest], open = known.filter((p) => p.mayPhoto).length + s.followers - s.withheld;
   return h("section", { class: "card" }, h("div", { class: "in" }, ui.who
-    ? [...(s.people.length ? s.people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), avatar(p, true), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
+    ? [...(all.length ? all.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), avatar(p, true), nameOf(p))) : [h("p", { class: "small", text: "No connections yet" })]),
       h("div", { class: "acts" }, btn("Done", () => { ui.who = false; render(); }))]
-    : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
+    : h("div", { class: "head" }, h("span", { class: "small soft", text: `${open === 1 ? "1 person has" : `${open.toLocaleString()} people have`} access` }), btn("Who has access", () => { ui.who = true; render(); }))));
 }
 function shared() {
   const list = s.people.filter((p) => p.shares);
@@ -568,7 +572,7 @@ function post(p, who) {
     p.media.length ? h("div", { class: `shots n${p.media.length}` }, p.media.map((m) => mediaOf(who?.key, m))) : null,
     p.locked ? null : h("div", { class: "react" }, likes(p, like(), p.id), h("button", { type: "button", class: "rx", "aria-label": "Comments", "aria-expanded": String(talk), onclick: () => { ui.talk = talk ? null : p.id; render(); } }, ico("messages", 18), p.comments?.length ? String(p.comments.length) : null)),
     talk ? h("div", { class: "talk" },
-      (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), " ", h("span", { text: c.text })),
+      (p.comments ?? []).map((c) => h("div", { class: "said" }, h("div", {}, h("strong", { text: c.name || "Someone" }), supporterMark(c), " ", h("span", { text: c.text })),
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
       can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
@@ -843,23 +847,42 @@ function theirs() {
     h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
       : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` })]
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("h2", { text: page.title || nameOf(p) }), page.text ? h("p", { class: "body", text: page.text }) : null)),
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null)),
     posts((p.posts ?? []).map((x) => [x, p]))));
 }
 
+async function moreFollowers(query, from = 0) {
+  ui.crowd = { list: s.newest, more: false, ...ui.crowd, query };
+  const r = await call("followers", { query, from }).catch(() => null), found = r?.ok ? await r.json() : null;
+  if (!found || ui.crowd?.query !== query) return;
+  Object.assign(ui.crowd, { list: from ? [...ui.crowd.list, ...found.followers] : found.followers, more: found.more });
+  render();
+}
+async function writeTo(p) {
+  if (!p.follower || s.people.some((x) => x.key === p.key) || (await act("talk", { key: p.key }))) go("chat", p.key);
+}
 function contacts() {
-  const people = [...s.people].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const people = s.people.filter((p) => !p.follower).sort((a, b) => nameOf(a).localeCompare(nameOf(b))), noted = new Map(s.people.map((p) => [p.key, p]));
+  const row = (p) => {
+    const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
+    return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
+      h("button", { type: "button", class: "who grow", "aria-label": [p.follower ? nameOf(p) : `${nameOf(p)}'s posts`, p.checked && "Code checked", p.supporter && "Supporter", p.follower ? "Follower" : p.helps ? "Supporting" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => (p.follower ? writeTo(p) : go("theirs", p.key)) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), supporterMark(p), ...followMark(p)])),
+      round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => writeTo(p))),
+      ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
+        : p.note ? h("p", { class: "small memo", text: p.note }) : null);
+  };
+  const full = (p) => noted.get(p.key) ?? p, more = ui.crowd ? ui.crowd.more : s.followers > s.newest.length;
+  const shownNow = ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => p.follower && !s.newest.some((one) => one.key === p.key))];
+  const search = h("input", { type: "search", "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head" }, h("h1", { text: "Contacts" }), people.length ? btn("New group", () => go("newgroup")) : null), note(),
-    people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => {
-      const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
-      return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
-        h("button", { type: "button", class: "who grow", "aria-label": [`${nameOf(p)}'s posts`, p.checked && "Code checked", p.follower ? "Follower" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => go("theirs", p.key) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), ...followMark(p)])),
-        round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), round("messages", "Message", () => go("chat", p.key))),
-        ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
-          : p.note ? h("p", { class: "small memo", text: p.note }) : null);
-    }))
-      : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
+    people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map(row)) : null,
+    s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
+      h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
+    s.followers ? h("section", { class: "sec followers", style: "gap:8px" }, h("h2", { text: many(s.followers, "follower") }), s.followers > s.newest.length ? search : null,
+      shownNow.length ? shownNow.map((p) => row(full(p))) : h("p", { class: "small soft", text: "Nothing matches" }),
+      more ? h("div", { class: "acts" }, btn("Show more", () => moreFollowers(ui.crowd?.query ?? "", (ui.crowd?.list ?? s.newest).length))) : null) : null,
+    people.length || s.followers ? null : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
 }
 
 function find() {
@@ -910,6 +933,7 @@ const screenIn = (look) => `<svg viewBox="0 0 80 52" aria-hidden="true">${look =
 function settings() {
   const sec = (title, ...rows) => { const all = rows.flat().filter(Boolean); return all.length ? h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, all)) : null; };
   const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
+  const amount = (name, title, text, min, max, step) => h("label", {}, two(title, text), h("input", { type: "number", min, max, step, required: true, value: String(s.sharing[name]), "data-keep": `sharing ${name}`, onchange: (e) => act("sharing", { [name]: e.target.valueAsNumber }) }));
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
@@ -975,8 +999,10 @@ function settings() {
     h("div", { class: "cols" }, sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key }))))),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts and can message you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
-      s.openFollow || s.followers ? h("div", { class: "count" }, two(`${s.followers} of ${s.followersMax} followers`)) : null),
+      s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
+      s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Public page", open),
+    sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
     sec("Paid posts", paid),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
