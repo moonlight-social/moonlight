@@ -52,7 +52,10 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
     fake.lost = "old";
     assert.deepEqual(await leave(rowan, { keep: true, keepNames: true }), [400, { error: "Cloudflare didn't answer. Try again." }], "an old copy of the page with the post on it is still up");
     assert.ok(fake.projects.get("moonlight-rowan").deployments.length > 1 && existsSync(rowan.folder));
+    fake.lost = "right";
+    assert.deepEqual((await leave(rowan, { keep: true, keepNames: true }))[1].left.map((one) => one.text), ["Delete moonlight-rowan in Cloudflare"], "a refusal part way is named, never passed over");
     fake.lost = null;
+    await rowan.do("web-token", { token: TOKEN });
     const [status, told] = await leave(rowan, { keep: true, keepNames: true });
     assert.equal(fake.projects.get("moonlight-rowan").deployments.length, 1, "only the small page is left");
     assert.deepEqual([status, told.copy, told.rest], [200, join(into, "Moonlight copy"), null]);
@@ -78,6 +81,8 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
     Object.assign(old, { token: "a-made-up-token-cloudflare-refuses", kind: "token", trouble: "Cloudflare doesn't recognise that token" });
     writeFileSync(join(rowan.folder, "data.json"), JSON.stringify(saved));
     await rowan.start();
+    assert.equal((await call(rowan.site, "web-off", { forget: true })).status, 200);
+    assert.ok(fake.get("moonlight-harbour-rowan", "/").bytes.includes("Low tide"), "the page is off, and the refused address still shows the post");
     const [status, told] = await leave(rowan, { keep: true, keepNames: true });
     assert.deepEqual([status, told.left.map((one) => one.text)], [409, ["Delete moonlight-harbour-rowan in Cloudflare"]]);
     assert.equal((await leave(rowan, { keep: true, keepNames: true, done: told.left.map((one) => one.text) }))[0], 200);

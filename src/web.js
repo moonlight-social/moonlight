@@ -135,6 +135,11 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
     throw new CloudTrouble("taken", "Taken");
   }
 
+  async function clearOld(site) {
+    try { await cloud.clear(site, site.live); } catch (e) { if (REFUSED.includes(e.kind)) Object.assign(site, { trouble: e.message, kind: e.kind }); throw e; }
+    delete site.stale;
+    save();
+  }
   async function pageOff({ forget }) {
     const site = data.web;
     if (site?.project) await takeAway(site, forget);
@@ -188,26 +193,29 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       if (ask.page === true && !data.web) data.web = { named: true };
     }),
     async refusedSites(keepNames) {
-      const sites = all().filter((site) => !keepNames || data.web || site.stale);
+      const sites = all().filter((site) => !keepNames || data.web || site.stale || site.sum !== page().sum);
       for (const site of sites) {
         try { await cloud.accountFor(site.token, site.account); } catch (e) { if (!REFUSED.includes(e.kind)) throw e; Object.assign(site, { trouble: e.message, kind: e.kind }); }
       }
       return sites.filter((site) => REFUSED.includes(site.kind));
     },
-    endAll: ({ keepNames, forget }) => once(async () => {
+    endAll: ({ keepNames, known }) => once(async () => {
+      const skips = (site) => REFUSED.includes(site.kind) && known(site), web = data.web;
       if (keepNames) {
-        if (data.web) await pageOff({ forget });
-        for (const site of held().filter((one) => one.stale && !REFUSED.includes(one.kind))) {
-          try { await cloud.clear(site, site.live); } catch (e) { if (REFUSED.includes(e.kind)) Object.assign(site, { trouble: e.message, kind: e.kind }); throw e; }
-          delete site.stale;
-          save();
-        }
+        if (web?.project) await takeAway(web, skips(web));
+        data.web = null;
+        try {
+          for (const site of held().filter((one) => !skips(one))) {
+            await uploadNow(site);
+            if (site.stale) await clearOld(site);
+          }
+        } catch (e) { if (web) data.web = { named: true }; throw e; }
         return;
       }
       if (data.username.begun) await dropLeftover({ ...data.username.begun, token: saved()?.token ?? data.username.begun.token }).catch(() => {});
-      if (data.web && !data.web.project) data.web = null;
+      if (web && !web.project) data.web = null;
       for (const site of all()) {
-        await takeAway(site, forget);
+        await takeAway(site, skips(site));
         if (site === data.web) data.web = null; else data.username.held = held().filter((one) => one !== site);
         save();
       }

@@ -1602,7 +1602,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
         const links = data.pay ? await closeSales(data.pay) : 0, running = await joined.endAll();
         settled([...mine, ...(running ? [leftOf.subscribers(running)] : []), ...(links ? [leftOf.links()] : [])]);
       } catch (e) { throw e instanceof StripeTrouble ? new Refusal(502, "Stripe didn't answer. Try again.") : e; }
-      await askCloud(web.endAll({ keepNames: stays, forget: true })).catch(async (e) => { settled([...mine, ...(await sites())]); throw e; });
+      await askCloud(web.endAll({ keepNames: stays, known: (site) => told.has(leftOf.site(site).text) })).catch(async (e) => { settled([...mine, ...(await sites())]); throw e; });
       Object.assign(data, { phones: [], phonesOn: false, passphrase: null });
       save();
     } catch (e) { removing = false; save(); show(); throw e; }
