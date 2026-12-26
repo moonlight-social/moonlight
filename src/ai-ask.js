@@ -1,8 +1,9 @@
 import { FADES, PERSON_DOES } from "./ai-tools.js";
+import { KEPT_MOST } from "./web.js";
 import { handleOf, isMeantAsHandle, looksLike, readHandle, whyNot } from "../public/handle.js";
 import { fadeSaid, isContact, nameOf, priceSaid, stop } from "./ai-read.js";
 
-const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(pay-|web-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
+const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(pay-|web-|moonlight-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
 export const onlyHere = (action) => COMPUTER.test(action);
 const step = (action, body = {}) => ({ action, body });
 const within = (text, most, what) => (text !== undefined && text.trim().length > most ? stop(`${what} holds up to ${most} characters. This has ${text.trim().length}`) : text?.trim());
@@ -214,9 +215,11 @@ const makers = {
       },
       save_public_page: () => act("Save as a website", "web-save"),
       username: () => {
-        if (!v.username.hasToken) stop("The person reserves a username in Profile, because it needs their Cloudflare token");
+        if (!v.username.hasToken) stop("The person registers a username in Profile, because it needs their Cloudflare token");
         const name = nameFrom(value);
-        return name === v.username.name ? stop("That's already their username") : act("Reserve username", "username-reserve", { name }, [["Username", handleOf(name), v.username.handle || "None"]]);
+        if (name === v.username.name) stop("That's already their username");
+        if (v.username.kept.length >= KEPT_MOST && !v.username.kept.some((one) => one.name === name)) stop("They can keep one old username. Give it up first");
+        return act("Register username", "username-reserve", { name }, [["Username", handleOf(name), v.username.handle || "None"]]);
       },
       give_up_username: () => {
         const name = nameFrom(value), held = [v.username.name, ...v.username.kept.map((one) => one.name)].filter(Boolean);

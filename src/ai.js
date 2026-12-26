@@ -122,7 +122,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
       if (given.preview && action === "post-create" && ask.price) ask.preview = given.preview;
       const { type, bytes } = await run(action, Buffer.from(JSON.stringify(ask)));
       const answer = type === "application/json" ? JSON.parse(bytes) : {};
-      if (answer.looks === "taken") stop("That username looks taken, so nothing was reserved");
+      if (answer.looks === "taken") stop("That username looks taken, so nothing was registered");
       for (const [name, value] of Object.entries(answer)) if (Object.hasOwn(RESULTS, name)) results[RESULTS[name]] = value;
     }
     return Object.keys(results).length ? results : { done: true };

@@ -72,9 +72,9 @@ What the AI reads goes to the company that runs it, and may be kept there. That 
 
 Anything that sends, publishes, changes or deletes waits on Moonlight's own page. A card shows the person, the words, the audience, the price, and the file's name, folder and picture. Press Approve and Moonlight does what the card shows, once. A request ends after an hour, when you turn AI access off, when Moonlight stops, or when something it is about changes. "Messages and posts without asking" lets new messages, posts and stories in words alone go straight out. Everything else still waits, and so does every file.
 
-The AI can look up a username, and message someone by theirs once you are connected. It shows a username only when the page at that address proves who holds it. Reserving a username, giving one up and turning your public page on or off wait for you like the rest. You add the Cloudflare token yourself, on Moonlight's page.
+The AI can look up a username, and message someone by theirs once you are connected. It shows a username only when the page at that address proves who holds it. Registering a username, giving one up and turning your public page on or off wait for you like the rest. You add the Cloudflare token yourself, on Moonlight's page.
 
-The AI can't approve its own requests or change AI access. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
+The AI can't approve its own requests, change AI access or delete Moonlight. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
 
 If you move the Moonlight folder or install Node somewhere else, copy the line again.
 
@@ -84,7 +84,7 @@ If you move the Moonlight folder or install Node somewhere else, copy the line a
 2. The site is online only while the page is open, or while "Stay visible when the browser is closed" is ticked. While you are Hidden it is offline even with the page open, and choosing Hidden unticks that box. Otherwise it leaves the network, and nothing can reach it.
 3. A person's profile holds their name, photo, background picture, title, description and topics. A person searches up to 10 topics at once, each on its own, and can pause or remove any of them. While online and searching, the site leaves an encrypted record on Holepunch's network for each topic, on about 20 computers near it. The record holds the person's name and description. Anyone who searches the same topic can find and read it. It is signed with a throwaway key, a new one for each topic, so nobody else can change it. It carries no photo or address. Search can also make a private code of 16 random letters and digits, to give to someone another way. Only people who enter that code find each other under it.
 4. A request to connect is another sealed note, under a key only the two people can work out. Strangers' computers never reach each other directly. The two learn each other's lasting key only after both accept, and each proves the key is theirs. For each topic, a computer does a calculation of about 4 seconds once a day, and another for each person it asks to connect with. Search lists people whose computers did the first one above the rest, and requests backed by both above other requests. Each topic takes up to 20 new requests a day, at most 5 of them without the calculations. The rest wait on Holepunch's network and are read on a later day if the sender is still there.
-5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused.
+5. Once two people are connected, their computers reach each other directly, whenever both are online. Only the two of them can work out the key they reach each other on, and a caller with any other key is refused. Two computers on one home network, or two copies on one computer, reach each other at their local address. HyperDHT checks that address once, within half a second, and keeps a failure for as long as it runs. Moonlight has it check again at each call. The computer waiting to be called tells the network where it is, and HyperDHT repeats that about every five minutes. A first try on a poor connection can reach the wrong computers, so Moonlight repeats it every 30 seconds until the two connect.
 6. Messages go over that direct link, each with text, one file of any type and size, or both. A photo or video of up to 50 MB arrives by itself. Any other file shows its name and size, and comes only when the other person presses Download. The browser then saves it, and Moonlight keeps a copy until the message is deleted. If the connection drops, the file carries on from where it stopped. The clean-up below applies to a JPEG, PNG or WebP photo and to an MP4 video. Every other file is sent exactly as it is, with any details stored inside it, and the page says so for a photo or video. The same direct link carries each person's name, title, description, photo, background picture and posts. A post holds text and one photo or video of up to 50 MB. Before a photo is posted, Moonlight draws it again, which leaves out the camera details and location stored inside it. In an MP4 video it keeps the picture and sound tracks and the tables a player needs. It blanks every other part, the recording times and any bytes no track uses, such as a drone's location track or a dashcam's log. It refuses an MP4 it can't read in full, or one that repeats a part it should hold once. It doesn't rewrite the picture and sound themselves, so an encoder's name written inside them stays. It takes a WebM video only from its own camera. A person's connections and followers can see them, until that person takes their access away. Each of those people's computers keeps the photo, and shows it beside the person's name.
 7. Each of those people's computers keeps a copy of the owner's posts, so their Home screen shows them while the owner is offline. When the owner deletes a post, a connection's copy is deleted the next time the two computers reach each other. A follower's copy goes once the change reaches them through the feed. When the owner unticks a connection, that person's copies go too. A post they paid for stays. A person running changed software could keep theirs.
 8. A person who may see a post can react to it with one of six emoji, comment on it, and react to a comment. Each goes to the computer of the person who posted, so that person must be online. Everyone who may see the post then sees it, with the commenter's name and nobody's key. The person who posted can delete any comment on it. A post holds up to 100 comments, 10 from each other person.
@@ -106,7 +106,7 @@ If you move the Moonlight folder or install Node somewhere else, copy the line a
 24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
 25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
-27. A person can reserve a username, such as `@rowan`. It is a free Cloudflare Pages address in their own Cloudflare account, `moonlight-rowan.pages.dev`. The first person to reserve a name holds it. The section "Username" below says how.
+27. A person can register a username, such as `@rowan`. It is a free Cloudflare Pages address in their own Cloudflare account, `moonlight-rowan.pages.dev`. The first person to register a name holds it. The section "Username" below says how.
 28. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
 29. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
 30. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
@@ -122,11 +122,12 @@ Settings has a light and a dark appearance. Auto follows the device.
 
 ## Username
 
-A username leads to one person. Someone who enters `@rowan` in Search sees the person who holds that name and nobody else. A word without the @ searches a topic instead. To reserve one:
+A username leads to one person. Someone who enters `@rowan` in Search sees the person who holds that name and nobody else. A word without the @ searches a topic instead. To register one:
 
-1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
-2. On your computer, open Profile and choose a name under Username. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
-3. Press Reserve, enter the token, and press Reserve again. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
+1. On your computer, press "Register username" in Settings or Profile.
+2. Choose a name. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
+3. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Create the token and copy it.
+4. Paste it into Moonlight and press Register. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
 
 Moonlight then puts a small page at `moonlight-<name>.pages.dev`. It shows the username, and your name, photo and description unless you untick that. Your public page uses the same address when you turn it on. A public page you already had keeps its own address, and its followers keep reading it there.
 
@@ -134,7 +135,7 @@ The page carries the signed file described under "Follow from the page". A compu
 
 From the result, someone can follow your public posts, or ask to connect. A request by username needs the same calculation as one from a topic and has the same limits. "Requests by username" on the Privacy screen turns them off, and so does choosing "Connections only". The name stays yours.
 
-"Change" reserves another name. The old one still finds you and is kept until you press "Give up", which deletes its page. Someone else can then take it. You can keep up to five old names.
+"Change" registers another name. The old one still finds you and is kept until you press "Give up", which deletes its page. Someone else can then take it. You can keep one old name, so give it up before you change again.
 
 Each copy of Moonlight remembers who held a username when it first looked it up or connected to them. If someone else holds it later, Search says that it has changed hands and who had it before. Conversations and follows stay with the person, whatever happens to the name.
 
@@ -144,11 +145,11 @@ Each copy of Moonlight remembers who held a username when it first looked it up 
 
 Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
 
-1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
-2. In Settings on your computer, under Public page, tick the box. Enter the token and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
+1. In Settings on your computer, tick the box under Public page.
+2. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Paste the token into Moonlight and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
 3. In a new post, or when you edit one, choose Public.
 
-If Moonlight can't tell which Cloudflare account to use, it asks for the account ID. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
+If you have more than one Cloudflare account, Moonlight lists them by name and you choose one. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
 
 The page never holds your connections, your title, background picture, comments, reactions, follower count, stories or messages, or any post you didn't mark Public. A topic that is a private code from Search is left out. A paid post marked Public shows its title, its price and a link to Moonlight. Its photo, video and text are never uploaded. The page has no script, cookie or form.
 
@@ -234,14 +235,14 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
-- A reserved username is public. Anyone can open its page, with or without Moonlight.
+- A registered username is public. Anyone can open its page, with or without Moonlight.
 - Looking up a username shows the searcher's internet address, and the name they looked up, to Cloudflare. The person looked up isn't told. The username of each contact is looked up again about once a day. A VPN hides the address.
 - Asking to connect by username shows the sender's internet address to about 20 computers on Holepunch's network, as a request on a topic does.
 - A username says who holds the name now. It doesn't say who they are. Compare it with the one on a site you already trust.
 - Moonlight can warn that a username changed hands only if this copy met the earlier holder.
 - Cloudflare holds the names. If you lose your Cloudflare account, or Cloudflare closes it or takes the page down, the username finds nobody. Someone else could then take it. Your conversations and follows stay.
-- Someone could reserve a name before the person it suits. Moonlight can't take a name from anyone.
-- Reserving a username has been tested against a stand-in for Cloudflare, not yet with a real account.
+- Someone could register a name before the person it suits. Moonlight can't take a name from anyone.
+- Registering a username has been tested against a stand-in for Cloudflare, not yet with a real account.
 - Someone on a version before usernames can't look one up in Search. On 0.8.0 they can still follow its address as a page.
 - A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
 - A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.
@@ -321,6 +322,23 @@ Every file of a release is signed with the publisher's key, and a copy accepts f
 The agent's user guide, `src/agent/skills/moonlight-guide/guide.md`, is a copy of the website's guide. Copy it again before a release.
 
 To publish a release, raise the version in `package.json`, commit, and run `npm run release "What changed"`. Leave it running so other copies can fetch it. The signing key is kept in `~/.moonlight-release` on the publisher's computer. Keep a copy of that folder somewhere safe: without it, no more updates can be published to the copies already installed.
+
+## Delete Moonlight
+
+In Settings on your computer, press the bin beside Delete Moonlight. It lists what will go. Type your name to confirm. Moonlight then does this, in order:
+
+1. It turns off your open payment links in Stripe and ends the subscriptions people pay you for. The Stripe key this README describes can't end a subscription, so Moonlight asks you to end those in Stripe first. A key with Subscriptions set to write lets Moonlight do it.
+2. It deletes your public page and your usernames from Cloudflare. Anyone can then take those names.
+3. It removes access from your other devices.
+4. It deletes your messages, posts, contacts and keys from the computer, and stops.
+
+The last screen names the folder to put in the bin, which is the one you unzipped. If Cloudflare or Stripe doesn't answer, Moonlight stops and keeps everything on the computer, so you can try again. It also asks you to cancel each subscription you pay for yourself.
+
+Tick "Keep a copy in Downloads" to be able to come back. Your files move to a folder named "Moonlight copy", with a note that says how to return. The copy holds your private keys, and your Cloudflare token and Stripe key if you saved them. With a copy, you can also keep your usernames.
+
+The files of the Moonlight agent are in the folder you put in the bin. If you added Moonlight to another AI app, remove it there yourself.
+
+Messages and posts that other people already have stay on their computers. Moonlight can't delete those.
 
 ## Licence
 

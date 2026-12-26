@@ -5,13 +5,13 @@ export const PAGE_FILE_MAX = 25 * 1024 * 1024;
 const NOT_A_TOKEN = [1000, 1001, 6003, 6111, 9109], NO_PROJECT = 8000007, OLD_PASS = 8000013;
 const BATCH_BYTES = 30_000_000, BATCH_FILES = 1000, ANSWER = 30_000, CARRY = 15 * 60_000, LIVE_LOOKS = 30, LIVE_EVERY = 2000, LISTED = 25;
 const BRANCH = "main";
-export class CloudTrouble extends Error { constructor(kind, message) { super(message); this.kind = kind; } }
+export class CloudTrouble extends Error { constructor(kind, message, accounts) { super(message); this.kind = kind; this.accounts = accounts; } }
 const isAccount = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 
 function troubleOf(status, { code, message } = {}) {
   if (code === OLD_PASS) return new CloudTrouble("pass", "Cloudflare didn't answer. Try again.");
   if (status === 401 || NOT_A_TOKEN.includes(code)) return new CloudTrouble("token", "Cloudflare doesn't recognise that token");
-  if (status === 403) return new CloudTrouble("permission", "That token needs Cloudflare Pages set to Edit");
+  if (status === 403) return new CloudTrouble("permission", "That token can't make your page. Get a new one.");
   if (status === 404 || code === NO_PROJECT) return new CloudTrouble("gone", "That page is no longer in Cloudflare");
   if (status === 429 || status >= 500) return new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
   return new CloudTrouble("refused", typeof message === "string" && message ? `Cloudflare: ${message.slice(0, 200)}` : "Cloudflare refused that. Try again.");
@@ -39,20 +39,21 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
   async function accountFor(token, given) {
     const reaches = (account) => ask(token, projects(account)).then(() => true, failing("permission"));
     if (given) {
-      if (!isAccount(given)) throw new CloudTrouble("refused", "An account ID is 32 letters and numbers");
+      if (!isAccount(given)) throw new CloudTrouble("refused", "Choose a Cloudflare account");
       const answer = await reaches(given);
       if (answer !== true) throw answer;
       return given;
     }
     const listed = await ask(token, "/accounts?per_page=50").catch(failing("permission")), open = [];
     let refused = null;
-    for (const { id } of (Array.isArray(listed) ? listed : []).filter((one) => isAccount(one?.id))) {
+    for (const { id, name } of (Array.isArray(listed) ? listed : []).filter((one) => isAccount(one?.id))) {
       const answer = await reaches(id);
-      if (answer === true) open.push(id); else refused = answer;
+      if (answer === true) open.push({ id, name: typeof name === "string" && name ? name.slice(0, 100) : id }); else refused = answer;
     }
-    if (open.length === 1) return open[0];
+    if (open.length === 1) return open[0].id;
     if (!open.length && refused) throw refused;
-    throw new CloudTrouble("account", "Enter your Cloudflare account ID");
+    if (!open.length) throw new CloudTrouble("permission", "That token can't reach your Cloudflare account. Get a new one.");
+    throw new CloudTrouble("account", "Choose a Cloudflare account", open);
   }
 
   async function make(token, account, name) {

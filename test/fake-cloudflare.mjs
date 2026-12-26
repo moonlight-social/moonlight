@@ -10,7 +10,7 @@ export async function fakeCloudflare(t) {
   const projects = new Map(), assets = new Map(), calls = [], passes = new Map();
   const idOf = (account, name) => (account === ACCOUNT ? name : `${account}/${name}`);
   const fake = {
-    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
+    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, shut: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
     at: (host) => [...projects].find(([, one]) => one.subdomain === host)?.[0],
@@ -53,10 +53,10 @@ export async function fakeCloudflare(t) {
     }
     const right = fake.tokens.get(key);
     if (!right) return refuse(403, 9109, "Invalid access token");
-    if (pathname === "/accounts") return give((key === OTHER_TOKEN ? [OTHER_ACCOUNT] : fake.accounts).map((id) => ({ id, name: "Made up" })));
+    if (pathname === "/accounts") return give((key === OTHER_TOKEN ? [OTHER_ACCOUNT] : fake.accounts).map((id) => ({ id, name: id === ACCOUNT ? "Made up" : "Made up too" })));
     const [, account, name, rest] = PROJECT.exec(pathname) ?? [];
     if (!account) return refuse(404, 7003, "No route for the URI");
-    if (account !== (key === OTHER_TOKEN ? OTHER_ACCOUNT : ACCOUNT) || right === "none" || (right === "read" && request.method !== "GET")) return refuse(403, 10000, "Authentication error");
+    if (!(key === OTHER_TOKEN ? [OTHER_ACCOUNT] : [ACCOUNT, ...fake.accounts]).includes(account) || right === "none" || (right === "read" && request.method !== "GET")) return refuse(403, 10000, "Authentication error");
     if (!name) {
       if (request.method === "GET") return give([...projects.values()].filter((one) => one.account === account).map((one) => ({ name: one.name })));
       const made = JSON.parse(body);
@@ -77,6 +77,7 @@ export async function fakeCloudflare(t) {
       return each >= 1 && each <= 25 ? give(project.deployments.slice((page - 1) * each, page * each)) : refuse(400, 8000024, "Invalid list options");
     }
     if (rest === "deployments" && request.method === "POST") {
+      if (fake.shut) return refuse(503, 10001, "Service unavailable");
       const form = await new Response(body, { headers: { "content-type": type } }).formData(), manifest = form.get("manifest");
       if (typeof manifest !== "string") return refuse(400, 8000096, "A manifest field was expected");
       const files = JSON.parse(manifest);
@@ -90,6 +91,8 @@ export async function fakeCloudflare(t) {
     const id = rest?.split("/")[1], one = project.deployments.find((x) => x.id === id);
     if (!one) return refuse(404, 8000009, "Deployment not found");
     if (request.method === "GET") return give(one);
+    if (fake.lost === "old") return refuse(503, 10001, "Service unavailable");
+    if (fake.lost === "right") return refuse(403, 10000, "Authentication error");
     if (one === project.deployments[0]) return refuse(400, 8000034, "The active production deployment can't be deleted");
     project.deployments = project.deployments.filter((x) => x !== one);
     give({});

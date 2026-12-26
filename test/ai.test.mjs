@@ -47,7 +47,7 @@ test("the switch gives an AI app its own key, which opens the tools and nothing 
 
   const ask = async (path, { method = "POST", body = "{}", ...headers } = {}) => { const r = await fetch(`${site.url}${path}`, { method, headers: { authorization: `Bearer ${key}`, ...headers }, body: method === "GET" ? undefined : body }); return [r.status, await r.text()]; };
   assert.equal((await ask("/api/ai", { body: '{"tool":"my_moonlight"}' }))[0], 200);
-  for (const [path, more] of [["/api/live", { method: "GET" }], ["/api/live"], ["/api/message", { body: JSON.stringify({ key: one.mirren, text: "hi" }) }], ["/api/media"], ["/api/my-photo"], ["/api/pay-key"], ["/api/phone-code"], ["/api/phone-switch", { body: '{"on":true}' }], ["/api/ai-switch", { body: '{"on":true}' }], ["/api/ai-free", { body: '{"on":true}' }], ["/api/ai-leave-out"], ["/api/ai-approve"], ["/api/ai-decline"], ["/api/ai-file"], ["/api/call-media"]]) assert.deepEqual(await ask(path, more), [403, '{"error":"AI access can\'t do that"}'], path);
+  for (const [path, more] of [["/api/live", { method: "GET" }], ["/api/live"], ["/api/message", { body: JSON.stringify({ key: one.mirren, text: "hi" }) }], ["/api/media"], ["/api/my-photo"], ["/api/pay-key"], ["/api/moonlight-delete", { body: '{"name":"Rowan"}' }], ["/api/phone-code"], ["/api/phone-switch", { body: '{"on":true}' }], ["/api/ai-switch", { body: '{"on":true}' }], ["/api/ai-free", { body: '{"on":true}' }], ["/api/ai-leave-out"], ["/api/ai-approve"], ["/api/ai-decline"], ["/api/ai-file"], ["/api/call-media"]]) assert.deepEqual(await ask(path, more), [403, '{"error":"AI access can\'t do that"}'], path);
   for (const origin of ["http://evil.example", site.url, "null"]) assert.equal((await ask("/api/ai", { body: '{"tool":"catch_up"}', origin }))[0], 403, `a page at ${origin}`);
   for (const host of ["evil.example", "rowan.pages.dev"]) {
     const status = await new Promise((done, failed) => http.request({ port: PORT, host: "127.0.0.1", path: "/api/ai", method: "POST", headers: { host, authorization: `Bearer ${key}` } }, (r) => { r.resume(); done(r.statusCode); }).on("error", failed).end('{"tool":"catch_up"}'));
@@ -63,6 +63,21 @@ test("the switch gives an AI app its own key, which opens the tools and nothing 
   await ok(site, "ai-switch", { on: true });
   assert.notEqual(JSON.parse(readFileSync(door, "utf8")).key, key, "a new key each time");
   assert.equal((await ask("/api/ai", { body: '{"tool":"catch_up"}' }))[0], 401);
+});
+
+test("deleting Moonlight ends AI access and takes its files, and only the person can do it", { timeout: 60_000 }, async (t) => {
+  const folder = folderFor(), pictures = folderFor(), site = await startSite({ folder, port: PORT + 9, pagesIn: pictures }), ai = await aiApp(t, folder);
+  t.after(async () => { await site.stop(); for (const one of [folder, pictures]) rmSync(one, { recursive: true, force: true }); });
+  await ok(site, "name", { name: "Rowan" });
+  await ok(site, "ai-switch", { on: true });
+  assert.match(await ai.refused("change_settings", { setting: "moonlight_delete", on: true }), /should be one of/);
+  assert.match(await ai.refused("moonlight_delete", { name: "Rowan" }), /No such tool/);
+  assert.deepEqual(readdirSync(folder).filter((name) => name.startsWith("ai")), ["ai.json"]);
+  mkdirSync(join(folder, "asked"), { recursive: true });
+  writeFileSync(join(folder, "ai.json.new"), "{}");
+  const gone = await call(site, "moonlight-delete", { name: "Rowan" });
+  assert.deepEqual([gone.status, (await gone.json()).rest, existsSync(folder)], [200, null, false], "nothing of the AI's is left behind");
+  assert.match(await ai.refused("catch_up"), /isn't running, or AI access is off/);
 });
 
 test("the script speaks the protocol an AI app expects", { timeout: 60_000 }, async (t) => {

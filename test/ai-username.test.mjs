@@ -12,7 +12,7 @@ async function start(t, port, ...names) {
   for (const name of names) people.push(await make(name, about(`Made up, ${name}`)));
   return { fake, people };
 }
-const reserve = async (one, name, token = TOKEN) => { await one.do("username-reserve", { name, token }); await until(() => one.site.view().username.name === name && one.site.view().username.state === "on", `@${name} is online`); };
+const reserve = async (one, name, token = TOKEN, account = undefined) => { await one.do("username-reserve", { name, token, account }); await until(() => one.site.view().username.name === name && one.site.view().username.state === "on", `@${name} is online`); };
 async function appOf(t, one) {
   await ok(one.site, "ai-switch", { on: true });
   const ai = await aiApp(t, one.folder);
@@ -52,26 +52,29 @@ test("an AI app finds a person by username, asks them, and messages them by it",
   assert.equal(await seen(ai, "rowan"), undefined, "someone left out isn't found by their username either");
 });
 
-test("a username is reserved and given up only once approved, and a page counts as off once it is", { timeout: 300_000 }, async (t) => {
+test("a username is registered and given up only once approved, and a page counts as off once it is", { timeout: 300_000 }, async (t) => {
   const { fake, people: [rowan, other] } = await start(t, PORT + 10, "Rowan", "Mallory"), { ai, approved } = await appOf(t, rowan), name = () => rowan.site.view().username.handle, page = async () => (await ai.use("my_moonlight")).public_page;
   assert.match(await ai.refused("change_settings", { setting: "username", value: "rowan" }), /needs their Cloudflare token/);
   await reserve(other, "taken", OTHER_TOKEN);
-  await reserve(rowan, "rowan");
+  fake.accounts.push("b".repeat(32));
+  const asks = await call(rowan.site, "username-reserve", { name: "rowan", token: TOKEN }), { accounts } = await asks.json();
+  assert.deepEqual([asks.status, accounts.map((one) => one.name)], [409, ["Made up", "Made up too"]]);
+  await reserve(rowan, "rowan", TOKEN, accounts[0].id);
   const before = fake.calls.length, asked = await ai.use("change_settings", { setting: "username", value: "@rowan-2" });
   assert.deepEqual([asked.state, fake.calls.length, name()], ["waiting", before, "@rowan"], "nothing is asked of Cloudflare before approval");
   await ok(rowan.site, "ai-approve", { id: asked.id });
   await until(() => name() === "@rowan-2" && rowan.site.view().username.state === "on", "the new one is up");
-  const taken = await ai.use("change_settings", { setting: "username", value: "taken" });
-  assert.equal((await call(rowan.site, "ai-approve", { id: taken.id })).status, 400);
-  assert.equal((await ai.use("approvals", { id: taken.id })).why, "That username looks taken, so nothing was reserved");
-  await approved("change_settings", { setting: "public_page", on: true });
-  await until(() => rowan.site.view().web?.state === "on", "the page is up", 200);
-  assert.deepEqual(await page(), { address: "https://moonlight-rowan-2.pages.dev", state: "on" });
-
+  assert.equal(await ai.refused("change_settings", { setting: "username", value: "taken" }), "They can keep one old username. Give it up first");
   const old = await ai.use("change_settings", { setting: "give_up_username", value: "@rowan" });
   assert.ok(fake.projects.has("moonlight-rowan"), "an old name is kept until giving it up is approved");
   await ok(rowan.site, "ai-approve", { id: old.id });
   assert.ok(!fake.projects.has("moonlight-rowan"));
+  const taken = await ai.use("change_settings", { setting: "username", value: "taken" });
+  assert.equal((await call(rowan.site, "ai-approve", { id: taken.id })).status, 400);
+  assert.equal((await ai.use("approvals", { id: taken.id })).why, "That username looks taken, so nothing was registered");
+  await approved("change_settings", { setting: "public_page", on: true });
+  await until(() => rowan.site.view().web?.state === "on", "the page is up", 200);
+  assert.deepEqual(await page(), { address: "https://moonlight-rowan-2.pages.dev", state: "on" });
   assert.equal(await ai.refused("change_settings", { setting: "give_up_username", value: "rowan-2" }), "Turn off the public page first");
 
   fake.slow = true;

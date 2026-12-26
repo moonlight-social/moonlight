@@ -13,7 +13,7 @@ import { authorOf } from "../src/signed.js";
 import { carries } from "../src/website.js";
 import { crowd } from "./crowd.mjs";
 import { ACCOUNT, fakeCloudflare, OTHER_ACCOUNT, OTHER_TOKEN, TOKEN } from "./fake-cloudflare.mjs";
-import { call, lineTo, ok, openPage, step, until } from "./help.mjs";
+import { call, lineTo, ok, openBrowser, openPage, step, until } from "./help.mjs";
 import { page, websites } from "./websites.mjs";
 
 const PORT = Number(process.env.PORT ?? 12400), HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -69,7 +69,7 @@ test("a website's links are read whatever letters stand before them", () => {
 describe("reserving", { concurrency: true }, () => {
   test("two people who reserve one name at once: Cloudflare gives it to one, and the other leaves nothing behind", { timeout: 300_000 }, async (t) => {
     const { fake, make } = await start(t, PORT), rowan = await make("Rowan", about("Photographs")), other = await make("Rowan", about("Boats"));
-    assert.equal(await refused(rowan, "username-reserve", { name: "rowan" }), "That isn't a Cloudflare API token");
+    assert.equal(await refused(rowan, "username-reserve", { name: "rowan" }), "That isn't a Cloudflare token");
     for (const [name, why] of [["r", "Use 2 to 30 letters a to z, numbers and single dashes"], ["ro_wan", "Use 2 to 30 letters a to z, numbers and single dashes"], ["support", "That name isn't available"]]) assert.equal(await refused(rowan, "username-reserve", { name, token: TOKEN }), why);
     assert.deepEqual(fake.calls, [], "nothing is asked of Cloudflare for a name nobody may have");
     const answers = await Promise.all([call(rowan.site, "username-reserve", { name: "rowan", token: TOKEN }), call(other.site, "username-reserve", { name: "rowan", token: OTHER_TOKEN })]);
@@ -137,6 +137,53 @@ describe("reserving", { concurrency: true }, () => {
     assert.deepEqual([fake.projects.size, mine(rowan).name, mine(rowan).on, mine(rowan).hasToken], [0, "", false, false]);
   });
 
+  test("Settings offers Register username, and one form takes the name and the token", { timeout: 300_000 }, async (t) => {
+    const { fake, make } = await start(t, PORT + 110), rowan = await make("Rowan", about("Photographs"));
+    fake.accounts = [ACCOUNT, OTHER_ACCOUNT];
+    const seen = await (await openBrowser(t, 390, 844))(`${rowan.site.url}/#key=${rowan.site.key}`, `async () => {
+      const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error("never: " + what); };
+      const button = (label) => find(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && [b.textContent.trim(), b.getAttribute("aria-label")].includes(label)), label);
+      (await button("Privacy")).click();
+      (await button("Settings")).click();
+      (await button("Register username")).click();
+      const token = await find(() => document.querySelector("[data-keep=cloud]"), "the token's place"), form = token.form;
+      const seen = { typing: document.activeElement.name, name: form.username.value, buttons: [...form.querySelectorAll("button")].map((b) => b.textContent) };
+      (await button("Get a token")).click();
+      const sheet = document.querySelector("dialog[open]"), link = sheet.querySelector("a");
+      seen.steps = [...sheet.querySelectorAll("li")].map((one) => one.textContent);
+      seen.opens = new URL(link.href).host;
+      link.removeAttribute("href");
+      link.click();
+      (await button("Paste token")).click();
+      seen.then = [sheet.open, document.activeElement === document.querySelector("[data-keep=cloud]")];
+      token.value = ${JSON.stringify(TOKEN)};
+      (await button("Register")).click();
+      const account = await find(() => document.querySelector("[data-keep=cloud-account]"), "the choice of accounts");
+      seen.accounts = [...account.options].map((one) => one.textContent);
+      account.value = ${JSON.stringify(OTHER_ACCOUNT)};
+      (await button("Register")).click();
+      seen.handle = (await find(() => document.querySelector(".names strong.handle"), "the username")).textContent;
+      return seen;
+    }`);
+    step(JSON.stringify(seen));
+    assert.deepEqual(seen, { 
+      typing: "username", name: "rowan", buttons: ["Get a token", "Register", "Cancel"], opens: "dash.cloudflare.com", then: [false, true], handle: "@rowan", accounts: ["Made up", "Made up too"],
+      steps: ["Sign in to Cloudflare, or sign up free", "Press Continue to summary", "Press Create token", "Copy the token", "Come back here and paste it"],
+    });
+    assert.deepEqual([...fake.projects.values()].map((one) => [one.account, one.subdomain]), [[OTHER_ACCOUNT, host("rowan")]], "the username is in the account they chose");
+  });
+
+  test("one old username is kept, and another change waits until it is given up", { timeout: 300_000 }, async (t) => {
+    const { fake, make } = await start(t, PORT + 115), rowan = await make("Rowan", about("Photographs"));
+    await rowan.do("username-reserve", { name: "rowan", token: TOKEN });
+    await rowan.do("username-reserve", { name: "harbour-rowan" });
+    assert.equal(await refused(rowan, "username-reserve", { name: "tide-rowan" }), "You can keep one old username. Give it up first.");
+    assert.deepEqual([mine(rowan).name, mine(rowan).kept.map((one) => one.name), Object.keys(made(fake)).sort()], ["harbour-rowan", ["rowan"], ["moonlight-harbour-rowan", "moonlight-rowan"]]);
+    await rowan.do("username-give-up", { name: "rowan" });
+    await rowan.do("username-reserve", { name: "tide-rowan" });
+    assert.deepEqual([mine(rowan).name, mine(rowan).kept.map((one) => one.name)], ["tide-rowan", ["harbour-rowan"]]);
+  });
+
   test("a leftover project goes once Cloudflare answers again", { timeout: 300_000 }, async (t) => {
     const { fake, make } = await start(t, PORT + 15), rowan = await make("Rowan", about("Photographs"));
     fake.projects.set(theirs("rowan"), { name: "moonlight-rowan", account: OTHER_ACCOUNT, branch: "main", subdomain: host("rowan"), deployments: [] });
@@ -146,6 +193,32 @@ describe("reserving", { concurrency: true }, () => {
     fake.lost = null;
     await until(() => fake.projects.size === 1, "Moonlight tries again", 200);
     assert.deepEqual([made(fake), rowan.saved().username.begun], [{ [theirs("rowan")]: host("rowan") }, undefined]);
+  });
+});
+
+describe("a public page with an address of its own, beside a username", { concurrency: true }, () => {
+  const both = async (t, port) => {
+    const { fake, make } = await start(t, port), rowan = await make("Rowan", about("Photographs"));
+    await rowan.do("post-create", { text: "Low tide", public: true });
+    await rowan.do("web-on", { token: TOKEN, name: "harbour-photographs" });
+    await until(() => rowan.site.view().web.state === "on", "the page is up");
+    await reserve(rowan, "rowan");
+    assert.equal(listAt(fake, "moonlight-rowan").includes("Low tide"), true, "the username's address holds the posts too");
+    return { fake, rowan };
+  };
+  test("turning it off takes the posts from both addresses before it shows as off", { timeout: 300_000 }, async (t) => {
+    const { fake, rowan } = await both(t, PORT + 90);
+    await rowan.do("web-off");
+    assert.deepEqual([rowan.site.view().web, made(fake), listAt(fake, "moonlight-rowan").includes("Low tide")], [null, { "moonlight-rowan": host("rowan") }, false]);
+  });
+  test("it shows as on while the username's address still holds the posts", { timeout: 300_000 }, async (t) => {
+    const { fake, rowan } = await both(t, PORT + 95);
+    fake.shut = true;
+    await refused(rowan, "web-off", {});
+    assert.deepEqual([rowan.site.view().web.address, made(fake), listAt(fake, "moonlight-rowan").includes("Low tide")], [`https://${host("rowan")}`, { "moonlight-rowan": host("rowan") }, true]);
+    fake.shut = false;
+    await rowan.do("web-off");
+    assert.deepEqual([rowan.site.view().web, listAt(fake, "moonlight-rowan").includes("Low tide")], [null, false]);
   });
 });
 
@@ -263,6 +336,21 @@ describe("looking someone up", { concurrency: true }, () => {
     await mirren.do("message", { key: rowan.key, text: "Still you" });
     await until(() => rowan.person(mirren.key).messages.length, "and the conversation goes on");
     assert.equal(mallory.site.view().people.length, 1);
+  });
+
+  test("a contact who names another username isn't shown with the one they had", { timeout: 600_000 }, async (t) => {
+    const { fake, make } = await start(t, PORT + 100, {}, { nameEvery: 3000 }), keys = await newKeys(), net = await joinHolepunch(), { claim } = await authorOf(keys), later = Date.now() + 3_600_000;
+    t.after(() => net.stop());
+    fake.projects.set(theirs("storm"), { name: "moonlight-storm", account: OTHER_ACCOUNT, branch: "main", subdomain: host("storm"), deployments: [] });
+    fake.swaps.set(`${host("storm")}/moonlight.json`, (response) => response.writeHead(503).end());
+    const mirren = await make("Mirren", { ...about("Bookbinder"), people: { [keys.pub]: { name: "Mallory", text: "", mayPhoto: false, messages: [], signs: claim.by, named: { told: "rowan", name: "rowan", names: ["rowan"], next: later } } } });
+    assert.equal(mirren.person(keys.pub).username, "@rowan");
+    const line = await lineTo(net, keys, mirren.key);
+    t.after(() => line.stop());
+    await until(line.open, "Mallory is connected", 240);
+    await line.ask({ ask: "hello", name: "Mallory", signs: claim, username: "storm" });
+    await until(() => fake.reads.some((read) => read.host === host("storm")), "Mirren's computer reads the new name's page");
+    assert.equal(mirren.person(keys.pub).username, undefined);
   });
 
   test("an address from before stays, and a follower keeps reading when an old name is given up", { timeout: 900_000 }, async (t) => {
