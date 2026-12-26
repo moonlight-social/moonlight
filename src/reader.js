@@ -9,7 +9,7 @@ import { isAuthor, isHex, tagOf } from "./signed.js";
 const EVERY = 30 * 60_000, SETTLES = 45_000, CARRIED = 6, HELD_MOST = 200_000_000, SITES_MOST = 200, LOST_AFTER = 2, AT_ONCE = 4, ASK_FIRST = 3000, ASK_SLOWEST = 5 * 60_000, FILE_TRIES = 3;
 const SAYS = { gone: "There's no Moonlight page there", lost: "There's no page at that address", away: "That page didn't answer. Try again.", moved: "There's no Moonlight page there", large: "That page can't be read", near: "That isn't a web address" };
 
-export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, refuse }) {
+export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, stamps, refuse }) {
   const { pageEvery = EVERY, pageSettles = SETTLES } = limits, get = pageGetter(from), dir = join(folder, "pages"), reading = new Map(), tags = new Map(), due = new Map(), asks = new Map(), stop = new AbortController();
   data.sites ??= {};
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -115,7 +115,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     asks.set(site.by, now);
     try {
       const mayAsk = (key) => !data.people[key] && !data.blocked[key];
-      const told = await followThrough(session.net, site, { me: data.me, name: data.name, isPub: flock().isPub, mayAsk });
+      const told = await followThrough(session.net, site, { me: data.me, name: data.name, isPub: flock().isPub, mayAsk, stamps });
       if (!told || !still(site)) return;
       const { key, visits } = told;
       if (data.blocked[key]) return void remove(site);

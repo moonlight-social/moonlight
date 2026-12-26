@@ -44,7 +44,7 @@ test("a shared post reaches connections and followers with its author away, and 
   const readers = [isla, fergus, ailsa], video = film(1_500_000), all = (text) => readers.every((one) => shared(one, text));
   await rowan.do("post-edit", { id: raised.id, text: raised.text, share: true });
   const signedNow = rowan.saved().posts.find((p) => p.id === raised.id);
-  assert.deepEqual([signedNow.rev, JSON.parse(signedNow.pass.said).rev], [raised.rev, raised.rev], "the signed version is the post's own");
+  assert.deepEqual([signedNow.rev, JSON.parse(signedNow.pass.said).rev], [raised.rev + 1, raised.rev + 1], "the first signed version is above anything said of the post before");
   await rowan.post("Not for sharing");
   await rowan.post("The harbour", video, { share: true });
   await until(() => mirren.has(r.pub, "The harbour") && postOf(mirren, r.pub, "The harbour").share && mirren.has(r.pub, "Not for sharing"), "Mirren has both posts");

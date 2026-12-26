@@ -432,7 +432,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
   const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage });
   const pageNow = () => (data.web?.live ? data.web.address : null), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
   const reader = startReader({
-    folder, data, limits, from: pagesFrom, author, save, show, isHere, hasRoom, flock: () => flock, signed: () => share?.met(), isUp: () => state === "online", keptFile: (key, id) => join(keptOf(key), id), refuse: (status, why) => { throw new Refusal(status, why); },
+    folder, data, limits, from: pagesFrom, author, stamps, save, show, isHere, hasRoom, flock: () => flock, signed: () => share?.met(), isUp: () => state === "online", keptFile: (key, id) => join(keptOf(key), id), refuse: (status, why) => { throw new Refusal(status, why); },
     tools: { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES },
   });
   const askCloud = (work) => work.catch((e) => { throw e instanceof CloudTrouble ? new Refusal(e.kind === "account" ? 409 : 400, e.message) : e; });
@@ -2182,7 +2182,7 @@ export async function startSite({ folder, port, updates, restart, stripe: stripe
     arrived: (key, id) => { const post = everyPost().find((x) => x.id === id); if (post) delivered(post, key); },
   } });
   for (const g of Object.values(data.groups)) if (!g.members.every((key) => isLinked(data.people[key]))) { g.members = g.members.filter((key) => isLinked(data.people[key])); keepOwed(g); }
-  followDoor = await pageDoor({ data, author, flock, flat, show: () => { save(); show(); } });
+  followDoor = await pageDoor({ data, author, flock, flat, stamps, plainFollows, show: () => { save(); show(); } });
   save();
   const page = createServer(patience, (request, response) => answerPage(request, response, true));
   await new Promise((r, no) => page.once("error", no).listen(port, "127.0.0.1", r));

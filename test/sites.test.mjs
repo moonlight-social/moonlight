@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { isNear, tidyAddress } from "../src/get-page.js";
 import { joinHolepunch, pairOfKeys } from "../src/holepunch.js";
 import { newKeys } from "../src/seal.js";
+import { followThrough } from "../src/page-door.js";
 import { authorOf, tagOf } from "../src/signed.js";
+import { startStamps } from "../src/stamp.js";
 import { crowd, creatorWith, film, follows } from "./crowd.mjs";
 import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
 import { fakeStripe, KEY } from "./fake-stripe.mjs";
@@ -80,6 +82,20 @@ describe("followers read the public page", { concurrency: true }, () => {
     await rowan.start();
     await until(() => mirren.saved().people[rowan.key].posts.some((post) => post.text === "Low tide at seven"), "Rowan's own copy of the edit comes later", 240);
     assert.deepEqual([lines(person().posts), person().posts[2].liked, person().posts[2].comments.length], [["Dawn, again", "For friends", "Low tide at seven"], "❤️", 1], "and it is still one post");
+  });
+
+  test("a page takes few follows a day from computers that did no work, and every one that did", { timeout: 600_000 }, async (t) => {
+    const { fake, make } = await start(t, PORT + 50), rowan = await make("Rowan", { openFollow: true, ...about }, { plainFollows: 2 });
+    await rowan.post("Low tide", null, { public: true });
+    await turnOn(rowan);
+    const net = await joinHolepunch(), working = startStamps(), page = JSON.parse(JSON.parse(listIn(fake)).said), idle = { make: async () => "1-made-up" };
+    t.after(() => Promise.all([net.stop(), working.stop()]));
+    const follow = async (stamps) => Boolean(await followThrough(net, page, { me: await newKeys(), name: "Visitor", isPub: () => true, mayAsk: () => true, stamps }));
+    const answers = [];
+    for (const end = Date.now() + 120_000; !(await follow(working)); ) assert.ok(Date.now() < end, "never: the page takes a follow");
+    for (const stamps of [idle, idle, idle, idle, working]) answers.push(await follow(stamps));
+    step(JSON.stringify(answers));
+    assert.deepEqual([answers, rowan.site.view().followers], [[true, true, false, false, true], 4]);
   });
 
   test("changes on the page reach a follower and a reader of the page, each in their own way", { timeout: 900_000 }, async (t) => {

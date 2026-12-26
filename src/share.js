@@ -42,7 +42,7 @@ export async function startShares({ folder, data, author, newest, tools, save, s
       const { rev, ...said } = JSON.parse(post.pass.said);
       if (text === post.pass.text && JSON.stringify(said) === JSON.stringify({ ...head, ...body })) return false;
     }
-    if (!(post.rev > (before?.rev ?? 0))) post.rev = newest(post);
+    if (!before || !(post.rev > before.rev)) post.rev = newest(post);
     post.pass = author.sign("share", { id: post.id, rev: post.rev, ...body }, text);
     return true;
   }
