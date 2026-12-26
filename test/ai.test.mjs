@@ -1,3 +1,4 @@
+import http from "node:http";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -46,6 +47,10 @@ test("the switch gives an AI app its own key, which opens the tools and nothing 
   assert.equal((await ask("/api/ai", { body: '{"tool":"my_moonlight"}' }))[0], 200);
   for (const [path, more] of [["/api/live", { method: "GET" }], ["/api/live"], ["/api/message", { body: JSON.stringify({ key: one.mirren, text: "hi" }) }], ["/api/media"], ["/api/my-photo"], ["/api/pay-key"], ["/api/phone-code"], ["/api/phone-switch", { body: '{"on":true}' }], ["/api/ai-switch", { body: '{"on":true}' }], ["/api/ai-free", { body: '{"on":true}' }], ["/api/ai-leave-out"], ["/api/ai-approve"], ["/api/ai-decline"], ["/api/ai-file"], ["/api/call-media"]]) assert.deepEqual(await ask(path, more), [403, '{"error":"AI access can\'t do that"}'], path);
   for (const origin of ["http://evil.example", site.url, "null"]) assert.equal((await ask("/api/ai", { body: '{"tool":"catch_up"}', origin }))[0], 403, `a page at ${origin}`);
+  for (const host of ["evil.example", "rowan.pages.dev"]) {
+    const status = await new Promise((done, failed) => http.request({ port: PORT, host: "127.0.0.1", path: "/api/ai", method: "POST", headers: { host, authorization: `Bearer ${key}` } }, (r) => { r.resume(); done(r.statusCode); }).on("error", failed).end('{"tool":"catch_up"}'));
+    assert.equal(status, 403, `asked for as ${host}`);
+  }
   assert.deepEqual([one.said(), site.view().phonesOn], [["Are you coming at six?"], false], "nothing was done");
 
   await ok(site, "ai-switch", { on: false });
