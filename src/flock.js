@@ -14,7 +14,7 @@ const isPub = (value) => typeof value === "string" && value.length === 43 && b64
 const isPostId = (value) => typeof value === "string" && value.length <= 64;
 const today = () => new Date().toDateString();
 
-function firstFrame(socket, within) {
+export function firstFrame(socket, within) {
   return new Promise((done) => {
     const timer = setTimeout(() => socket.destroy(), within);
     const end = (frame) => { clearTimeout(timer); socket.removeListener("data", take); socket.removeListener("close", gone); done(frame); };
@@ -116,6 +116,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
       notes.set(`/stories/${story.id}.json`, { open: story });
       for (const m of story.media) files.set(`/media/${m.id}`, { from: site.mediaFile(m.id) });
     }
+    notes.set("/about.json", { open: site.aboutMe() });
     return { notes, files };
   }
   async function writeNow() {
@@ -253,15 +254,16 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     show();
   }
   async function postsOf(key) {
-    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [];
+    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [], told = {};
     const own = (one) => ({ ...one, liked: marks.likes[one.id] ?? null, mine: marks.comments.includes(one.id) });
     for (const { path, value } of followed.notes(key)) {
+      if (path === "/about.json") { Object.assign(told, value); continue; }
       if (path.startsWith("/stories/")) { stories.push(value); continue; }
       let post = value;
       if (value?.locked && keys[value.id] && typeof value.sealed === "string") post = await unseal(unb64(keys[value.id]), Buffer.from(value.sealed, "base64")).catch(() => value);
       if (post) posts.push({ ...own(post), comments: (Array.isArray(post.comments) ? post.comments : []).filter(Boolean).map(own) });
     }
-    return { posts: posts.sort((a, b) => b.at - a.at), stories };
+    return { ...told, posts: posts.sort((a, b) => b.at - a.at), stories };
   }
 
   async function everyMinute() {
@@ -281,6 +283,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   return {
     book, own, followed, hold, letGo, visit, askFeed, giveFeed, postsOf, write, renew, matters, moved, myVisits, isPub,
     readable: (key) => Boolean(data.people[key]?.feeds?.length) && followed.known(key, data.people[key].feeds.filter((feed) => feed.empty).map((feed) => feed.key)),
+    carried: (key) => Boolean(followed.drive(key)?.core.peers.length),
     async placed(key, call) { if (data.people[key]?.visits) followed.dial(key, call.direct === true && isHex(call.peer) ? Buffer.from(call.peer, "hex") : null); return { ok: true }; },
     async blockFor(key, call) { return Number.isSafeInteger(call.index) && call.index >= 0 && data.people[key]?.helps ? followed.block(key, call.feed, call.index) : null; },
     follow(key, name, visitsNow) { book.add(key, { name, at: Date.now(), ...(!visitsNow && { old: true }) }); if (!visitsNow) { old.add(key); dealSoon(); } openEntrance(); },

@@ -282,17 +282,17 @@ test("the page sets a price, subscribes and shows where to cancel", { timeout: 3
     await press("Home");
     await press("New post", ".head button"); await press("Post text only");
     const words = await find(() => document.querySelector(".maker textarea"));
-    out.audience = all(".pricing .seg button").map((x) => x.textContent);
-    await press("Paywall", ".pricing .seg button");
-    out.paywall = all(".pricing input").length;
-    await press("Subscribers", ".pricing .seg button");
+    out.audience = all(".audience button").map((x) => x.textContent);
+    (await find(() => document.querySelector(".pricing input[type=checkbox]"))).click();
+    out.paywall = all(".pricing input[type=text]").length;
+    await press("Subscribers", ".audience button");
     out.subscribers = all(".pricing input").length;
     type(document.querySelector(".maker textarea"), "For subscribers");
     await press("Share", ".maker .do");
     out.mark = (await find(() => all(".post").find((x) => x.textContent.includes("For subscribers")))).querySelector(".tiny").textContent.split(" · ").at(-1);
     return out;
   }));
-  assert.deepEqual(settled, { off: "Off", low: "Set a price from £0.30 to £1,000", on: "£5 a month · 0 subscribers", audience: ["Everyone", "Subscribers", "Paywall"], paywall: 2, subscribers: 0, mark: "Subscribers" });
+  assert.deepEqual(settled, { off: "Off", low: "Set a price from £0.30 to £1,000", on: "£5 a month · 0 subscribers", audience: ["Connections and followers", "Public", "Subscribers"], paywall: 2, subscribers: 0, mark: "Subscribers" });
   await until(() => mirren.person(rowan.key)?.monthly, "Mirren sees the price", 270);
   const paying = narrow(`${mirren.site.url}/#key=${mirren.site.key}`, steps(async ({ find, all, named, press }) => {
     const out = {}, told = [];
