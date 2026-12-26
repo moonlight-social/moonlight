@@ -1593,7 +1593,7 @@ export async function startSite({ folder, port, updates, restart, root = "", gon
     if (removing || away) throw new Refusal(409, "Still deleting. Wait a moment.");
     const stays = keep === true && keepNames === true, told = new Set(Array.isArray(done) ? done : []);
     const settled = (left) => { if (left.some((one) => !told.has(one.text))) throw new Refusal(409, "Do these first", { left }); };
-    const mine = [...Object.values(data.people), ...Object.values(data.blocked)].filter((person) => ["active", "late"].includes(person.subscription?.state)).map(leftOf.mine);
+    const mine = [...Object.values(data.people), ...Object.values(data.blocked)].filter((person) => person.subscription && person.subscription.state !== "ending").map(leftOf.mine);
     const sites = async () => (await askCloud(web.refusedSites(stays))).map(leftOf.site);
     removing = true;
     try {

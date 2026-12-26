@@ -61,7 +61,7 @@ export function leaveOn({ h, btn, round, field, two, many, call, wordmark, scene
         h("p", { class: "small soft", text: "Messages and posts other people already have stay with them." }),
         tick("keep", "Keep a copy in Downloads"),
         now.keep && u.name ? tick("keepNames", u.kept.length ? "Keep my usernames" : `Keep @${u.name}`) : null,
-        now.left.length ? h("div", { class: "goes" }, h("b", { text: "Do these first" }), now.left.map((one) => h("a", { href: one.url, target: "_blank", rel: "noopener noreferrer", text: one.text })), tick("done", "I've done these")) : null,
+        now.left.length ? h("div", { class: "goes" }, h("b", { text: "Do these first" }), now.left.map((one) => (one.url ? h("a", { href: one.url, target: "_blank", rel: "noopener noreferrer", text: one.text }) : h("span", { text: one.text }))), tick("done", "I've done these")) : null,
         field(`Type ${nameOf()} to confirm`, name),
         now.wrong ? h("p", { class: "wrong", role: "alert", text: now.wrong }) : null, go));
     if (typing) name.focus();

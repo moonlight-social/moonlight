@@ -150,8 +150,9 @@ export function takeSubscriptions({ data, stripe, inTurn, isClosed, stop, close,
           if (!pay) throw new StripeTrouble(401, "");
           if ((await stripe.subscription(pay.key, sub.id)).status !== "canceled") await stripe.cancel(pay.key, sub.id);
         } catch (e) {
-          if ([401, 403].includes(e.status)) { left++; continue; }
-          if (!GONE.includes(e.status)) throw e;
+          if (!REFUSED.includes(e.status)) throw e;
+          left++;
+          continue;
         }
         Object.assign(sub, { state: "over", ends: Math.min(sub.ends, Date.now()) });
         save();

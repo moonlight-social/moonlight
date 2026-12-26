@@ -139,8 +139,8 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
     const site = data.web;
     if (site?.project) await takeAway(site, forget);
     data.web = null;
-    if (site && !(forget === true && held().some((one) => REFUSED.includes(one.kind)))) {
-      try { for (const one of held()) await uploadNow(one); } catch (e) { data.web = { named: true }; throw e; }
+    if (site) {
+      try { for (const one of held()) if (!(forget === true && REFUSED.includes(one.kind))) await uploadNow(one); } catch (e) { data.web = { named: true }; throw e; }
     }
     if (!all().length) hashes.clear();
   }
@@ -188,13 +188,22 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
       if (ask.page === true && !data.web) data.web = { named: true };
     }),
     async refusedSites(keepNames) {
-      for (const site of keepNames && !data.web ? [] : all()) {
+      const sites = all().filter((site) => !keepNames || data.web || site.stale);
+      for (const site of sites) {
         try { await cloud.accountFor(site.token, site.account); } catch (e) { if (!REFUSED.includes(e.kind)) throw e; Object.assign(site, { trouble: e.message, kind: e.kind }); }
       }
-      return (keepNames && !data.web ? [] : all()).filter((site) => REFUSED.includes(site.kind));
+      return sites.filter((site) => REFUSED.includes(site.kind));
     },
     endAll: ({ keepNames, forget }) => once(async () => {
-      if (keepNames) { if (data.web) await pageOff({ forget }); return; }
+      if (keepNames) {
+        if (data.web) await pageOff({ forget });
+        for (const site of held().filter((one) => one.stale && !REFUSED.includes(one.kind))) {
+          try { await cloud.clear(site, site.live); } catch (e) { if (REFUSED.includes(e.kind)) Object.assign(site, { trouble: e.message, kind: e.kind }); throw e; }
+          delete site.stale;
+          save();
+        }
+        return;
+      }
       if (data.username.begun) await dropLeftover({ ...data.username.begun, token: saved()?.token ?? data.username.begun.token }).catch(() => {});
       if (data.web && !data.web.project) data.web = null;
       for (const site of all()) {

@@ -33,7 +33,7 @@ export function putAway(folder, keep, within) {
 
 const PAGES = "https://dash.cloudflare.com", STRIPE = "https://dashboard.stripe.com";
 export const leftOf = {
-  mine: ({ name, subscription }) => ({ text: `Cancel your subscription to ${name || "Someone"}`, url: subscription.page }),
+  mine: ({ name, subscription }) => ({ text: `Cancel your subscription to ${name || "Someone"}`, url: subscription.page ?? null }),
   site: ({ project }) => ({ text: `Delete ${project} in Cloudflare`, url: PAGES }),
   subscribers: (count) => ({ text: count === 1 ? "End 1 subscription in Stripe" : `End ${count} subscriptions in Stripe`, url: `${STRIPE}/subscriptions` }),
   links: () => ({ text: "Turn off your payment links in Stripe", url: `${STRIPE}/payment-links` }),

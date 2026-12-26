@@ -49,7 +49,12 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
     await rowan.do("username-reserve", { name: "rowan", token: TOKEN, page: true });
     await rowan.post("Low tide", null, { public: true });
     await until(() => fake.get("moonlight-rowan", "/").bytes.includes("Low tide"), "the post is on the page", 60);
+    fake.lost = "old";
+    assert.deepEqual(await leave(rowan, { keep: true, keepNames: true }), [400, { error: "Cloudflare didn't answer. Try again." }], "an old copy of the page with the post on it is still up");
+    assert.ok(fake.projects.get("moonlight-rowan").deployments.length > 1 && existsSync(rowan.folder));
+    fake.lost = null;
     const [status, told] = await leave(rowan, { keep: true, keepNames: true });
+    assert.equal(fake.projects.get("moonlight-rowan").deployments.length, 1, "only the small page is left");
     assert.deepEqual([status, told.copy, told.rest], [200, join(into, "Moonlight copy"), null]);
     assert.equal(existsSync(rowan.folder), false);
     assert.equal(statSync(told.copy).mode & 0o777, 0o700, "only the person can open the copy");
@@ -62,9 +67,27 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
     assert.deepEqual([back.name, back.username.name, back.posts.map((post) => post.text), rowan.saved().me.pub, rowan.saved().phones], ["Rowan", "rowan", ["Low tide"], rowan.key, []]);
   });
 
+  test("a username Cloudflare refuses doesn't leave posts up at the other one", { timeout: 120_000 }, async (t) => {
+    const fake = await fakeCloudflare(t), make = await crowd(t, PORT + 15, undefined, { cloudflare: fake.url, pagesFrom: `${fake.url}/site`, pagesIn: downloads() }), rowan = await make("Rowan", about);
+    await rowan.do("username-reserve", { name: "harbour-rowan", token: TOKEN });
+    await rowan.do("username-reserve", { name: "rowan", page: true });
+    await rowan.post("Low tide", null, { public: true });
+    await until(() => ["rowan", "harbour-rowan"].every((name) => fake.get(`moonlight-${name}`, "/").bytes.includes("Low tide")), "the post is at both addresses", 90);
+    await rowan.stop();
+    const saved = rowan.saved(), old = saved.username.held.find((one) => one.name === "harbour-rowan");
+    Object.assign(old, { token: "a-made-up-token-cloudflare-refuses", kind: "token", trouble: "Cloudflare doesn't recognise that token" });
+    writeFileSync(join(rowan.folder, "data.json"), JSON.stringify(saved));
+    await rowan.start();
+    const [status, told] = await leave(rowan, { keep: true, keepNames: true });
+    assert.deepEqual([status, told.left.map((one) => one.text)], [409, ["Delete moonlight-harbour-rowan in Cloudflare"]]);
+    assert.equal((await leave(rowan, { keep: true, keepNames: true, done: told.left.map((one) => one.text) }))[0], 200);
+    assert.equal(fake.get("moonlight-rowan", "/").bytes.includes("Low tide"), false);
+  });
+
   test("nothing on the computer goes until Cloudflare and Stripe have answered", { timeout: 120_000 }, async (t) => {
     const fake = await fakeCloudflare(t), stripe = await fakeStripe(t), make = await crowd(t, PORT + 20, stripe.url, { cloudflare: fake.url, pagesFrom: `${fake.url}/site`, pagesIn: downloads() }), one = await newKeys();
     const rowan = await make("Rowan", { ...about, pay: { key: KEY, currency: "gbp", test: true, needs: [] }, subscriptions: [takes(one.pub)] });
+    stripe.subscriptions.set(`sub_${one.pub}`, { id: `sub_${one.pub}`, status: "canceled", start_date: 1, items: { data: [{ current_period_start: 1, current_period_end: 2 }] } });
     await rowan.do("username-reserve", { name: "rowan", token: TOKEN });
     writeFileSync(join(rowan.folder, "mine.txt"), "not Moonlight's");
     assert.deepEqual(await leave(rowan, { name: "rowan" }), [400, { error: "Type your name to delete Moonlight" }]);
@@ -79,23 +102,27 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
   });
 
   test("subscriptions end first, and what Moonlight can't end is named", { timeout: 120_000 }, async (t) => {
-    const stripe = await fakeStripe(t), make = await crowd(t, PORT + 30, stripe.url, { pagesIn: downloads() }), [one, two, mirren] = [await newKeys(), await newKeys(), await newKeys()], pay = { key: KEY, currency: "gbp", test: true, needs: [] };
+    const stripe = await fakeStripe(t), make = await crowd(t, PORT + 30, stripe.url, { pagesIn: downloads() }), [one, two, mirren, isla, fergus] = await Promise.all([1, 2, 3, 4, 5].map(newKeys)), pay = { key: KEY, currency: "gbp", test: true, needs: [] };
     for (const { pub } of [one, two]) { const start = Math.floor(Date.now() / 1000); stripe.subscriptions.set(`sub_${pub}`, { id: `sub_${pub}`, status: "active", start_date: start, items: { data: [{ current_period_start: start, current_period_end: start + 86_400 * 30 }] } }); }
     const link = { id: "plink_madeup", url: "https://buy.stripe.com/test_madeup", active: true, title: "Low tide" };
     stripe.links.set(link.id, link);
     const post = { id: "11111111-1111-4111-8111-111111111111", at: Date.now(), text: "", media: [], sale: { title: "Low tide", amount: 300, currency: "gbp" }, sales: { [one.pub]: { link: link.id, url: link.url, at: Date.now() } } };
-    const rowan = await make("Rowan", { ...about, pay, posts: [post], subscriptions: [takes(one.pub), takes(two.pub)], people: { [mirren.pub]: { name: "Mirren", text: "", mayPhoto: false, shares: true, messages: [], subscription: { state: "active", until: Date.now() + DAY, amount: 500, currency: "gbp", page: PAGE } } } });
-    const mine = { text: "Cancel your subscription to Mirren", url: PAGE }, theirs = { text: "End 2 subscriptions in Stripe", url: "https://dashboard.stripe.com/subscriptions" };
-    assert.deepEqual(await leave(rowan), [409, { error: "Do these first", left: [mine] }]);
+    const rowan = await make("Rowan", { ...about, pay, posts: [post], subscriptions: [takes(one.pub), takes(two.pub)], people: Object.fromEntries([[mirren, "Mirren", "active"], [isla, "Isla", "held"], [fergus, "Fergus", "ending"]].map(([{ pub }, name, state]) => [pub, { name, text: "", mayPhoto: false, shares: true, messages: [], subscription: { state, until: Date.now() + DAY, amount: 500, currency: "gbp", page: PAGE } }])) });
+    const mine = { text: "Cancel your subscription to Mirren", url: PAGE }, held = { text: "Cancel your subscription to Isla", url: PAGE }, done = [mine.text, held.text], theirs = { text: "End 2 subscriptions in Stripe", url: "https://dashboard.stripe.com/subscriptions" };
+    assert.deepEqual(await leave(rowan), [409, { error: "Do these first", left: [mine, held] }], "one on hold may still be charged, and one that is ending isn't listed");
     assert.equal(link.active, true, "nothing has ended yet");
-    assert.deepEqual(await leave(rowan, { done: [mine.text] }), [409, { error: "Do these first", left: [mine, theirs] }]);
+    assert.deepEqual(await leave(rowan, { done }), [409, { error: "Do these first", left: [mine, held, theirs] }]);
     assert.equal(link.active, false, "the open payment link is off");
     assert.equal(rowan.saved().name, "Rowan");
     stripe.subscriptions.get(`sub_${one.pub}`).status = "canceled";
-    assert.deepEqual((await leave(rowan, { done: [mine.text] }))[1].left[1].text, "End 1 subscription in Stripe");
+    assert.deepEqual((await leave(rowan, { done }))[1].left[2].text, "End 1 subscription in Stripe");
+    const running = stripe.subscriptions.get(`sub_${two.pub}`);
     stripe.mayEnd = true;
-    assert.equal((await leave(rowan, { done: [mine.text] }))[0], 200);
-    assert.equal(stripe.subscriptions.get(`sub_${two.pub}`).status, "canceled", "a key that may end it does");
+    stripe.subscriptions.delete(running.id);
+    assert.equal((await leave(rowan, { done }))[1].left[2].text, "End 1 subscription in Stripe", "one this key can't see may be in another Stripe account");
+    stripe.subscriptions.set(running.id, running);
+    assert.equal((await leave(rowan, { done }))[0], 200);
+    assert.equal(running.status, "canceled", "a key that may end it does");
     assert.equal(existsSync(rowan.folder), false);
   });
 
