@@ -199,8 +199,9 @@ describe("the public page", { concurrency: true }, () => {
     const { site: a, fake } = await siteFor(t, PORT + 7, { pay: { key: "rk_test_madeup", currency: "gbp", test: true } });
     const seen = await (await openBrowser(t, 390, 844))(`${a.url}/#key=${a.key}`, `async () => {
       const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error("never: " + what); };
-      const button = (label, within = document) => find(() => [...within.querySelectorAll("button")].find((b) => b.textContent.trim() === label), label), maker = document.querySelector(".maker"), seen = {};
+      const button = (label, within = document) => find(() => [...within.querySelectorAll("button")].find((b) => b.textContent.trim() === label), label), seen = {};
       (await button("New post")).click();
+      const maker = document.querySelector(".maker");
       (await button("Post text only", maker)).click();
       const text = await find(() => maker.querySelector("textarea"), "the text");
       text.value = "Curlews on the mud";
