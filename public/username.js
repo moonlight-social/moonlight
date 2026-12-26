@@ -71,7 +71,7 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
     const at = h("small", {}), tell = (name) => { at.textContent = name && titled ? linkOf(name).slice(8) : about; };
     const input = h("input", { type: "text", name: "username", "aria-label": "Username", "data-keep": keep, maxLength: NAME_MOST + 1, required: true, autocomplete: "off", autocapitalize: "off", spellcheck: false, value, oninput: () => tell(tidyTyped(input.value)) });
     tell(tidyTyped(document.querySelector(`[data-keep=${keep}]`)?.value ?? value));
-    return h("label", { class: "field" }, titled ? h("b", { text: "Username" }) : null, h("span", { class: "joined" }, h("span", { class: "soft", text: "@" }), input), at);
+    return h("label", { class: "field" }, titled ? h("b", { text: "Username" }) : null, h("span", { class: "joined" }, h("span", { class: "soft", text: "@" }), input), about || titled ? at : null);
   }
 
   const tokenField = (label) => field(label, h("input", { type: "password", name: "token", "data-keep": "cloud", autocomplete: "off", maxLength: 300, required: true, oninput: () => { if (ui.whichAccount || ui.web.accounts) { ui.whichAccount = ui.web.accounts = null; render(); } } }));
@@ -94,7 +94,7 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
   function pick() {
     const { username: u, phone } = state();
     if (phone) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("p", { class: "small soft", text: "Register it on your computer" }));
-    if (!ui.naming) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("p", { class: "small soft", text: "One name that finds only you" }), h("div", { class: "acts" }, register()));
+    if (!ui.naming) return h("div", { class: "in" }, h("h2", { text: "Username" }), h("div", { class: "acts" }, register()));
     const save = async (e) => {
       e.preventDefault();
       const { username, token, account } = e.target, name = tidyTyped(username.value);
@@ -107,9 +107,9 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
       if (r?.ok && !told.looks) { ui.whichAccount = null; for (const box of document.querySelectorAll("[data-keep=username], [data-keep^=cloud]")) box.removeAttribute("data-keep"); if (u.name && u.name !== name) ui.note = `${u.handle} is still yours`; ui.naming = null; }
       render();
     };
-    return h("form", { class: "in", onsubmit: save }, h("h2", { text: "Username" }), nameField(u.name || u.suggested, "Yours alone", "username"),
+    return h("form", { class: "in", onsubmit: save }, h("h2", { text: "Username" }), nameField(u.name || u.suggested, "", "username"),
       ui.looks ? h("p", { class: "small", role: "status", text: `@${ui.looks} looks taken` }) : null,
-      u.hasToken ? null : [h("div", { class: "head" }, h("span", { class: "grow" }, h("strong", { text: "Cloudflare token" }), h("br"), h("span", { class: "small soft", text: "Cloudflare keeps your username online, free" })), getToken()), tokenField("Paste your token"), ui.whichAccount ? accountField(ui.whichAccount) : null],
+      u.hasToken ? null : [h("div", { class: "head" }, h("span", { class: "grow" }, h("strong", { text: "Cloudflare token" })), getToken()), tokenField("Paste your token"), ui.whichAccount ? accountField(ui.whichAccount) : null],
       h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(ui.reserving), text: ui.reserving ? "Registering…" : ui.looks ? "Try anyway" : "Register" }), btn("Cancel", back)));
   }
   const stateLine = (one) => one.trouble ?? (one.state === "waiting" ? "Waiting for Cloudflare" : one.state === "updating" ? "Updating…" : null);
@@ -140,13 +140,13 @@ export function usernamesOn({ h, btn, round, field, ico, avatar, act, call, copy
 
   function setting() {
     const { username: u, phone } = state();
-    return h("div", {}, h("span", { class: "grow" }, u.name ? handleText(u.handle) : h("strong", { text: "Username" }), h("br"), h("span", { class: "small soft", text: phone && !u.name ? "Register it on your computer" : "One name that finds only you" })), u.name ? btn("Open", () => go("profile")) : phone ? null : register());
+    return h("div", {}, h("span", { class: "grow" }, u.name ? handleText(u.handle) : h("strong", { text: "Username" }), phone && !u.name ? [h("br"), h("span", { class: "small soft", text: "Register it on your computer" })] : null), u.name ? btn("Open", () => go("profile")) : phone ? null : register());
   }
 
   function tick() {
     const { username: u, hidden } = state();
     return u.name ? h("label", { class: hidden ? "check off" : "check" }, h("input", { type: "checkbox", checked: u.on, disabled: hidden, onchange: (e) => act("username-on", { on: e.target.checked }) }),
-      h("span", { class: "grow" }, "Requests by username", h("br"), h("span", { class: "small soft", text: `Anyone who finds ${u.handle} can ask` }))) : null;
+      h("span", { class: "grow", text: "Requests by username" })) : null;
   }
 
   const aboutThem = (p) => (p.username || p.lostName ? h("div", { class: "names" },

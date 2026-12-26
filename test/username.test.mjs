@@ -53,7 +53,8 @@ test("a username is told from a topic", () => {
   for (const text of ["@rowan", " @ROWAN ", "＠rowan", "https://moonlight-rowan.pages.dev", "moonlight-rowan.pages.dev/"]) assert.equal(readHandle(text), "rowan", text);
   for (const text of ["rowan", "film photography", "https://rowan.pages.dev", "https://moonlight-rowan.pages.dev.example.org", "https://moonlight-rowan.pages.dev/about"]) assert.equal(isMeantAsHandle(text), false, text);
   assert.deepEqual(["ro", "rowan-2", "r", "-rowan", "ro--wan", "rowan_2", "Rowan", "rоwan", "a".repeat(30), "a".repeat(31)].map(isName), [true, true, false, false, false, false, false, false, true, false]);
-  assert.deepEqual(["moonlight", "m00nlight", "moon-light", "admin", "adm1n", "support", "rowan-support", "help", "helpful", "rowan-supporter"].map(isName), [false, false, false, false, false, false, false, false, true, true]);
+  assert.deepEqual(["moonlight", "m00nlight", "moon-light", "admin", "adm1n", "support", "rowan-support", "help", "helpful", "rowan-supporter"].map(isName), [true, false, false, false, false, false, false, false, true, true]);
+  assert.deepEqual(["Moonlight", "Rowan"].map(suggestName), ["", "rowan"], "nobody is offered Moonlight's own name");
   assert.deepEqual(["Rowan Blake", "Zoë", "李雷", "Support"].map(suggestName), ["rowan-blake", "zoe", "", ""]);
   assert.deepEqual([["Rowan", "Rоwan"], ["Rowan", "R0wan"], ["Mirren", "Miren"], ["Morna", "Moma"], ["Rowan", "Fergus"], ["Ana", "Ann"]].map(([a, b]) => looksLike(a, b)), [true, true, true, true, false, false]);
 });

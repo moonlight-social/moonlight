@@ -21,7 +21,8 @@ export function looksLike(one, other) {
 const ANYWHERE = ["moonlight"], AS_A_PART = ["admin", "administrator", "support", "official", "moderator", "security", "staff", "verified"], ALONE = ["help", "team", "system", "root", "info", "contact", "abuse", "billing", "payments", "account", "accounts", "login", "about", "news", "api", "www", "cloudflare", "holepunch"];
 const shapes = (names) => names.map(shapeOf);
 const [anywhere, asAPart, alone] = [ANYWHERE, AS_A_PART, ALONE].map(shapes);
-const misleads = (name) => { const whole = shapeOf(name), parts = name.split("-").map(shapeOf); return anywhere.some((one) => whole.includes(one)) || asAPart.some((one) => whole === one || parts.includes(one)) || alone.includes(whole); };
+const OWN = "moonlight";
+const misleads = (name) => { if (name === OWN) return false; const whole = shapeOf(name), parts = name.split("-").map(shapeOf); return anywhere.some((one) => whole.includes(one)) || asAPart.some((one) => whole === one || parts.includes(one)) || alone.includes(whole); };
 const isShaped = (value) => typeof value === "string" && value.length >= NAME_LEAST && value.length <= NAME_MOST && /^[a-z0-9](-?[a-z0-9])+$/.test(value);
 export const isName = (value) => isShaped(value) && !misleads(value);
 export const whyNot = (value) => (!isShaped(value) ? NAME_RULE : misleads(value) ? "That name isn't available" : null);
@@ -38,5 +39,5 @@ export const readHandle = (text) => { const name = saidIn(text); return name !==
 export const isMeantAsHandle = (text) => saidIn(text) !== null;
 export function suggestName(name) {
   const said = plain(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, NAME_MOST).replace(/-+$/, "");
-  return isName(said) ? said : "";
+  return isName(said) && said !== OWN ? said : "";
 }
