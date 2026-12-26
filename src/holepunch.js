@@ -1,6 +1,8 @@
 import HyperDHT from "hyperdht";
 import sodium from "sodium-universal";
 
+const ANNOUNCE_AGAIN = 30_000;
+
 export const pairOfKeys = (seed) => HyperDHT.keyPair(Buffer.from(seed));
 
 export function sealingPub(notePub) {
@@ -74,7 +76,7 @@ export async function joinHolepunch() {
     },
 
     link({ listens, listener, caller }, onOpen) {
-      let stopped = false, server = null, socket = null, timer;
+      let stopped = false, server = null, socket = null, timer, announcing;
       const take = (s) => {
         s.on("error", () => {});
         const open = () => { if (stopped) return s.destroy(); socket?.destroy(); socket = s; s.setKeepAlive(5000); onOpen(s); };
@@ -85,7 +87,10 @@ export async function joinHolepunch() {
         if (listens) {
           server = dht.createServer({ firewall: (key) => !key.equals(caller.publicKey) });
           server.on("connection", take);
-          try { await server.listen(listener); } catch { again(3000); }
+          try {
+            await server.listen(listener);
+            if (!stopped) announcing = setInterval(() => { if (!socket || socket.destroyed) server.refresh(); }, ANNOUNCE_AGAIN);
+          } catch { again(3000); }
         } else {
           const s = dht.connect(listener.publicKey, { keyPair: caller });
           socket = null;
@@ -94,7 +99,7 @@ export async function joinHolepunch() {
         }
       };
       go();
-      return { async stop() { stopped = true; clearTimeout(timer); socket?.destroy(); await server?.close().catch(() => {}); } };
+      return { async stop() { stopped = true; clearTimeout(timer); clearInterval(announcing); socket?.destroy(); await server?.close().catch(() => {}); } };
     },
   };
 }
