@@ -1,46 +1,10 @@
-const LETTERS = "0123456789abcdefghjkmnpqrstvwxyz", CODE = 16, NAME_LEAST = 2;
-export const NAME_MOST = 20, PAGE = "https://mymoonlight.social/find";
-const MEANT = { o: "0", i: "1", l: "1" };
+export const NAME_MOST = 30, PREFIX = "moonlight-", NAME_RULE = "Use 2 to 30 letters a to z, numbers and single dashes";
+const NAME_LEAST = 2, WEB = ".pages.dev";
 const LOOKS = {
   а: "a", в: "b", с: "c", ԁ: "d", е: "e", ё: "e", һ: "h", н: "h", і: "i", ї: "i", ј: "j", к: "k", ӏ: "l", м: "m", п: "n", о: "o", р: "p", ԛ: "q", г: "r", ѕ: "s", т: "t", у: "y", ѵ: "v", ԝ: "w", х: "x",
   α: "a", β: "b", ε: "e", η: "n", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x", ω: "w", ı: "i", ł: "l", ø: "o", đ: "d", ɑ: "a", ɡ: "g", ß: "ss", æ: "ae", œ: "oe", þ: "th", ð: "d", 0: "o", 1: "l", 3: "e", 5: "s", i: "l",
 };
 const plain = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-
-export const isName = (value) => typeof value === "string" && value.length >= NAME_LEAST && value.length <= NAME_MOST && /^[a-z0-9]([_-]?[a-z0-9])+$/.test(value);
-export const isCode = (value) => typeof value === "string" && value.length === CODE && [...value].every((letter) => LETTERS.includes(letter));
-export function codeFrom(bytes) {
-  let bits = 0, held = 0, code = "";
-  for (const byte of bytes) for (held = (held << 8) | byte, bits += 8; bits >= 5; held &= (1 << bits) - 1) { bits -= 5; code += LETTERS[held >> bits]; }
-  return code.slice(0, CODE);
-}
-const tidyCode = (text) => { const code = text.replace(/[\s-]/g, "").replace(/[oil]/g, (letter) => MEANT[letter]); return isCode(code) ? code : null; };
-
-function afterLink(text) {
-  if (!/^https:\/\//i.test(text)) return text;
-  try {
-    const { origin, pathname, hash } = new URL(text);
-    return `${origin}${pathname.replace(/\/$/, "")}` === PAGE && hash ? decodeURIComponent(hash.slice(1)) : null;
-  } catch { return null; }
-}
-export function readHandle(text) {
-  if (typeof text !== "string" || text.length > 300) return null;
-  const given = afterLink(text.trim())?.trim().toLowerCase();
-  if (!given) return null;
-  const sure = given.startsWith("@"), said = sure ? given.slice(1) : given, dot = said.lastIndexOf("."), name = dot < 0 ? "" : said.slice(0, dot), last = said.slice(dot + 1);
-  if (dot >= 0 && !isName(name)) return null;
-  if (!sure && (dot < 0 ? !isCode(last) || !/\d/.test(last) : !/\d/.test(last))) return null;
-  const code = tidyCode(last);
-  return code && { name, code };
-}
-export const isMeantAsHandle = (text) => typeof text === "string" && (text.trim().startsWith("@") || text.trim().toLowerCase().startsWith(PAGE));
-export const handleOf = ({ name, code }) => `@${name ? `${name}.` : ""}${code}`;
-export const linkOf = (one) => `${PAGE}#${handleOf(one)}`;
-export function suggestName(name) {
-  const said = plain(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, NAME_MOST).replace(/-+$/, "");
-  return isName(said) ? said : "";
-}
-
 export const shapeOf = (name) => [...plain(name ?? "")].map((letter) => LOOKS[letter] ?? letter).map((letter) => LOOKS[letter] ?? letter).join("").replace(/rn/g, "m").replace(/vv/g, "w").replace(/[^\p{L}\p{N}]/gu, "");
 function oneApart(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -52,4 +16,27 @@ function oneApart(a, b) {
 export function looksLike(one, other) {
   const [a, b] = [shapeOf(one), shapeOf(other)];
   return Boolean(a && b) && (a === b || (Math.max(a.length, b.length) >= 6 && oneApart(a, b)));
+}
+
+const ANYWHERE = ["moonlight"], AS_A_PART = ["admin", "administrator", "support", "official", "moderator", "security", "staff", "verified"], ALONE = ["help", "team", "system", "root", "info", "contact", "abuse", "billing", "payments", "account", "accounts", "login", "about", "news", "api", "www", "cloudflare", "holepunch"];
+const shapes = (names) => names.map(shapeOf);
+const [anywhere, asAPart, alone] = [ANYWHERE, AS_A_PART, ALONE].map(shapes);
+const misleads = (name) => { const whole = shapeOf(name), parts = name.split("-").map(shapeOf); return anywhere.some((one) => whole.includes(one)) || asAPart.some((one) => whole === one || parts.includes(one)) || alone.includes(whole); };
+const isShaped = (value) => typeof value === "string" && value.length >= NAME_LEAST && value.length <= NAME_MOST && /^[a-z0-9](-?[a-z0-9])+$/.test(value);
+export const isName = (value) => isShaped(value) && !misleads(value);
+export const whyNot = (value) => (!isShaped(value) ? NAME_RULE : misleads(value) ? "That name isn't available" : null);
+export const handleOf = (name) => (name ? `@${name}` : "");
+export const projectOf = (name) => `${PREFIX}${name}`;
+export const linkOf = (name) => `https://${projectOf(name)}${WEB}`;
+
+function saidIn(text) {
+  const said = typeof text === "string" && text.length <= 300 ? text.trim().toLowerCase() : "";
+  if (/^[@＠]/u.test(said)) return said.slice(1).trim();
+  return /^(?:https?:\/\/)?moonlight-([a-z0-9-]+)\.pages\.dev\/?$/.exec(said)?.[1] ?? null;
+}
+export const readHandle = (text) => { const name = saidIn(text); return name !== null && isName(name) ? name : null; };
+export const isMeantAsHandle = (text) => saidIn(text) !== null;
+export function suggestName(name) {
+  const said = plain(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, NAME_MOST).replace(/-+$/, "");
+  return isName(said) ? said : "";
 }

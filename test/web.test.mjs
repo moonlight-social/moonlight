@@ -224,7 +224,8 @@ describe("the public page", { concurrency: true }, () => {
     }`);
     step(JSON.stringify(seen));
     assert.deepEqual(seen, { first: "true", says: "Anyone on the web", stays: true, address: "rowan", kept: "Curlews on the mud" });
-    await until(() => html(fake).includes("Curlews on the mud"), "the post is on the page");
+    assert.deepEqual([web(a).address, a.view().username.handle], ["https://moonlight-rowan.pages.dev", "@rowan"], "the page is at the username's address");
+    await until(() => fake.get("moonlight-rowan", "/").bytes.toString().includes("Curlews on the mud"), "the post is on the page");
   });
 
   test("a file too large for Cloudflare can't be made public", { timeout: 120_000 }, async (t) => {

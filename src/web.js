@@ -1,38 +1,49 @@
+import { projectOf, whyNot } from "../public/handle.js";
 import { cloudflareAt, CloudTrouble } from "./cloudflare.js";
 
-const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
+const GAP = 60_000, GAP_MOST = 60 * 60_000, KEPT_MOST = 5, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
-export function keepOnline({ data, base, draw, save, show, up }) {
-  const cloud = cloudflareAt(base), hashes = new Map();
-  let timer = null, running = null, stopper = null, leaving = false, joining = false, fails = 0;
-  const due = (site) => site.sum !== draw(site.address).sum;
-  const working = (site) => data.web === site && !leaving;
+export function keepOnline({ data, base, draw, save, show, up, signedByMe }) {
+  const cloud = cloudflareAt(base), hashes = new Map(), runs = new WeakMap();
+  let joining = false, clearing = null, stopped = false;
+  const held = () => data.username.held, all = () => [data.web, ...held()].filter((site) => site?.project), saved = () => all()[0];
+  const runOf = (site) => { if (!runs.has(site)) runs.set(site, { timer: null, running: null, stopper: null, leaving: false, fails: 0 }); return runs.get(site); };
+  const main = () => (data.web?.project ? data.web.address : held()[0]?.address ?? "");
+  const page = () => draw(main());
+  const working = (site) => all().includes(site) && !runOf(site).leaving;
 
   function notice() {
-    const site = data.web;
-    if (!site || leaving || timer || running) return;
-    const change = due(site);
+    if (stopped) return;
+    clearLeftover();
+    const sites = all();
+    if (!sites.length) return;
+    const { sum } = page();
+    for (const site of sites) plan(site, site.sum !== sum);
+  }
+  function plan(site, change) {
+    const run = runOf(site);
+    if (run.leaving || run.timer || run.running) return;
     if (change !== (site.due === true)) { if (change) site.due = true; else delete site.due; save(); show(); }
     if (!change && !site.stale) return;
-    const gap = fails > 1 ? Math.min(GAP * 2 ** (fails - 1), GAP_MOST) : GAP, wait = Math.min(gap, Math.max(0, (site.tried ?? 0) + gap - Date.now()));
-    timer = setTimeout(() => { timer = null; running = upload(site).finally(() => { running = null; notice(); }); }, wait);
-    timer.unref();
+    const gap = run.fails > 1 ? Math.min(GAP * 2 ** (run.fails - 1), GAP_MOST) : GAP, wait = Math.min(gap, Math.max(0, (site.tried ?? 0) + gap - Date.now()));
+    run.timer = setTimeout(() => { run.timer = null; run.running = upload(site, run).finally(() => { run.running = null; if (all().includes(site)) notice(); }); }, wait);
+    run.timer.unref();
   }
-  async function upload(site) {
-    stopper = new AbortController();
-    const { signal } = stopper;
+  async function upload(site, run) {
+    run.stopper = new AbortController();
+    const { signal } = run.stopper;
     site.tried = Date.now();
     save();
     try {
-      for (let page; working(site) && (page = draw(site.address)).sum !== site.sum;) {
-        const still = () => working(site) && draw(site.address).sum === page.sum;
+      for (let now; working(site) && (now = page()).sum !== site.sum;) {
+        const still = () => working(site) && page().sum === now.sum;
         const unsure = () => { delete site.sum; site.stale = true; save(); };
         let live;
-        try { live = await cloud.send(site, page, { signal, still, hashes, unsure }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
+        try { live = await cloud.send(site, now, { signal, still, hashes, unsure }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
         if (!live) continue;
         const first = !site.live;
-        Object.assign(site, { sum: page.sum, live, at: Date.now(), stale: true });
+        Object.assign(site, { sum: now.sum, live, at: Date.now(), stale: true });
         if (first) up();
         break;
       }
@@ -40,22 +51,32 @@ export function keepOnline({ data, base, draw, save, show, up }) {
       delete site.kind;
       save(); show();
       if (site.stale && working(site)) { await cloud.clear(site, site.live, signal); delete site.stale; }
-      fails = 0;
+      run.fails = 0;
     } catch (e) {
       if (!working(site)) return;
       const kind = e instanceof CloudTrouble ? e.kind : "refused";
-      fails = WAITS.includes(kind) ? 0 : fails + 1;
-      if (due(site) || !WAITS.includes(kind)) Object.assign(site, { trouble: e instanceof CloudTrouble ? e.message : "The page couldn't be uploaded", kind });
+      run.fails = WAITS.includes(kind) ? 0 : run.fails + 1;
+      if (site.sum !== page().sum || !WAITS.includes(kind)) Object.assign(site, { trouble: e instanceof CloudTrouble ? e.message : "The page couldn't be uploaded", kind });
     } finally {
-      if (data.web === site) { save(); show(); }
+      if (all().includes(site)) { save(); show(); }
     }
   }
-  async function rest() {
-    leaving = true;
-    clearTimeout(timer);
-    timer = null;
-    stopper?.abort();
-    await running;
+  async function rest(site) {
+    const run = runOf(site);
+    run.leaving = true;
+    clearTimeout(run.timer);
+    run.timer = null;
+    run.stopper?.abort();
+    await run.running;
+  }
+  async function takeAway(site, forget) {
+    await rest(site);
+    try {
+      if (!(forget === true && REFUSED.includes(site.kind))) await cloud.remove(site);
+    } catch (e) {
+      if (REFUSED.includes(e.kind)) Object.assign(site, { trouble: e.message, kind: e.kind });
+      throw e;
+    } finally { runOf(site).leaving = false; }
   }
   const once = async (work) => {
     if (joining) throw new CloudTrouble("refused", "Still checking. Wait a moment.");
@@ -63,46 +84,111 @@ export function keepOnline({ data, base, draw, save, show, up }) {
     try { return await work(); } finally { joining = false; }
   };
   const tidyToken = (token) => { if (typeof token !== "string" || !TOKEN.test(token.trim())) throw new CloudTrouble("token", "That isn't a Cloudflare API token"); return token.trim(); };
+  async function wayIn({ token, account }) {
+    const site = saved();
+    if (site && !token) return { token: site.token, account: site.account };
+    const key = tidyToken(token);
+    return { token: key, account: await cloud.accountFor(key, site ? site.account : typeof account === "string" ? account.trim() : "") };
+  }
+
+  function clearLeftover() {
+    const { begun } = data.username;
+    if (!begun?.taken || clearing || stopped) return;
+    const token = saved()?.token ?? begun.token;
+    clearing = setTimeout(async () => {
+      await dropLeftover({ ...begun, token }).catch(() => {});
+      clearing = null;
+      clearLeftover();
+    }, GAP);
+    clearing.unref();
+  }
+  async function dropLeftover(site) {
+    const { begun } = data.username;
+    if ((await cloud.find(site))?.empty) await cloud.remove(site);
+    if (data.username.begun === begun) { delete data.username.begun; save(); }
+  }
+  async function claim(site, exact) {
+    const was = data.username.begun, begun = was?.project === site.project && was.account === site.account ? was : null;
+    if (was && !begun) await dropLeftover({ ...was, token: site.token });
+    const there = await cloud.find(site), mine = there && begun && there.empty;
+    if (there && !mine && !(there.subdomain === exact && (await signedByMe(site.name)))) throw new CloudTrouble("refused", "Your Cloudflare account already uses that name");
+    let subdomain = there?.subdomain;
+    if (!there) {
+      data.username.begun = { project: site.project, account: site.account, token: site.token };
+      save();
+      try { subdomain = await cloud.create(site.token, site.account, site.project); } catch (e) { if (!WAITS.includes(e.kind)) delete data.username.begun; throw e; }
+    }
+    if (subdomain === exact) return;
+    data.username.begun = { project: site.project, account: site.account, token: site.token, taken: true };
+    save();
+    await dropLeftover(site).catch(clearLeftover);
+    throw new CloudTrouble("taken", "Taken");
+  }
 
   return {
-    notice,
-    turnOn: ({ token, account, name }) => once(async () => {
+    notice, main,
+    pageAt: () => (data.web?.project ? [data.web] : data.web ? held() : []).find((site) => site.live)?.address ?? null,
+    nameNow: () => held().find((site) => site.live)?.name ?? "",
+    turnOn: (ask) => once(async () => {
       if (data.web) throw new CloudTrouble("refused", "Your page is already on");
-      const key = tidyToken(token), project = typeof name === "string" ? name.trim().toLowerCase() : "";
+      if (ask.name === undefined && held().length) { data.web = { named: true }; return; }
+      const project = typeof ask.name === "string" ? ask.name.trim().toLowerCase() : "";
+      if (ask.token !== undefined || !saved()) tidyToken(ask.token);
       if (!NAME.test(project)) throw new CloudTrouble("refused", "Use letters, numbers and dashes in the address");
-      const found = await cloud.accountFor(key, typeof account === "string" ? account.trim() : ""), address = await cloud.make(key, found, project);
-      fails = 0;
-      data.web = { token: key, account: found, project, address };
+      const { token, account } = await wayIn(ask), address = await cloud.make(token, account, project);
+      data.web = { token, account, project, address };
     }),
     changeToken: ({ token }) => once(async () => {
-      const site = data.web, key = tidyToken(token);
-      if (!site) throw new CloudTrouble("refused", "Turn on your page first");
-      await cloud.accountFor(key, site.account);
-      site.token = key;
-      delete site.trouble; delete site.kind; delete site.tried;
-      fails = 0;
-      clearTimeout(timer);
-      timer = null;
+      const sites = all(), key = tidyToken(token);
+      if (!sites.length) throw new CloudTrouble("refused", "Turn on your page first");
+      await cloud.accountFor(key, sites[0].account);
+      for (const site of sites) {
+        const run = runOf(site);
+        site.token = key;
+        delete site.trouble; delete site.kind; delete site.tried;
+        run.fails = 0;
+        clearTimeout(run.timer);
+        run.timer = null;
+      }
     }),
     turnOff: ({ forget }) => once(async () => {
       const site = data.web;
-      if (!site) return;
-      await rest();
-      try {
-        if (!(forget === true && REFUSED.includes(site.kind))) await cloud.remove(site);
-        data.web = null;
-        hashes.clear();
-      } catch (e) {
-        if (REFUSED.includes(e.kind)) Object.assign(site, { trouble: e.message, kind: e.kind });
-        throw e;
-      } finally { leaving = false; }
+      if (site?.project) await takeAway(site, forget);
+      data.web = null;
+      if (!all().length) hashes.clear();
     }),
-    stop: rest,
-    view() {
-      const site = data.web;
-      if (!site) return null;
+    reserve: (ask) => once(async () => {
+      const name = String(ask.name ?? "").trim().toLowerCase().replace(/^[@＠]/u, ""), why = whyNot(name), had = held().find((site) => site.name === name);
+      if (why) throw new CloudTrouble("refused", why);
+      const others = held().filter((site) => site !== had);
+      if (had && had.kind !== "gone") data.username.held = [had, ...others];
+      else {
+        if (others.length > KEPT_MOST) throw new CloudTrouble("refused", `You can keep ${KEPT_MOST} old usernames. Give one up first.`);
+        const { token, account } = await wayIn(ask), project = projectOf(name), site = { name, token, account, project, address: `https://${project}.pages.dev` };
+        if (had) await rest(had);
+        await claim(site, `${project}.pages.dev`);
+        delete data.username.begun;
+        data.username.held = [site, ...others];
+      }
+      if (ask.page === true && !data.web) data.web = { named: true };
+    }),
+    giveUp: ({ name, forget }) => once(async () => {
+      const site = held().find((one) => one.name === name);
+      if (!site) return;
+      if (data.web?.named && held().length === 1) throw new CloudTrouble("refused", "Turn off your public page first");
+      await takeAway(site, forget);
+      data.username.held = held().filter((one) => one !== site);
+      if (!all().length) hashes.clear();
+    }),
+    stop: async () => { stopped = true; clearTimeout(clearing); await Promise.all(all().map(rest)); },
+    stateOf(site) {
       const refused = REFUSED.includes(site.kind);
       return { address: site.address, project: site.project, at: site.at ?? null, refused, trouble: WAITS.includes(site.kind) ? null : site.trouble ?? null, state: site.trouble && WAITS.includes(site.kind) ? "waiting" : site.due || !site.sum ? "updating" : "on" };
     },
+    view() {
+      const site = data.web?.named ? held()[0] : data.web;
+      return site ? { ...this.stateOf(site), ...(data.web.named && { named: true }) } : null;
+    },
+    hasToken: () => Boolean(saved()),
   };
 }

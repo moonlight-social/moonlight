@@ -61,24 +61,45 @@ A device counts as an open page only while its browser is showing it, so tick "S
 24. Posts for subscribers go in a second feed with its own key. Only a follower whose subscription is paid gets that key. A connection who subscribes gets the posts over their direct link. When a subscription ends, a new feed with a new key starts.
 25. Taking a follower's access away starts a new feed with a new key. They keep the posts that already arrived, and get none after.
 26. Blocking someone ends the connection and refuses any new one. To them, the person who blocked them looks offline, and they aren't told. They can be unblocked.
-27. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
-28. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
-29. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
-30. Pressing Share passes the post to the sharer's own connections and followers. They see it in Home with the author's name and "Shared by" the sharer. Pressing it again takes it back. A post that several people share shows once, and not at all beside the original. Someone who receives a shared post can share it on, up to eight people away from the author. When one person in that line takes it back, it goes from everyone who got it through them.
-31. The sharer's computer keeps a copy of a shared post and its file, so readers get it while the author is offline. Supporters of the sharer carry it to the sharer's followers.
-32. The author's computer signs the text, files, name, date and price of a post that may be shared. A reader's computer refuses a copy in which any of these has changed, and an older version of one it has already seen. When the author edits or deletes the post, or unticks "Allow sharing", the sharer's computer hears of it the next time it reaches the author's. It then passes the change on to the readers.
-33. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
-34. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
-35. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
+27. A person can reserve a username, such as `@rowan`. It is a free Cloudflare Pages address in their own Cloudflare account, `moonlight-rowan.pages.dev`. The first person to reserve a name holds it. The section "Username" below says how.
+28. A person can have a public page, an ordinary website that anyone opens in any browser with a link. It is off until they turn it on. It shows their name, photo, description, the topics they are searching, and each post they marked Public. A post is for connections and followers unless they choose Public. The section below says how the page is made.
+29. Someone with Moonlight can follow a public page by its address alone. The public posts then show in their Home, whether or not the creator is online. "Follow from the page" below says how.
+30. The author of a post can tick "Allow sharing" when writing or editing it. It is off at first, and the page then keeps the last choice. Only a post that allows it shows a Share button. Stories, messages and posts for subscribers never do.
+31. Pressing Share passes the post to the sharer's own connections and followers. They see it in Home with the author's name and "Shared by" the sharer. Pressing it again takes it back. A post that several people share shows once, and not at all beside the original. Someone who receives a shared post can share it on, up to eight people away from the author. When one person in that line takes it back, it goes from everyone who got it through them.
+32. The sharer's computer keeps a copy of a shared post and its file, so readers get it while the author is offline. Supporters of the sharer carry it to the sharer's followers.
+33. The author's computer signs the text, files, name, date and price of a post that may be shared. A reader's computer refuses a copy in which any of these has changed, and an older version of one it has already seen. When the author edits or deletes the post, or unticks "Allow sharing", the sharer's computer hears of it the next time it reaches the author's. It then passes the change on to the readers.
+34. A shared post by someone the reader isn't connected to says "Not connected". The signature proves that every post under that key came from one author, and that no one changed them. It doesn't prove who the author is: the name is whatever they typed. For a contact, the page shows a shared post as theirs only when it is signed with the key that contact proved is their own.
+35. A shared paid post shows only its title, price and preview, even when the sharer bought it. It can't be bought from the share. Reactions and comments stay with the original post, so a shared one shows none.
+36. Blocking a contact also hides their posts when other people share them. The author of a shared post can be blocked from the post without being a contact.
 
 Settings has a light and a dark appearance. Auto follows the device.
+
+## Username
+
+A username leads to one person. Someone who enters `@rowan` in Search sees the person who holds that name and nobody else. A word without the @ searches a topic instead. To reserve one:
+
+1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
+2. On your computer, open Profile and choose a name under Username. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
+3. Press Reserve, enter the token, and press Reserve again. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
+
+Moonlight then puts a small page at `moonlight-<name>.pages.dev`. It shows the username, and your name, photo and description unless you untick that. Your public page uses the same address when you turn it on. A public page you already had keeps its own address, and its followers keep reading it there.
+
+The page carries the signed file described under "Follow from the page". A computer that looks up a username reads that one address and checks the signature. A page that is unsigned, changed, copied from another address or sent on elsewhere counts as nobody. The lookup works while you are offline.
+
+From the result, someone can follow your public posts, or ask to connect. A request by username needs the same calculation as one from a topic and has the same limits. "Requests by username" on the Privacy screen turns them off, and so does choosing "Connections only". The name stays yours.
+
+"Change" reserves another name. The old one still finds you and is kept until you press "Give up", which deletes its page. Someone else can then take it. You can keep up to five old names.
+
+Each copy of Moonlight remembers who held a username when it first looked it up or connected to them. If someone else holds it later, Search says that it has changed hands and who had it before. Conversations and follows stay with the person, whatever happens to the name.
+
+"Copy username" and "Copy link" are for your profiles elsewhere. You can also add your own website under Username. Put a link to your username's page on the site's home page. When someone presses Check, their computer opens that home page and says whether the two name each other. It reads only `https` sites on the public internet and follows no redirect to another site.
 
 ## Public page
 
 Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
 
 1. In Cloudflare, make an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Settings opens that form already filled in.
-2. In Settings on your computer, under Public page, tick the box. Enter the token and choose the address, which ends in `.pages.dev`.
+2. In Settings on your computer, under Public page, tick the box. Enter the token and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
 3. In a new post, or when you edit one, choose Public.
 
 If Moonlight can't tell which Cloudflare account to use, it asks for the account ID. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
@@ -87,7 +108,7 @@ The page never holds your connections, your title, background picture, comments,
 
 When something on the page changes, Moonlight uploads it again, at most once a minute. Settings shows "Updating…", then the time of the last upload. While Cloudflare can't be reached the change waits, and Moonlight tries again each minute. After each upload it deletes the earlier ones, so a post you take down doesn't stay at an older address.
 
-Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
+Unticking the box deletes the page and its uploads from Cloudflare, once you confirm. A page at a username's address goes back to the small page instead, so the name stays yours. If Cloudflare refuses the token, Settings asks for a new one. Without one, delete the page in Cloudflare yourself.
 
 "Save as a website" writes the same page to a new folder in Downloads, for any other host. It needs no Cloudflare account.
 
@@ -167,13 +188,18 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
-- Looking up a username shows the searcher's internet address to about 20 computers near its place on Holepunch's network. Anyone who knows the username can work out that place, join the network near it, and collect the addresses of people who look it up. The person looked up isn't told until they are asked. A VPN hides the address.
-- Anyone who knows a findable person's username can tell whether they are online.
-- A username says that the same person holds it each time. It doesn't say who they are. Compare it with the one on a site you already trust.
-- A flood of made-up entries at a username's place can delay a search. It can't put another person in the result.
+- A reserved username is public. Anyone can open its page, with or without Moonlight.
+- Looking up a username shows the searcher's internet address, and the name they looked up, to Cloudflare. The person looked up isn't told. The username of each contact is looked up again about once a day. A VPN hides the address.
+- Asking to connect by username shows the sender's internet address to about 20 computers on Holepunch's network, as a request on a topic does.
+- A username says who holds the name now. It doesn't say who they are. Compare it with the one on a site you already trust.
+- Moonlight can warn that a username changed hands only if this copy met the earlier holder.
+- Cloudflare holds the names. If you lose your Cloudflare account, or Cloudflare closes it or takes the page down, the username finds nobody. Someone else could then take it. Your conversations and follows stay.
+- Someone could reserve a name before the person it suits. Moonlight can't take a name from anyone.
+- Reserving a username has been tested against a stand-in for Cloudflare, not yet with a real account.
+- Someone on a version before usernames can't look one up in Search. On 0.8.0 they can still follow its address as a page.
 - A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
 - A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.
-- A contact on 0.7.0 or before has no code to compare, so a second person with their name is marked "May not be your contact".
+- A contact on 0.7.0 or before has no key to compare, so a second person with their name is marked "May not be your contact".
 - Some pairs of networks can't connect directly, mostly mobile and office ones and some VPNs. There is no other route, so those two can't message.
 - One pair of networks has been tested: home Wi-Fi in one place, and a phone's mobile hotspot. The two computers connected directly within about 15 seconds of the change of network. A 900 KB photo took 2 to 9 seconds, and slower at first, right after the change.
 - Someone may be on Stripe's page while you block them, take their access away or remove your key. They can still finish paying, and may get nothing. Refund them in Stripe.
@@ -201,7 +227,7 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - A call's sound arrives about a fifth of a second late on one computer, and later over the internet. Its video is a run of still pictures, about 10 a second.
 - One call with sound and video has been made between two computers, with a real microphone and camera. Other browsers and other pairs of networks haven't been tried.
 - Writing posts with Claude isn't built.
-- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
+- You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, by their username, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from their conversation. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
 - Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.

@@ -57,9 +57,17 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
 
   async function make(token, account, name) {
     if (!(await ask(token, project({ account, project: name })).catch(failing("gone")) instanceof CloudTrouble)) throw new CloudTrouble("refused", "Your Cloudflare account already uses that name");
+    return `https://${await create(token, account, name)}`;
+  }
+  async function create(token, account, name) {
     const made = await ask(token, projects(account), { method: "POST", json: { name, production_branch: BRANCH } });
     if (!/^[a-z0-9-]+\.pages\.dev$/.test(made?.subdomain)) throw new CloudTrouble("refused", "Cloudflare gave no address. Try again.");
-    return `https://${made.subdomain}`;
+    return made.subdomain;
+  }
+  async function find(site) {
+    const held = await ask(site.token, project(site)).catch(failing("gone"));
+    if (held instanceof CloudTrouble) return null;
+    return { subdomain: held.subdomain, empty: (await ask(site.token, `${project(site)}/deployments?page=1&per_page=1`)).length === 0 };
   }
 
   async function send(site, { files, headers }, { signal, still, hashes, unsure }) {
@@ -123,5 +131,5 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
     }
   }
   const remove = (site) => ask(site.token, project(site), { method: "DELETE" }).catch(failing("gone"));
-  return { accountFor, make, send, clear, remove };
+  return { accountFor, make, create, find, send, clear, remove };
 }

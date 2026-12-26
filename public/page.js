@@ -2,22 +2,22 @@ import { subscribeOn } from "/subscribe.js";
 import { tipsOn } from "/tip.js";
 import { isWebAddress, sitesOn } from "/sites.js";
 import { sharesOn } from "/share.js";
-import { usernamesOn } from "/username.js";
+import { isMeantAsHandle } from "/handle.js";
+import { tidyTyped, usernamesOn } from "/username.js";
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
-const said = new URLSearchParams(location.hash.slice(1)), given = said.get("key"), wantedName = said.get("find")?.slice(0, 120);
-if (given) localStorage.setItem("key", given);
-if (given || wantedName) history.replaceState(null, "", "/");
-addEventListener("hashchange", () => { if (/^#(key|find)=/.test(location.hash)) location.reload(); });
+const given = new URLSearchParams(location.hash.slice(1)).get("key");
+if (given) { localStorage.setItem("key", given); history.replaceState(null, "", "/"); }
+addEventListener("hashchange", () => { if (location.hash.startsWith("#key=")) location.reload(); });
 const call = (action, body, type) => fetch(`/api/${action}`, {
   method: body === undefined ? "GET" : "POST",
   headers: { authorization: `Bearer ${localStorage.getItem("key")}`, ...(type && { "content-type": type }) },
   body: body === undefined ? undefined : type ? body : JSON.stringify(body),
 });
 
-let s = null, route = wantedName ? { name: "find" } : history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
-const ui = { asked: wantedName ?? "", editName: false, reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, acting: null, writing: null, rewriting: null, unpaying: null, web: {}, alerts: localStorage.getItem("alerts") === "1" };
+let s = null, route = history.state?.name ? history.state : { name: "feed" }, last = "", gate = null, lost = "";
+const ui = { reload: false, note: "", search: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, theirs: {}, faces: {}, mine: null, back: null, hadCode: false, loaded: 0, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, unlocking: {}, acting: null, writing: null, rewriting: null, unpaying: null, web: {}, alerts: localStorage.getItem("alerts") === "1" };
 
 async function act(action, body = {}, type) {
   const r = await call(action, body, type);
@@ -916,8 +916,8 @@ function contacts() {
 }
 
 function find() {
-  const word = h("input", { type: "text", "data-keep": "topic", maxLength: 300, placeholder: "Topic or @username", "aria-label": "Topic or username", required: true, value: ui.asked ?? "" });
-  const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; ui.asked = ""; if (!(isWebAddress(text) ? await pagesNow.follow(text) : await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
+  const word = h("input", { type: "text", "data-keep": "topic", maxLength: 300, placeholder: "Topic or @username", "aria-label": "Topic or username", required: true });
+  const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(isMeantAsHandle(text) ? await act("topic-add", { word: text }) : isWebAddress(text) ? await pagesNow.follow(text) : await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
   const who = (o) => nameLine(o.name, o.text);
   const code = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => "0123456789abcdefghjkmnpqrstvwxyz"[byte & 31]).join("").replace(/(.{4})(?=.)/g, "$1-");
   const result = (o) => h("div", { class: "plain" }, who(o), o.asked ? h("span", { class: "small soft", text: "Asked, waiting" }) : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")));
@@ -932,7 +932,7 @@ function find() {
   return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
     h("p", { class: "small soft", text: "People who enter the same topics find each other" }), note(),
     s.hidden ? h("p", { class: "small", text: "You're hidden. Searching makes you visible." }) : null,
-    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, h("span", { class: "grow" }, who(o), o.username ? names.kindMark("at", "Found your username") : null, o.pub ? names.alikeLine({}, o.name) : null), btn("Accept", () => (o.key ? act("connect", { key: o.key }) : act("accept", { pub: o.pub })), "red"), btn("Decline", () => (o.key ? act("connect-decline", { key: o.key }) : act("decline", { pub: o.pub })))))) : null,
+    s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, h("span", { class: "grow" }, who(o), o.username ? names.kindMark("at", "Found your username") : null, o.pub ? names.alikeLine(false, o.name) : null), btn("Accept", () => (o.key ? act("connect", { key: o.key }) : act("accept", { pub: o.pub })), "red"), btn("Decline", () => (o.key ? act("connect-decline", { key: o.key }) : act("decline", { pub: o.pub })))))) : null,
     h("form", { class: "adder", onsubmit: add }, word, round("dice", "Private code", () => start(() => act("topic-add", { word: code() }))), h("button", { class: "round red", "aria-label": "Search", title: "Search" }, ico("find", 20))),
     names.sought(), s.topics.map(topic), pagesNow.form()));
 }
@@ -994,25 +994,36 @@ function settings() {
     const r = await call(action, body).catch(() => null), answer = r ? await r.json() : { error: "Moonlight isn't answering" };
     ui.web.busy = null;
     ui.note = r?.ok ? "" : answer.error;
-    if (r?.ok) { for (const box of document.querySelectorAll("[data-keep^=cloud]")) box.removeAttribute("data-keep"); ui.web = {}; }
+    ui.web.looks = answer.looks ? body.name : null;
+    if (r?.ok && !answer.looks) { for (const box of document.querySelectorAll("[data-keep^=cloud]")) box.removeAttribute("data-keep"); ui.web = {}; }
     else if (r?.status === 409) ui.web.account = true;
     render();
     return r?.ok ? answer : null;
   };
   const cloudToken = (label) => field(label, h("input", { type: "password", name: "token", "data-keep": "cloud", autocomplete: "off", maxLength: 300, required: true }), "Cloudflare Pages: Edit");
   const getToken = () => h("a", { class: "btn", href: `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`, target: "_blank", rel: "noopener noreferrer", text: "Get a token" });
-  const site = s.web, busy = ui.web.busy, slug = s.name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 58);
+  const site = s.web, owned = s.username, lapsed = site?.refused || owned.refused, busy = ui.web.busy, slug = s.name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 58);
   const siteState = !site ? null : site.trouble ?? (site.state === "waiting" ? "Waiting for Cloudflare" : site.state === "updating" ? "Updating…" : `Updated ${when(site.at)}`);
-  const open = s.phone ? [h("div", {}, two("Public page", siteState ?? "Add it on your computer"))] : [
-    h("label", {}, two("Public page", siteState ?? "Anyone on the web"), h("input", { type: "checkbox", checked: Boolean(site || ui.web.adding), disabled: Boolean(busy), onchange: (e) => { ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
-    site ? h("div", {}, h("a", { class: "grow any", href: site.address, target: "_blank", rel: "noopener noreferrer", text: site.address.slice(8) }), copyKey(site.address)) : null,
-    site && ui.web.ending ? h("div", {}, h("span", { class: "grow any", text: site.refused ? `Delete ${site.project} in Cloudflare first` : "Delete your page?" }), busy ? h("button", { type: "button", class: "btn", disabled: true, text: "Deleting…" }) : h("span", { class: "acts" }, btn(site.refused ? "Remove" : "Delete", () => cloudCall("ending", "web-off", site.refused ? { forget: true } : {}), "red"), btn("Keep", () => { ui.web = {}; render(); }))) : null,
-    site?.refused && !ui.web.ending ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("token", "web-token", { token: e.target.token.value }); } }, cloudToken("New Cloudflare token"), h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Save token" }), getToken())) : null,
-    !site && ui.web.adding ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("adding", "web-on", { token: e.target.token.value, name: e.target.address.value, account: e.target.account?.value }); } },
+  const adding = !site && ui.web.adding ? h("form", { class: "col", onsubmit: (e) => {
+      e.preventDefault();
+      const { token, account, address, username } = e.target, body = { token: token.value, account: account?.value };
+      if (address) return cloudCall("adding", "web-on", { ...body, name: address.value });
+      const name = tidyTyped(username.value), { only } = ui.web;
+      cloudCall("adding", "username-reserve", { ...body, name, page: !only, sure: ui.web.looks === name }).then((done) => { if (done?.ok && only) go("profile"); });
+    } },
       cloudToken("Cloudflare API token"),
       ui.web.account ? field("Account ID", h("input", { type: "text", name: "account", "data-keep": "cloud-account", autocomplete: "off", maxLength: 32, required: true }), "Workers & Pages > Account Details") : null,
-      field("Address", h("span", { class: "ends" }, h("input", { type: "text", name: "address", "data-keep": "cloud-name", autocomplete: "off", autocapitalize: "off", spellcheck: false, maxLength: 58, required: true, value: slug }), h("span", { class: "soft", text: ".pages.dev" }))),
-      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Turn on" }), getToken())) : null,
+      ui.web.plain ? field("Address", h("span", { class: "ends" }, h("input", { type: "text", name: "address", "data-keep": "cloud-address", autocomplete: "off", autocapitalize: "off", spellcheck: false, maxLength: 58, required: true, value: slug }), h("span", { class: "soft", text: ".pages.dev" })))
+        : names.nameField(ui.web.name ?? owned.suggested, "Your page's address", "cloud-name", !ui.web.only),
+      ui.web.looks ? h("p", { class: "small", role: "status", text: `@${ui.web.looks} looks taken` }) : null,
+      ui.web.only ? null : h("button", { type: "button", class: "link", text: ui.web.plain ? "Use a username" : "Use an address without a username", onclick: () => { ui.web.plain = !ui.web.plain; ui.web.looks = null; render(); } }),
+      h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : ui.web.looks ? "Try anyway" : ui.web.only ? "Reserve" : "Turn on" }), getToken())) : null;
+  const open = s.phone ? [h("div", {}, two("Public page", siteState ?? "Add it on your computer"))] : [
+    h("label", {}, two("Public page", siteState ?? "Anyone on the web"), h("input", { type: "checkbox", checked: Boolean(site || (ui.web.adding && !ui.web.only)), disabled: Boolean(busy), onchange: (e) => { if (!site && owned.name) return void cloudCall("adding", "web-on", {}); ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
+    site ? h("div", {}, h("a", { class: "grow any", href: site.address, target: "_blank", rel: "noopener noreferrer", text: site.address.slice(8) }), copyKey(site.address)) : null,
+    site && ui.web.ending ? h("div", {}, h("span", { class: "grow any", text: site.named ? "Turn off your page?" : site.refused ? `Delete ${site.project} in Cloudflare first` : "Delete your page?" }), busy ? h("button", { type: "button", class: "btn", disabled: true, text: site.named ? "Turning off…" : "Deleting…" }) : h("span", { class: "acts" }, btn(site.named ? "Turn off" : site.refused ? "Remove" : "Delete", () => cloudCall("ending", "web-off", site.refused ? { forget: true } : {}), "red"), btn("Keep", () => { ui.web = {}; render(); }))) : null,
+    lapsed && !ui.web.ending ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("token", "web-token", { token: e.target.token.value }); } }, cloudToken("New Cloudflare token"), h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Save token" }), getToken())) : null,
+    ui.web.only ? null : adding,
     h("div", {}, two("Save as a website", ui.saved), btn("Save", async () => { const r = await call("web-save", {}), answer = await r.json(); ui.note = r.ok ? "" : answer.error; if (r.ok) ui.saved = answer.folder; render(); }))];
   const canAlert = "Notification" in window, alerting = canAlert && ui.alerts && Notification.permission === "granted";
   const allow = /Mac/.test(navigator.userAgent) ? "Allow your browser in System Settings > Notifications" : /Windows/.test(navigator.userAgent) ? "Allow your browser in Settings > System > Notifications" : "Allow your browser in your computer's notification settings";
@@ -1025,7 +1036,7 @@ function settings() {
   };
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
-    h("div", { class: "cols" }, sec("Your devices", phone),
+    h("div", { class: "cols" }, ui.web.only ? sec("Username", adding) : null, sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key })))), s.blocked.map(subscribe.ending)),
     sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
@@ -1300,7 +1311,6 @@ function alertNew() {
 for (;;) {
   try {
     const r = await call("live");
-    if (r.status === 401 && HERE && wantedName && !said.has("again")) { location.replace(`http://${location.hostname === "localhost" ? "127.0.0.1" : "localhost"}:${location.port}/#again=1&find=${encodeURIComponent(wantedName)}`); break; }
     if (r.status === 401 || r.status === 403) { gate = { text: (await r.json()).error }; render(); break; }
     if (!r.ok) throw new Error();
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -1309,7 +1319,7 @@ for (;;) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); names.sendFace(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
+      if (lines.length) { if (lost && ui.reload) location.reload(); s = JSON.parse(lines.at(-1)); lost = ""; alertNew(); saveReady(); syncCall(); render(); if (aside && s[aside.awaits] && route.name === "settings") { go("feed"); openMaker(); } }
     }
   } catch {}
   if (s?.call) { s.call = null; syncCall(); }
