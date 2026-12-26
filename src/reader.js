@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { join } from "node:path";
 import { PAGE_FILE_MAX } from "./cloudflare.js";
 import { pageGetter, PageTrouble, tidyAddress } from "./get-page.js";
+import { handleOf, readHandle } from "../public/handle.js";
 import { followThrough } from "./page-door.js";
 import { asPost, joinPosts, LIST_FILE, LIST_MOST, PHOTO_MOST, readList } from "./page-list.js";
 import { isAuthor, isHex, tagOf } from "./signed.js";
@@ -85,11 +86,12 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
       site.readAt = Date.now();
       due.set(site.by, Date.now() + spread());
       save();
-      for (const address of [...new Set([site.told, site.address].filter(Boolean))]) {
+      for (const address of [...new Set([site.told, site.address, site.home].filter(Boolean))]) {
         try {
           const list = await fetchList(address);
           if (!still(site)) return;
           keep(site, list);
+          if (address !== site.told) site.address = address;
           delete site.trouble;
           save(); show();
           return void (await bring(site, address));
@@ -148,11 +150,12 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     }
   }
 
-  async function follow(text) {
+  async function follow(text, expected) {
     const address = tidyAddress(text);
     if (!address) refuse(400, "That isn't a web address");
     let list;
     try { list = await fetchList(address); } catch (e) { refuse(e.kind === "away" ? 502 : 400, SAYS[e.kind] ?? "That page can't be checked"); }
+    if (expected && list.by !== expected) refuse(409, "Search for them again");
     if (list.by === author.by) refuse(400, "That's your own page");
     if (Object.keys(data.blocked).some((key) => tagFor(key) === list.who)) refuse(409, "Unblock them first");
     const key = Object.keys(data.people).find((one) => tagFor(one) === list.who), signs = data.people[key]?.signs, known = data.sites[list.by];
@@ -190,6 +193,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     }
     if (before !== JSON.stringify([person.signs, data.sites[by]?.key, data.sites[by]?.told])) { save(); show(); }
   }
+  const ownName = (site) => { const name = readHandle(site.address); return site.names?.includes(name) ? name : null; };
   const faceIdOf = (site) => (site?.photo?.have ? site.photo.hash : undefined);
   function withoutTheirs(site) {
     const same = Object.keys(data.people).find((key) => tagFor(key) === site.who), had = new Set((data.people[same]?.posts ?? []).map((post) => post.id));
@@ -203,7 +207,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     look, follow, learn,
     postsOf(key) { const person = data.people[key], site = isContact(key) && siteOf(key); return joinPosts({ posts: person.posts, rev: person.rev, whole: person.whole }, site && listOf(site)); },
     view: () => Object.values(data.sites).filter((site) => site.chosen && !isContact(site.key)).map((site) => ({
-      key: site.by, page: site.address, name: site.name ?? "", text: site.text ?? "", faceId: faceIdOf(site), posts: withoutTheirs(site), off: site.off === true, asking: Boolean(site.door), messages: [], online: false,
+      key: site.by, page: site.address, name: site.name || handleOf(ownName(site)), handle: handleOf(ownName(site)), text: site.text ?? "", faceId: faceIdOf(site), posts: withoutTheirs(site), off: site.off === true, asking: Boolean(site.door), messages: [], online: false,
     })),
     file(key, id) { const site = siteOf(key), m = mediaIn(site, id); return m && { type: m.type, bytes: readFileSync(fileOf(site, id)) }; },
     faceId: (key) => faceIdOf(siteOf(key)),

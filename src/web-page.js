@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { handleOf } from "../public/handle.js";
 import { PAGE_FILE_MAX } from "./cloudflare.js";
 import { LIST_FILE, writeList } from "./page-list.js";
 
@@ -24,6 +25,7 @@ h1,h2,p,ul{margin:0}ul{padding:0;list-style:none}img,video{display:block;max-wid
 h1,h2{color:var(--ink);font-family:var(--serif);line-height:1.12}h1{font-size:clamp(34px,6vw,52px)}h2{font-size:24px}
 .wrap{max-width:760px;margin:0 auto;padding:clamp(28px,6vw,64px) 20px 40px;display:grid;gap:24px}
 .who{display:flex;align-items:center;gap:22px}.who img{flex:none;width:clamp(84px,18vw,128px);height:clamp(84px,18vw,128px);border-radius:50%;object-fit:cover;object-position:50% 25%;background:var(--deep)}.who div{min-width:0}
+.handle{margin-top:6px;font-size:19px;color:var(--soft)}
 .about{white-space:pre-wrap;font-size:19px;color:var(--ink)}
 .find,article{border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
 .find{padding:20px;display:grid;gap:14px;justify-items:start}.find ul{display:flex;flex-wrap:wrap;gap:8px}.find li{padding:5px 14px;border-radius:18px;background:var(--deep);color:var(--ink)}
@@ -53,28 +55,28 @@ ${body}
 </main></body></html>
 `;
 
-export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, address = "" }) {
-  const open = data.posts.filter((post) => post.public === true && !tooLarge(post)), posts = open.map(openPost);
-  const name = safe(data.name || "Moonlight"), about = data.page.text, photo = data.photoType ? `photo-${data.photoId}.${ENDS[data.photoType]}` : null;
-  const topics = data.topics.filter((topic) => topic.on === true && !PRIVATE_CODE.test(topic.word)).map((topic) => topic.word);
+export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, address = "", whole = true, card }) {
+  const open = whole ? data.posts.filter((post) => post.public === true && !tooLarge(post)) : [], posts = open.map(openPost), shown = whole || data.username.shown;
+  const called = shown ? data.name : "", handle = handleOf(card?.names[0]), name = safe(called || handle || "Moonlight"), about = shown ? data.page.text : "", photo = shown && data.photoType ? `photo-${data.photoId}.${ENDS[data.photoType]}` : null;
+  const topics = !whole ? [] : data.topics.filter((topic) => topic.on === true && !PRIVATE_CODE.test(topic.word)).map((topic) => topic.word);
   const shot = posts.flatMap((post) => post.media ?? []).find((m) => !isFilm(m.type)), picture = shot ? nameFor(shot) : photo, link = address && `${address}/`;
-  const sum = safe((about || posts.find((post) => post.text)?.text || `${data.name}'s posts on Moonlight`).replace(/\s+/g, " ").slice(0, 200));
+  const sum = safe((about || posts.find((post) => post.text)?.text || (whole ? `${data.name}'s posts on Moonlight` : `${handle} on Moonlight`)).replace(/\s+/g, " ").slice(0, 200));
   const head = [
     `<meta name="description" content="${sum}">`, photo && `<link rel="icon" href="${photo}">`, link && `<link rel="canonical" href="${link}">`,
     `<meta property="og:type" content="profile">`, `<meta property="og:title" content="${name}">`, `<meta property="og:description" content="${sum}">`, link && `<meta property="og:url" content="${link}">`,
     picture && `<meta property="og:image" content="${link}${picture}">`, `<meta name="twitter:card" content="${shot ? "summary_large_image" : "summary"}">`,
   ].filter(Boolean).join("\n") + "\n";
   const body = [
-    `<header class="who">${photo ? `<img src="${photo}" alt="${name}">` : ""}<div><h1>${name}</h1></div></header>`,
+    `<header class="who">${photo ? `<img src="${photo}" alt="${name}">` : ""}<div><h1>${name}</h1>${called && handle ? `<p class="handle">${handle}</p>` : ""}</div></header>`,
     about && `<p class="about">${safe(about)}</p>`,
-    `<section class="find"><h2>Follow me on Moonlight</h2><p class="soft">Paste this page's address into Search</p>${topics.length ? `<p class="soft">Or search for</p><ul>${topics.map((word) => `<li>${safe(word)}</li>`).join("")}</ul>` : ""}<a class="btn" href="${HOME}">Get Moonlight</a></section>`,
+    `<section class="find"><h2>${whole ? "Follow" : "Find"} me on Moonlight</h2><p class="soft">${handle ? `Search for ${handle}` : "Paste this page's address into Search"}</p>${topics.length ? `<p class="soft">Or search for</p><ul>${topics.map((word) => `<li>${safe(word)}</li>`).join("")}</ul>` : ""}<a class="btn" href="${HOME}">Get Moonlight</a></section>`,
     ...posts.map(drawPost),
     `<footer>Made with <a href="${HOME}">Moonlight</a></footer>`,
   ].filter(Boolean).join("\n");
   const html = shell(name, head, body), lost = shell("Not found", "", `<h1>Not found</h1><p><a href="/">${name}</a></p>`);
   const written = (file, text) => ({ name: file, type: "text/html; charset=utf-8", read: () => Buffer.from(text) });
   const kept = (file, type, from) => ({ name: file, type, lasting: true, from, read: () => readFileSync(from) });
-  const list = writeList({ data, author, door, kindOf, photo, photoFile, posts: open, nameFor, mediaFile: (id) => join(mediaDir, id) });
+  const list = writeList({ data, author, door, kindOf, photo, photoFile, posts: open, name: called, about, card, nameFor, mediaFile: (id) => join(mediaDir, id) });
   const files = [written("index.html", html), written("404.html", lost), { ...written(LIST_FILE, list), type: "application/json" }, ...(photo ? [kept(photo, data.photoType, photoFile)] : []), ...posts.flatMap((post) => post.media ?? []).map((m) => kept(nameFor(m), m.type, join(mediaDir, m.id)))];
   return { files, headers: HEADERS, sum: createHash("sha256").update(HEADERS).update(html).update(lost).update(list).digest("base64url") };
 }

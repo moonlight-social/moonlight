@@ -244,7 +244,7 @@ describe("followers read the public page", { concurrency: true }, () => {
   });
 
   test("a blocked person's follow never completes", { timeout: 600_000 }, async (t) => {
-    const keys = await newKeys(), { fake, make } = await start(t, PORT + 50), rowan = await make("Rowan", { openFollow: true, ...about, blocked: { [keys.pub]: { name: "Mirren", text: "", at: Date.now(), messages: [] } } });
+    const keys = await newKeys(), { fake, make } = await start(t, PORT + 55), rowan = await make("Rowan", { openFollow: true, ...about, blocked: { [keys.pub]: { name: "Mirren", text: "", at: Date.now(), messages: [] } } });
     await rowan.post("Low tide", null, { public: true });
     await turnOn(rowan);
     const mirren = await make("Mirren", { me: keys }), fergus = await make("Fergus"), angus = await make("Angus", { blocked: { [rowan.key]: { name: "Rowan", text: "", at: Date.now(), messages: [] } } });

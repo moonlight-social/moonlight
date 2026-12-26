@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { isName } from "../public/handle.js";
+import { tidyAddress } from "./get-page.js";
+import { tidySite } from "./website.js";
 import { nextVersion, openSigned, tidySigned } from "./signed.js";
 
 export const LIST_FILE = "moonlight.json", LIST_MOST = 2_000_000, POSTS_MOST = 50, PHOTO_MOST = 1_000_000;
-const SAID_MOST = 8000, TEXT_MOST = 5000, LIST_SAID = 200_000, GONE_MOST = 500;
+const SAID_MOST = 8000, TEXT_MOST = 5000, LIST_SAID = 200_000, GONE_MOST = 500, NAMES_MOST = 6;
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", MEDIA_PATH = new RegExp(`^media/(${ID})\\.(jpg|png|webp|mp4|webm)$`), PHOTO_PATH = /^photo-[\w-]{1,40}\.(jpg|png|webp)$/;
 const isVersion = (value) => Number.isSafeInteger(value) && value > 0;
 const isHash = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
@@ -13,7 +16,7 @@ export function noteGone(data, post) {
   if (post.out) data.goneOut = [[post.id, data.rev], ...(data.goneOut ?? [])].slice(0, GONE_MOST);
 }
 
-export function writeList({ data, author, posts, nameFor, mediaFile, photo, photoFile, kindOf, door }) {
+export function writeList({ data, author, posts, nameFor, mediaFile, photo, photoFile, kindOf, door, name = data.name, about = data.page.text, card }) {
   const passes = posts.slice(0, POSTS_MOST).map((post) => {
     post.out = true;
     const head = { id: post.id, rev: post.rev, at: post.at, name: data.name };
@@ -23,8 +26,8 @@ export function writeList({ data, author, posts, nameFor, mediaFile, photo, phot
     return { pass: author.sign("page", { ...head, media, ...(post.edited && { edited: true }) }, post.text), paths: post.media.map(nameFor) };
   });
   const body = {
-    name: data.name, about: data.page.text, door: data.openFollow ? door : null, photo: photo && { path: photo, hash: sumOf(photoFile), type: data.photoType },
-    posts: passes.map(({ pass, paths }) => [pass.sign, paths]), gone: data.goneOut ?? [],
+    name, about, door: data.openFollow ? door : null, photo: photo && { path: photo, hash: sumOf(photoFile), type: data.photoType },
+    posts: passes.map(({ pass, paths }) => [pass.sign, paths]), gone: data.goneOut ?? [], ...card,
   };
   const mark = createHash("sha256").update(JSON.stringify(body)).digest("base64url");
   if (data.listed?.mark !== mark) { data.rev = nextVersion(data.rev); data.listed = { mark, rev: data.rev }; }
@@ -51,6 +54,7 @@ export function readList(text, tools) {
   const photo = told.photo && PHOTO_PATH.test(told.photo.path) && isHash(told.photo.hash) && tools.photoTypes.includes(told.photo.type) ? { path: told.photo.path, hash: told.photo.hash, type: told.photo.type } : null;
   return {
     by: told.by, who: told.who, rev: told.rev, name: tools.flat(told.name, 40), text: tools.flat(told.about, 280), photo, door: isHash(told.door) ? told.door : null, posts,
+    names: Array.isArray(told.names) ? told.names.slice(0, NAMES_MOST).filter(isName) : [], site: tidySite(told.site) ?? "", asks: told.asks === true, home: tidyAddress(told.home),
     gone: told.gone.slice(0, GONE_MOST).filter((one) => Array.isArray(one) && typeof one[0] === "string" && one[0].length === 36 && isVersion(one[1])).map(([id, rev]) => [id, rev]),
   };
 }

@@ -20,7 +20,7 @@ export function sitesOn({ h, btn, avatar, nameLine, call, go, ui, render }) {
         h("form", { class: "adder", onsubmit: async (e) => { e.preventDefault(); const text = address.value; if (await follow(text)) return; const live = document.querySelector("[data-keep=site]"); if (live) live.value = text; } }, address, h("button", { class: "btn red", disabled: ui.following === true, text: ui.following ? "Checking…" : "Follow" })));
     },
     list: (sites) => (sites.length ? h("section", { class: "sec sites", style: "gap:8px" }, h("h2", { text: "Pages you follow" }), sites.map((site) => h("div", { class: "contact" }, h("div", { class: "plain" },
-      h("button", { type: "button", class: "who grow", title: "Open page", onclick: () => visit(site) }, avatar(site), nameLine(site.name, site.page.slice(8), [" ", h("span", { class: "tiny soft kind", text: stateOf(site) })])),
+      h("button", { type: "button", class: "who grow", title: "Open page", onclick: () => visit(site) }, avatar(site), nameLine(site.name, site.handle || site.page.slice(8), [" ", h("span", { class: "tiny soft kind", text: stateOf(site) })])),
       ui.leaving === site.key ? h("span", { class: "acts" }, btn("Unfollow", () => leave(site), "red"), btn("Keep", () => { ui.leaving = null; render(); })) : btn("Unfollow", () => { ui.leaving = site.key; render(); }))))) : null),
   };
 }
