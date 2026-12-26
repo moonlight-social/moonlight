@@ -207,7 +207,7 @@ describe("the public page", { concurrency: true }, () => {
       text.dispatchEvent(new Event("input"));
       seen.first = (await button("Connections and followers", maker)).getAttribute("aria-pressed");
       (await button("Public", maker)).click();
-      seen.says = (await find(() => maker.querySelector(".audience p"), "who sees it")).textContent;
+      seen.says = maker.querySelector(".audience p")?.textContent ?? null;
       (await button("Settings", maker)).click();
       const token = await find(() => document.querySelector("[data-keep=cloud]"), "the token's place");
       await fetch("/api/open-follow", { method: "POST", headers: { authorization: "Bearer " + localStorage.getItem("key") }, body: '{"on":true}' });
@@ -223,7 +223,7 @@ describe("the public page", { concurrency: true }, () => {
       return seen;
     }`);
     step(JSON.stringify(seen));
-    assert.deepEqual(seen, { first: "true", says: "Anyone on the web", stays: true, address: "rowan", kept: "Curlews on the mud" });
+    assert.deepEqual(seen, { first: "true", says: null, stays: true, address: "rowan", kept: "Curlews on the mud" });
     assert.deepEqual([web(a).address, a.view().username.handle], ["https://moonlight-rowan.pages.dev", "@rowan"], "the page is at the username's address");
     await until(() => fake.get("moonlight-rowan", "/").bytes.toString().includes("Curlews on the mud"), "the post is on the page");
   });

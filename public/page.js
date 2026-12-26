@@ -789,7 +789,7 @@ const onceKey = (m) => h("label", { class: "check" }, h("input", { type: "checkb
 const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { m.story = story; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
 const PUBLIC_MAX = 25 * 1024 * 1024;
 const FOR_KNOWN = "known", FOR_ALL = "public", FOR_PAID = "subscribers";
-const audience = (now, choose, off, paid) => h("div", { class: "audience" }, h("div", { class: "seg", role: "group", "aria-label": "Audience" }, [[FOR_KNOWN, "Connections and followers"], [FOR_ALL, "Public"], ...(paid ? [[FOR_PAID, "Subscribers"]] : [])].map(([who, label]) => h("button", { type: "button", disabled: off, "aria-pressed": String(now === who), text: label, onclick: () => choose(who) }))), now === FOR_ALL ? h("p", { class: "small soft", text: "Anyone on the web" }) : null);
+const audience = (now, choose, off, paid) => h("div", { class: "audience" }, h("div", { class: "seg", role: "group", "aria-label": "Audience" }, [[FOR_KNOWN, "Connections and followers"], [FOR_ALL, "Public"], ...(paid ? [[FOR_PAID, "Subscribers"]] : [])].map(([who, label]) => h("button", { type: "button", disabled: off, "aria-pressed": String(now === who), text: label, onclick: () => choose(who) }))));
 const reaching = (m) => [audience(m.subscribers ? FOR_PAID : m.public ? FOR_ALL : FOR_KNOWN, (who) => { Object.assign(m, { public: who === FOR_ALL, subscribers: who === FOR_PAID, note: "" }, who === FOR_PAID && { paywall: false }); drawMaker(); }, m.busy, s.canPostToSubscribers),
   m.public && !s.web ? h("div", { class: "need", role: "status" }, s.phone ? h("span", { class: "grow", text: "Turn on your public page on your computer" }) : h("span", { class: "grow" }, "Turn on your public page in ", h("button", { type: "button", class: "link", text: "Settings", onclick: () => { ui.web.adding = true; setAside("cloud", "web"); } }))) : null];
 function pricing(m) {
@@ -898,7 +898,7 @@ async function writeTo(p) {
 function contacts() {
   const people = s.people.filter((p) => !p.follower).sort((a, b) => nameOf(a).localeCompare(nameOf(b))), noted = new Map(s.people.map((p) => [p.key, p]));
   const row = (p) => {
-    const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Only you see this", value: p.note ?? "" });
+    const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Add a note", value: p.note ?? "" });
     return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
       h("button", { type: "button", class: "who grow", "aria-label": [p.follower ? nameOf(p) : `${nameOf(p)}'s posts`, p.checked && "Code checked", p.supporter && "Supporter", p.follower ? "Follower" : p.helps ? "Supporting" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => (p.follower ? writeTo(p) : go("theirs", p.key)) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), supporterMark(p), ...followMark(p)])),
       round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), isLinked(p) ? round("messages", "Message", () => writeTo(p)) : round("more", "More", () => writeTo(p))),
@@ -935,7 +935,7 @@ function find() {
       t.on ? (found.length ? found.map(result) : h("p", { class: "small soft", text: stateLine() || "No one yet" })) : null);
   };
   return h("div", { class: "main" }, h("div", { class: "pad" }, scene("", mode()), h("h1", { text: "Search" }),
-    h("p", { class: "small soft", text: "People who enter the same topics find each other" }), note(),
+    note(),
     s.hidden ? h("p", { class: "small", text: "You're hidden. Searching makes you visible." }) : null,
     s.asking.length ? h("section", { class: "sec", style: "gap:8px" }, h("h2", { text: "Asking to connect" }), s.asking.map((o) => h("div", { class: "ask" }, h("span", { class: "grow" }, who(o), o.username ? names.kindMark("at", "Found your username") : null, o.pub ? names.alikeLine(false, o.name) : null), btn("Accept", () => (o.key ? act("connect", { key: o.key }) : act("accept", { pub: o.pub })), "red"), btn("Decline", () => (o.key ? act("connect-decline", { key: o.key }) : act("decline", { pub: o.pub })))))) : null,
     h("form", { class: "adder", onsubmit: add }, word, round("dice", "Private code", () => start(() => act("topic-add", { word: code() }))), h("button", { class: "round red", "aria-label": "Search", title: "Search" }, ico("find", 20))),
@@ -971,7 +971,7 @@ function settings() {
   const link = !s.phonesOn ? "" : s.link?.trouble ?? (s.link?.state === "on" ? "Connected to Tor. A new address takes a minute or two." : "Connecting to Tor.");
   let phone = [];
   if (!s.phone) {
-    phone = [h("label", {}, two("Other devices", link || "Through the Tor browser"), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
+    phone = [h("label", {}, two("Other devices", link), h("input", { type: "checkbox", checked: s.phonesOn, onchange: (e) => act("phone-switch", { on: e.target.checked }) }))];
     const install = { darwin: "brew install tor", linux: "sudo apt install tor" }[s.platform];
     if (s.phonesOn && s.link?.missing) phone.push(install ? h("div", { class: "col" }, h("p", { class: "small soft", text: "Install it in a terminal" }), h("div", { class: "cmd" }, h("code", { text: install }), copyKey(install))) : h("p", { class: "small soft", text: "Not tested on Windows" }));
     if (s.link?.address) {
@@ -982,7 +982,7 @@ function settings() {
         ...s.phones.map((p) => h("div", {}, two(p.byPassphrase ? "Device signed in with your passphrase" : "Device added with a code", new Date(p.at).toLocaleString()), btn("Remove", () => act("phone-remove", { id: p.id })))),
         h("div", {}, two("Add a device", s.code ? `Enter ${s.code.slice(0, 4)} ${s.code.slice(4)} on it within 5 minutes` : ui.hadCode ? "Code used or expired" : "One-time code, valid 5 minutes"), btn("Get a code", () => act("phone-code", {}), "red")),
         h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); act("phone-passphrase", { passphrase: e.target.passphrase.value }); e.target.reset(); } },
-          field("Passphrase", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true }), "Signs a device in without a code"),
+          field("Passphrase", h("input", { type: "password", name: "passphrase", autocomplete: "new-password", maxLength: 200, required: true })),
           h("p", { class: "small soft", text: s.hasPassphrase ? "Changing or removing it signs out every device that used it" : "Use four or five unrelated words" }),
           h("div", { class: "acts" }, h("button", { class: "btn", text: "Save passphrase" }), s.hasPassphrase ? btn("Remove it", () => act("phone-passphrase", {})) : null)));
     }
@@ -1022,7 +1022,7 @@ function settings() {
       h("button", { type: "button", class: "link", text: ui.web.plain ? "Use a username" : "Use an address without a username", onclick: () => { ui.web.plain = !ui.web.plain; ui.web.looks = null; render(); } }),
       h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : ui.web.looks ? "Try anyway" : "Turn on" }), names.getToken())) : null;
   const open = s.phone ? [h("div", {}, two("Public page", siteState ?? "Add it on your computer"))] : [
-    h("label", {}, two("Public page", siteState ?? "Anyone on the web"), h("input", { type: "checkbox", checked: Boolean(site || ui.web.adding), disabled: Boolean(busy), onchange: (e) => { if (!site && owned.name) return void cloudCall("adding", "web-on", {}); ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
+    h("label", {}, two("Public page", siteState), h("input", { type: "checkbox", checked: Boolean(site || ui.web.adding), disabled: Boolean(busy), onchange: (e) => { if (!site && owned.name) return void cloudCall("adding", "web-on", {}); ui.web = site ? { ending: true } : { adding: e.target.checked }; last = ""; render(); } })),
     site ? h("div", {}, h("a", { class: "grow any", href: site.address, target: "_blank", rel: "noopener noreferrer", text: site.address.slice(8) }), copyKey(site.address)) : null,
     site && ui.web.ending ? h("div", {}, h("span", { class: "grow any", text: site.refused ? `Delete ${site.project} in Cloudflare first` : site.named ? "Turn off your page?" : "Delete your page?" }), busy ? h("button", { type: "button", class: "btn", disabled: true, text: site.named ? "Turning off…" : "Deleting…" }) : h("span", { class: "acts" }, btn(site.refused ? "Remove" : site.named ? "Turn off" : "Delete", () => cloudCall("ending", "web-off", site.refused ? { forget: true } : {}), "red"), btn("Keep", () => { ui.web = {}; render(); }))) : null,
     lapsed && !ui.web.ending ? h("form", { class: "col", onsubmit: (e) => { e.preventDefault(); cloudCall("token", "web-token", { token: e.target.token.value }); } }, names.tokenField("New Cloudflare token"), h("div", { class: "acts" }, h("button", { class: "btn red", disabled: Boolean(busy), text: busy ? "Checking…" : "Save token" }), names.getToken())) : null,
@@ -1041,7 +1041,7 @@ function settings() {
     h("div", { class: "head left" }, h("span", { class: "narrow" }, round("back", "Back to Privacy", () => go("visibility"), "bare")), h("h1", { text: "Settings", style: "font-size:28px" })), scene("", mode()), note(),
     h("div", { class: "cols" }, sec("Username", names.setting()), sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key })))), s.blocked.map(subscribe.ending)),
-    sec("Your posts", h("label", {}, two("Let anyone follow you", "Followers see your posts"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
+    sec("Your posts", h("label", {}, two("Let anyone follow you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Public page", open),
