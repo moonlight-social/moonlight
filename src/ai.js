@@ -153,11 +153,19 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     return told(one);
   }
 
-  async function approvals({ id, wait_seconds: wait = 0, withdraw }) {
+  const requestOf = (id) => asked.get(id) ?? stop("No such request. Moonlight forgets them when it restarts");
+  function withdraw({ id }) {
     review();
-    if (!id) return withdraw ? stop("Say which request") : { requests: [...asked.values()].reverse().slice(0, 20).map(told) };
-    const one = asked.get(id) ?? stop("No such request. Moonlight forgets them when it restarts");
-    if (withdraw) { if (one.state !== "waiting") stop(`That request is already ${one.state}`); end(one, "withdrawn"); show(); }
+    const one = requestOf(id);
+    if (one.state !== "waiting") stop(`That request is already ${one.state}`);
+    end(one, "withdrawn");
+    show();
+    return told(one);
+  }
+  async function approvals({ id, wait_seconds: wait = 0 }) {
+    review();
+    if (!id) return { requests: [...asked.values()].reverse().slice(0, 20).map(told) };
+    const one = requestOf(id);
     for (const until = Date.now() + Math.min(wait, WAIT_MOST) * 1000; ["waiting", "running"].includes(one.state) && Date.now() < until;) await new Promise((wake) => { const timer = setTimeout(() => { waiters.delete(done); wake(); }, until - Date.now()), done = () => { clearTimeout(timer); wake(); }; waiters.add(done); });
     review();
     return told(one);
@@ -168,13 +176,14 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     const late = Promise.withResolvers(), timer = setTimeout(late.resolve, PAGE_WITHIN, null);
     try { return await Promise.race([run("their-page", Buffer.from(JSON.stringify({ key: x.key }))).then(({ bytes }) => JSON.parse(bytes)), late.promise]); } catch { return null; } finally { clearTimeout(timer); }
   }
-  const reads = {
+  const direct = {
     catch_up: (args) => lens().catchUp(args, waiting().length),
     read_conversation: (args) => lens().conversation(args),
     search: (args) => lens().search(args),
     read_posts: (args) => lens().posts(args),
     my_moonlight: () => ({ ...lens().mine(), ai_access: { messages_and_posts_without_asking: kept.free } }),
     approvals,
+    withdraw_request: withdraw,
     async people(args) {
       if (!args.person) return lens().people(args, followers);
       const now = lens(), x = now.find(args.person, ["contact", "following", "follower", "page", "request", "found", "blocked"]), code = args.security_code && ["contact", "following", "follower"].includes(x.kind) ? JSON.parse((await run("security-code", Buffer.from(JSON.stringify({ key: x.key })))).bytes).code : null;
@@ -193,7 +202,7 @@ export function startAi({ folder, port, data, limits = {}, save, show, look, run
     try {
       if (!known) stop("No such tool");
       const given = checked(known.inputSchema, args);
-      return { ok: true, value: await (Object.hasOwn(reads, tool) ? reads[tool](given) : ask(tool, given)) };
+      return { ok: true, value: await (Object.hasOwn(direct, tool) ? direct[tool](given) : ask(tool, given)) };
     } catch (e) {
       if (e instanceof Trouble || e.status) return { ok: false, error: e.message };
       return { ok: false, error: "That didn't work" };

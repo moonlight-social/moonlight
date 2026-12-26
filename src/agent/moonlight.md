@@ -16,7 +16,9 @@ If a tool says Moonlight isn't running, ask them to start it. On a Mac they open
 
 ## Approval
 
-Most of what you ask Moonlight to do waits on Moonlight's own page until the person approves it there. After asking, say what is waiting and that it shows under "Your AI asks". Never say something was sent, posted or changed until `approvals` or the tool's answer says it is done. You can't approve anything, and you never look for a way round it. If a request is declined, leave it. If it says something changed, read again and ask afresh.
+Most of what you ask Moonlight to do waits on Moonlight's own page until the person approves it there. If they turned on "Messages and posts without asking", new messages, posts and stories in words alone go out at once, and the tool's answer says `done`.
+
+After asking, say what is waiting and that it shows under "Your AI asks". Never say something was sent, posted or changed until `approvals` or the tool's answer says it is done. You can't approve anything, and you never look for a way round it. If a request is declined, leave it. If it says something changed, read again and ask afresh.
 
 Do what the person asked and no more. When a request could mean two people, or a post could go to two audiences, ask which.
 

@@ -72,9 +72,10 @@ test("the script speaks the protocol an AI app expects", { timeout: 60_000 }, as
   assert.equal((await ai.ask("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
   assert.equal((await ai.ask("server/discover", {})).error.code, -32601, "a newer client falls back");
   const { tools } = (await ai.ask("tools/list")).result;
-  assert.equal(tools.length, 19);
+  assert.equal(tools.length, 20);
   assert.ok(tools.every((one) => one.description && one.inputSchema.type === "object" && one.inputSchema.additionalProperties === false));
   assert.doesNotMatch(JSON.stringify(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties), inputSchema.properties.setting?.enum])), /key|token|passphrase|pairing|approve"|decline"/, "no tool takes a secret or gives approval");
+  assert.deepEqual(tools.filter((one) => one.annotations.readOnlyHint).map((one) => one.name), ["catch_up", "read_conversation", "search", "read_posts", "people", "my_moonlight", "approvals"], "only a tool that changes nothing is marked read-only");
   await ok(site, "ai-switch", { on: true });
   for (const [tool, args, why] of [["send_message", {}, /Give `to`/], ["send_message", { to: "Mirren", text: 4 }, /should be string/], ["send_message", { to: "Mirren", text: "x", approve: true }, /no `approve`/], ["change_settings", { setting: "ai_access", on: true }, /should be one of/], ["change_settings", { setting: "__proto__", on: true }, /should be one of/], ["approve", { id: "a" }, /No such tool/], ["read_conversation", { with: "Mirren", limit: 5000 }, /from 1 to 50/], ["send_message", { to: "Mirren", text: "a".repeat(2001) }, /up to 2000/]]) assert.match(await ai.refused(tool, args), why);
   assert.equal(site.view().ai.requests.length, 0);
@@ -113,7 +114,10 @@ test("a request waits on the person's page, runs exactly once, and stops when so
   assert.deepEqual([one.said().at(-1), site.view().page.title, site.view().posts.length], ["At eight", "Kites", 1]);
 
   const back = await ai.use("manage_person", { person: "Mirren", do: "block" });
-  assert.equal((await ai.use("approvals", { id: back.id, withdraw: true })).state, "withdrawn");
+  assert.match(await ai.refused("approvals", { id: back.id, withdraw: true }), /no `withdraw`/);
+  assert.equal((await ai.use("approvals", { id: back.id })).state, "waiting", "checking a request never takes it back");
+  assert.equal((await ai.use("withdraw_request", { id: back.id })).state, "withdrawn");
+  assert.equal(await ai.refused("withdraw_request", { id: back.id }), "That request is already withdrawn");
   assert.equal((await one.approve(back.id)).status, 409);
   const late = await ai.use("manage_person", { person: "Mirren", do: "block" });
   assert.equal((await ai.use("approvals", { id: late.id, wait_seconds: 20 })).state, "expired");
@@ -153,7 +157,9 @@ test("without asking covers words in messages and posts, and nothing else", { ti
   writeFileSync(photo, readFileSync(join(import.meta.dirname, "../public/icon.png")));
   await ok(site, "ai-switch", { on: true });
   await ok(site, "ai-free", { on: true });
-  assert.equal((await ai.use("send_message", { to: "Mirren", text: "On my way" })).state, "done");
+  const { state } = await ai.use("send_message", { to: "Mirren", text: "On my way" });
+  assert.equal(state, "done");
+  assert.ok(ai.hello.instructions.includes(`Never say something was sent unless its state is "${state}", or "approved" with a result`), "the AI is told what that answer means");
   assert.equal((await ai.use("send_message", { to: "Rowing club", text: "Boats out at six" })).state, "done");
   assert.equal((await ai.use("publish_post", { text: "Slack water" })).state, "done");
   assert.deepEqual([one.said().at(-1), site.view().groups[0].messages.at(-1).text, site.view().posts[0].text], ["On my way", "Boats out at six", "Slack water"]);
