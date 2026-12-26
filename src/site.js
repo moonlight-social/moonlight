@@ -1278,7 +1278,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     }
     return true;
   }
-  const fuller = (post, held) => post.media.length > held.media.length && held.media.every((m) => post.media.some((x) => x.id === m.id && x.size === m.size));
+  const without = (media, others) => media.filter((m) => !others.some((x) => x.id === m.id));
   async function fetchPosts(key) {
     if (byVisits(data.people[key]) ? !flock.readable(key) : !isHere(key) || !data.people[key]?.shares) return;
     if (fetching.has(key)) { again.add(key); return void stops.get(key)?.abort(); }
@@ -1296,8 +1296,10 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       const listed = new Set(), sent = [posts.filter((post) => post?.subscribers !== true), reads ? posts.filter((post) => post?.subscribers === true) : []].flatMap((some) => some.slice(0, POSTS_SENT)).map(tidyPost).filter((post) => post && !listed.has(post.id) && listed.add(post.id)), mine = new Map((person.posts ?? []).filter((post) => post.bought).map((post) => [post.id, post]));
       const now = [...[...mine.values()].filter((post) => !listed.has(post.id)), ...sent.map((post) => {
         const held = mine.get(post.id);
-        if (held && (post.locked || (held.media.every((m) => m.have) && !fuller(post, held)))) return post.locked ? held : { ...held, likes: post.likes, liked: post.liked, comments: post.comments };
-        return held || (!post.locked && person.unlocks?.[post.id]) ? { ...post, bought: true } : post;
+        if (held && post.locked) return held;
+        if (held?.media.every((m) => m.have)) return { ...held, media: [...held.media, ...without(post.media, held.media)].slice(0, MEDIA_EACH), likes: post.likes, liked: post.liked, comments: post.comments };
+        if (held) return { ...post, bought: true, media: [...without(held.media.filter((m) => m.have), post.media), ...post.media].slice(0, MEDIA_EACH) };
+        return !post.locked && person.unlocks?.[post.id] ? { ...post, bought: true } : post;
       })].map((post) => share.marked(post, passes)).sort((a, b) => b.at - a.at);
       const once = new Set();
       let room = KEPT_MAX;

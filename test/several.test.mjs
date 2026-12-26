@@ -71,9 +71,11 @@ test("a post holds four, and one payment opens them all", { timeout: 400_000 }, 
   const file = join(folders[1], "data.json"), data = JSON.parse(readFileSync(file)), held = data.people[rowan.pub].posts.find((p) => p.id === second);
   held.media = held.media.slice(0, 1);
   writeFileSync(file, JSON.stringify(data));
+  await ok(a, "post-edit", { id: second, text: "Changed after the sale", price: 300, title: "Second set" });
   b = await start(1);
   openPage(b);
   await until(() => whole(kept(), 4), "a buyer whose older copy kept only the first gets the rest");
+  assert.deepEqual([kept().text, kept().media.map((m) => m.id)], ["Second set", a.view().posts.find((p) => p.id === second).media.map((m) => m.id)], "in order, with the words they paid for");
 });
 
 test("the post maker takes a set, and Stripe's steps open in a pop-up", { timeout: 120_000 }, async (t) => {
