@@ -78,7 +78,7 @@ const helpOut = async () => {
   (await button("Contacts")).click();
   const rows = () => [...document.querySelectorAll(".contact")], row = (await find(() => rows().find((r) => r.textContent.includes("Mirren")), "Mirren")), kind = () => rows().find((r) => r.textContent.includes("Mirren"))?.querySelector(".kind").textContent;
   const unticked = kind();
-  row.querySelector("[aria-label=Message]").click();
+  row.querySelector("[aria-label=More]").click();
   (await button("More")).click();
   const tick = await box("Help share"), words = tick.closest("label").innerText.split("\n"), off = tick.checked;
   tick.click();

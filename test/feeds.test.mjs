@@ -47,8 +47,8 @@ test("a follower whose access is taken away gets no later post, and keeps what a
   const [after] = mirren.saved().people[creator.pub].feeds;
   assert.ok(after.key !== before.key && after.secret !== before.secret, "it is in a new feed with a new key");
   await until(() => fergus.person(creator.pub).shares === false, "Fergus has visited since");
-  await rowan.do("message", { key: fergus.key, text: "Hello" });
-  await until(() => fergus.person(creator.pub).messages.some((m) => m.text === "Hello"), "and visited again");
+  await rowan.do("connect", { key: fergus.key });
+  await until(() => fergus.site.view().asking.length, "and visited again");
   assert.ok(!fergus.has(creator.pub, "After") && fergus.has(creator.pub, "Before"));
   assert.equal(fergus.saved().people[creator.pub].feeds, undefined, "with no key for the new feed");
   await rowan.do("share", { key: fergus.key, on: true });

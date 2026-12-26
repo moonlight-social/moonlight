@@ -46,7 +46,7 @@ export function tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf, ca
     }
     mark();
     return h("form", { onsubmit: (e) => { e.preventDefault(); pay(personOf(now.key)); } },
-      h("div", { class: "seg", role: "group", "aria-label": "Amount" }, keys), field(`Other amount (${symbolOf(currency)})`, other), note,
+      h("div", { class: "seg", role: "group", "aria-label": "Amount" }, keys), field(`Other amount (${symbolOf(currency)})`, other), person.follower || person.following ? null : note,
       now.wrong ? h("p", { class: "wrong", role: "alert", text: now.wrong }) : null, go);
   }
   const paying = (person) => h("div", { class: "paying" }, ico("tip", 40), h("strong", { text: person.tipping.paid ? `Tipped ${money(person.tipping)}` : money(person.tipping) }),
