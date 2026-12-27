@@ -161,6 +161,10 @@ const lookAtCard = async () => {
     [...document.querySelectorAll("nav button")].find((b) => b.textContent === name).click();
     if (!marker.offsetParent) throw new Error(`no update marker on ${name}`);
   }
+  const [turn] = marker.querySelector(".star").getAnimations(), star = () => { const { scale, rotate } = getComputedStyle(marker.querySelector(".star")); return [Number(scale), Math.round(parseFloat(rotate))]; };
+  turn.pause();
+  const beckons = [0, 3000, 4680].map((at) => { turn.currentTime = at; return star(); });
+  turn.play();
   mark();
   marker.click();
   const card = await find(() => document.querySelector(".update button") && document.querySelector(".update"), "the update card"), seen = [];
@@ -175,7 +179,7 @@ const lookAtCard = async () => {
   await reach("available");
   press();
   await reach("restarting");
-  return { seen, marked };
+  return { seen, marked, beckons };
 };
 
 test("the update marker opens Settings and starts the update, and its card answers each press at once, shows how far it has got, and restarts by itself", { timeout: 270_000 }, async (t) => {
@@ -197,10 +201,11 @@ test("the update marker opens Settings and starts the update, and its card answe
   const site = await startSite({ folder, port, restart: () => { restarts++; }, updates: async (changed) => { tell = changed; return { view: () => state, install, cancel: () => stopped(), serve() {}, async stop() {} }; } });
   t.after(async () => { await site.stop(); rmSync(folder, { recursive: true }); });
   const open = await openBrowser(t, 1280, 900);
-  const { seen, marked } = await open(`${site.url}/#key=${site.key}`, lookAtCard);
+  const { seen, marked, beckons } = await open(`${site.url}/#key=${site.key}`, lookAtCard);
   for (const line of seen) step(JSON.stringify(line));
   const at = (phase, say, share, bar, key) => [phase, "Version 0.0.2", say, share, bar, key, { installing: "turn", restarting: "turn", waiting: "tw" }[phase] ?? "none", true];
   assert.deepEqual(marked, ["Update to 0.0.2", "Updating 0%", "Updating 40%", "Update to 0.0.2", "Updating 0%", "Restarting"]);
+  assert.deepEqual(beckons, [[1, 0], [1, 0], [1.7, 90]], "the star rests, then grows and turns");
   assert.deepEqual(seen, [
     at("installing", "Downloading", "0%", true, "Cancel"),
     at("installing", "Downloading", "40%", true, "Cancel"),
