@@ -292,6 +292,15 @@ describe("the shop", { concurrency: 4 }, () => {
     const dearer = await ai.use("change_shop", { do: "change_product", product: tote.id, description: "Heavy cotton", options: [{ id: tote.options[0].id, price: 13 }] });
     await rowan.do("ai-approve", { id: dearer.id });
     assert.deepEqual([goods(rowan, "Tote").text, goods(rowan, "Tote").options.map(({ amount, room }) => [amount, room])], ["Heavy cotton", [[1300, 3], [1500, null]]]);
+    const large = [...stripe.products.values()].find((one) => one.name === "Tote, Large");
+    large.active = false;
+    await rowan.do("shop-look", {});
+    await until(() => goods(rowan, "Tote").options[1].gone, "Stripe archived one", 60);
+    assert.match(await ai.refused("change_shop", { do: "change_product", product: tote.id, options: [{ id: tote.options[1].id, stock: 1 }] }), /No such option/);
+    const longer = await ai.use("change_shop", { do: "change_product", product: tote.id, delivery_time: "4 days" });
+    assert.deepEqual(card().rows.at(-1), ["Removed", "Large"]);
+    await rowan.do("ai-approve", { id: longer.id });
+    assert.deepEqual([goods(rowan, "Tote").options.map((one) => one.label), [...stripe.products.values()].filter((one) => one.name === "Tote, Large" && one.active !== false).length], [[""], 0], "a change never puts an archived one back on sale");
     const off = await ai.use("change_shop", { do: "take_off_sale", product: tote.id });
     await rowan.do("ai-approve", { id: off.id });
     assert.equal(goods(rowan, "Tote").on, false);

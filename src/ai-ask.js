@@ -261,7 +261,7 @@ const makers = {
     if (reach === "subscribers" && !lens.v.canPostToSubscribers) stop("Subscriptions are off. The person turns them on in Settings");
     if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
     if (file && p?.media.length >= MEDIA_MOST) stop(`A product holds up to ${MEDIA_MOST} photos or videos`);
-    const stockSaid = (room) => (room === null ? "Made to order" : `${room} in stock`), said = (o) => `${priceSaid(o.amount, currency)}, ${stockSaid(o.room)}`, options = (p?.options ?? []).map((o) => ({ ...o })), rows = [];
+    const stockSaid = (room) => (room === null ? "Made to order" : `${room} in stock`), said = (o) => `${priceSaid(o.amount, currency)}, ${stockSaid(o.room)}`, options = (p?.options ?? []).filter((o) => !o.gone).map((o) => ({ ...o })), rows = [];
     for (const one of given) {
       const had = one.id === undefined ? (p && options.length === 1 && given.length === 1 && !one.label ? options[0] : null) : options.find((o) => o.id === one.id) ?? stop("No such option. Use read_shop for its id"), was = had && { ...had };
       if (one.stock !== undefined && one.made_to_order) stop("An option has stock or is made to order, not both");
@@ -278,7 +278,7 @@ const makers = {
     if (!options.length) stop("Give the price and stock in `options`");
     if (options.length > 1 && options.some((o) => !o.label)) stop("Name each option");
     const forWhom = { anyone: "Anyone", followers: "Connections and followers", subscribers: "Subscribers" };
-    const card = { text: words, rows: [...(p ? [["Product", p.name], ...changed("Name", p.name, named), ...changed("Delivery", p.delivery, delivery), ...changed("Who can buy", forWhom[p.who], forWhom[reach])] : [["Name", named], ["Delivery", delivery], ["Who can buy", forWhom[reach]]]), ...rows, ...(p || own?.live ? [] : [["Shop", "Closed"]])] };
+    const card = { text: words, rows: [...(p ? [["Product", p.name], ...changed("Name", p.name, named), ...changed("Delivery", p.delivery, delivery), ...changed("Who can buy", forWhom[p.who], forWhom[reach])] : [["Name", named], ["Delivery", delivery], ["Who can buy", forWhom[reach]]]), ...rows, ...(p?.options.some((o) => o.gone) ? [["Removed", p.options.filter((o) => o.gone).map((o) => o.label || "Price").join(", ")]] : []), ...(p || own?.live ? [] : [["Shop", "Closed"]])] };
     if (!p) return { card: { ...card, title: "Add product" }, steps: [step("product-save", { name: named, text: words, delivery, who: reach, media: file ? ["$file"] : [], options: options.map(({ label, amount, room }) => ({ label, amount, room })) })] };
     const reworded = named !== p.name || words !== p.text || delivery !== p.delivery || reach !== p.who || Boolean(file), stocked = options.filter((o) => { const old = p.options.find((one) => one.id === o.id); return old && old.room !== o.room; }), repriced = options.some((o) => { const old = p.options.find((one) => one.id === o.id); return !old || old.amount !== o.amount || old.label !== o.label; });
     if (!reworded && !repriced && !stocked.length) stop("That changes nothing");

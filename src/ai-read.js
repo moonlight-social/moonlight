@@ -113,7 +113,7 @@ export function lensOn({ v, data, shop, salt, out }) {
     }
     return { items, ...(next && { before: next }) };
   }
-  const saleOf = (o) => ({ id: o.id, number: o.number, at: clock(o.at), state: o.state, [o.side === "sold" ? "buyer" : "seller"]: o.with, items: o.items.map((line) => ({ product: line.name, count: line.count })), total: priceSaid(o.total, o.currency), ...(o.track && { tracking: o.track }), ...(o.unread && { new: true }) });
+  const saleOf = (o) => ({ id: o.id, number: o.number, at: clock(o.at), state: o.state, [o.side === "sold" ? "buyer" : "seller"]: o.with, items: o.items.map((line) => ({ product: line.name, count: line.count })), total: priceSaid(o.total, o.currency), ...(o.track && { tracking: o.side === "sold" ? o.track : { their_words: o.track } }), ...(o.unread && { new: true }) });
   function order(id) {
     let met = null;
     try { met = shop.order(String(id).trim()); } catch {}
