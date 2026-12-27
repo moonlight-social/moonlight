@@ -408,7 +408,7 @@ First, connect Stripe:
 1. In Moonlight, on your computer, open Settings and find Payments.
 2. Press "Get a key". The steps show, and "Open Stripe" takes you to Stripe's API keys page.
 3. In Stripe, press "Create secret key", and say it's for your own integration.
-4. Choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+4. Choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. For a shop, also set Products and Prices to write, and Charges to read. Leave everything else at none.
 5. Press "Create key" and copy the key.
 6. Back in Moonlight, paste the key into "Stripe restricted key" and choose GBP, EUR, USD, AUD or CAD.
 7. Press "Save key".
@@ -451,6 +451,56 @@ People can pay you a monthly price to see your posts for subscribers. That price
 A Subscribe button then shows on your profile. If a payment is missed, the person keeps access for 3 days after the paid month ends. Then the posts are deleted from their computer.
 
 A new price is for new subscribers only. Turning subscriptions off stops new ones, and current subscribers keep paying. Blocking a subscriber doesn't stop their payments, so end those in Stripe.
+
+## Open a shop
+
+You can sell things you send, such as prints, books and clothes. Anyone with the link to your shop can buy, with or without Moonlight. The money goes to your own Stripe account, and Moonlight takes no share. The shop has been tested with a stand-in for Stripe and Cloudflare, not yet with real accounts.
+
+You need a Stripe key with the extra permissions for a shop, as described in "Sell a post". You also need a public page, as described in "Make a public page".
+
+1. On your computer, open Profile and press Shop.
+2. Press "New product". Add up to 4 photos or videos, a name, a price, how many are in stock and the delivery time.
+3. For sizes or colours, press "Add sizes or colours". Each one has its own price and stock. Tick "Made to order" for one that never runs out.
+4. Choose who can buy it: anyone, your followers or your subscribers. Press Save.
+5. Press Settings at the top of the Shop screen. Fill in your trading name, address, contact details and returns policy. Every buyer sees these.
+6. Press "Add a delivery price". Name it, set the price and choose its countries. You can have five.
+7. Under Payments, press "Get a key" and follow the steps. This is a second Stripe key, for the checkout alone. Set Checkout Sessions to write and nothing else.
+8. Press "Open shop". It lists what becomes public. Press "Open shop" again. If it says your Cloudflare token can't make a shop, press "Get a token" there, paste the new one and press "Open shop".
+
+Your products then show in your followers' Home and on your profile. The shop's web address shows in the shop's Settings, with a button to copy it. To sell only on Moonlight, untick "Sell on the web".
+
+Your shop on the web takes orders while your computer is off. Someone buying on Moonlight needs your computer to be online.
+
+**Products you already have in Stripe:** press "Add from Stripe" on the Products screen and choose them. A price or name you change in Stripe changes in Moonlight too.
+
+**To take a product off sale:** untick it on the Products screen. **To close the shop:** press "Close shop" in its Settings.
+
+Selling to people brings duties, such as tax and the right to return things. They differ by country, so check yours.
+
+## Send an order
+
+A new order puts a number beside Shop. On a narrow screen, it shows on Profile.
+
+1. Open Shop, press Orders, and press the order.
+2. Copy the address and send the parcel.
+3. Enter the tracking number or link, and press "Mark as sent".
+
+A buyer on Moonlight sees that it was sent, with the tracking number, and you can message each other on the order. For a buyer from the web, press Email.
+
+**To refund someone:** make the refund in Stripe. The order then says Refunded. **If you can't send it:** press "Cancel order", then refund it in Stripe.
+
+A buyer on Moonlight gives their address to your computer alone. A buyer from the web gives it to Stripe, which passes it to you and keeps a copy. Moonlight deletes each address 90 days after you send the order. To change that, use "Delete addresses after" in the shop's Settings.
+
+**To back up your shop:** in its Settings, enter a passphrase and press "Save a backup". The file goes to Downloads, and only the passphrase opens it. Moonlight reminds you when the last backup is out of date. "Orders for a spreadsheet" saves a list with the addresses in it, so keep that file safe.
+
+## Buy from a shop
+
+1. Press "Add to basket" on a product. Choose the size or colour first, if there is one.
+2. Press the basket at the top of the screen.
+3. Enter your address and press Pay. The price includes delivery.
+4. Pay on Stripe's page, then return to Moonlight. It shows "Order placed" once Stripe confirms.
+
+Moonlight keeps the things in your basket for you for 30 minutes while you pay. The seller must be online for you to start. To see what you bought, open Profile, press Shop, then Bought. Ask the seller about a delivery or a refund with a message on the order.
 
 ## Buy a post
 
@@ -512,9 +562,11 @@ You are talking to the Moonlight agent. It helps with Cloudflare for your public
 
 **With more than one account:** turn on "AI access" in each account an AI should use. The Moonlight agent uses the first account on the computer. For another, switch to it and copy its own line from Settings.
 
-**Things to say:** "Tell Mirren I'll be there at six." "Post this photo and allow sharing." "Find people interested in film photography and ask the best three to connect."
+**Things to say:** "Tell Mirren I'll be there at six." "Post this photo and allow sharing." "What do I need to send today?" "Mark the order for Mirren as sent." "Find people interested in film photography and ask the best three to connect."
 
 **To approve something:** open "Your AI asks" on Moonlight's page. Each card shows the person, the words, the price and any file. Press Approve or Decline. A request ends after an hour, or when something it is about changes.
+
+**To run your shop:** the AI can read your products, stock and orders. It can ask to add or change a product, change the stock, and mark an order as sent. Each change waits for you. Stripe has its own connector for Claude, which can look up sales and make refunds.
 
 **To send without asking:** turn on "Messages and posts without asking". New messages, posts and stories in words alone then go straight out. Files, edits, deletions and everything else still wait for you.
 
@@ -559,7 +611,7 @@ On a narrow screen, such as a phone, open Settings with the gear button on the P
 3. Type your name and press Delete Moonlight.
 4. Put the folder it names in the bin.
 
-This deletes your messages, posts, contacts and keys from the computer. An AI app can't do this for you. It also deletes your public page and your username, and removes access from your other devices. If you sell subscriptions, or pay for one, Moonlight asks you to end those first and gives you the links.
+This deletes your messages, posts, contacts and keys from the computer. An AI app can't do this for you. It also deletes your public page and your username, and removes access from your other devices. If you sell subscriptions, or pay for one, Moonlight asks you to end those first and gives you the links. If you have a shop, it lists each order you haven't sent, then deletes the shop's web pages and its database.
 
 If Cloudflare or Stripe doesn't answer, everything stays on your computer so you can try again. Messages and posts that other people already have stay with them.
 
@@ -571,13 +623,17 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 
 - Messages, calls, purchases, tips and new subscriptions need both people online.
 - Your computer takes up to 20 requests to connect a day from people who follow you.
-- Tips, subscriptions and public pages have not been tried with a real Stripe or Cloudflare account yet.
+- Tips, subscriptions, shops and public pages have not been tried with a real Stripe or Cloudflare account yet.
 - Cloudflare holds your username. If you lose your Cloudflare account, the name finds nobody and someone else could take it. Your conversations stay.
 - Someone using a version before 0.9.0 can't look up a username.
 - Moonlight keeps the 50 newest posts from each person, and up to 500 MB of their photos and videos. Posts you bought are kept as well.
 - Up to 500 unread messages from one person are kept. Later ones wait on the sender's computer.
 - Moonlight takes no file that would leave less than 500 MB free on your disk.
 - AI access works only on the computer Moonlight runs on. It has been tried on a Mac, and not yet on Windows or Linux.
+- A shop holds up to 100 products, and each has up to 20 sizes or colours. A basket holds up to 20 different things.
+- A photo or video in a shop open to anyone can be up to 25 MB.
+- Moonlight works out no tax.
+- Someone using version 0.13.5 or earlier sees no shop on Moonlight. They can still buy from its web address.
 - Moonlight can't stop a screenshot, or stop someone running changed software from keeping a copy.
 
 A person using a version before 0.7.0 can't get disappearing messages, view-once photos or stories. Those wait on your computer until the person updates. A person using a version before 0.8.0 sees no shared posts, tips or subscriptions.
@@ -617,6 +673,10 @@ A person using version 0.11.0 or earlier who buys a post with several photos or 
 **No alerts appear.** Allow notifications for your browser in your computer's own settings. Keep Moonlight open in the browser.
 
 **Stripe refuses the key.** Use a restricted key that starts with `rk_`. Set Payment Links to write and Checkout Sessions to read, with refunds and payouts at none. If Settings says the key needs something, add that permission in Stripe. If you use your own domain for payment links in Stripe, turn that off.
+
+**"That Cloudflare token can't make a shop."** The token was made before shops were added. In the shop's Settings, press "Open shop" and paste a new token where it asks.
+
+**"Your Stripe key needs" something.** Add that permission to the key in Stripe, then press "Open shop" again.
 
 **Another device can't reach your computer.** Check that the computer is on and Moonlight is running. Close the Tor browser and open it again. After a restart, it can take several minutes.
 

@@ -5,7 +5,7 @@ const WHO = { anyone: "Anyone", followers: "Followers", subscribers: "Subscriber
 const DETAILS = [["name", "Trading name", 80], ["address", "Address", 300], ["contact", "Email or phone", 120], ["returns", "Returns policy", 1000]];
 const PLACE = [["name", "Full name", 80, "name", true], ["line1", "Address", 120, "address-line1", true], ["line2", "Address line 2", 120, "address-line2"], ["city", "Town or city", 80, "address-level2", true], ["region", "County or state", 80, "address-level1"], ["postcode", "Postcode", 20, "postal-code", true]];
 
-export function shopOn({ steps, h, ico, btn, round, field, two, seek, money, symbolOf, priceOf, many, when, dayOf, avatar, nameOf, personOf, call, act, copyKey, mediaOf, plain, kinds, tidyKind, go, ui, state, route, render, opened }) {
+export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, money, symbolOf, priceOf, many, when, dayOf, avatar, nameOf, personOf, call, act, copyKey, mediaOf, plain, kinds, tidyKind, go, ui, state, route, render, opened }) {
   const inside = h("div"), sheet = h("dialog", { class: "tip shopping", tabIndex: -1 }, inside);
   let now = null, tab = null, offers = null, looked = 0, rates = null, busy = "";
   const book = { side: "sold", state: "", query: "", list: null, more: false, for: "" }, page = { id: null, order: null, for: "" };
@@ -265,10 +265,21 @@ export function shopOn({ steps, h, ico, btn, round, field, two, seek, money, sym
   const getKey = steps({ title: "Get a checkout key", site: "Stripe", page: "https://dashboard.stripe.com/apikeys", label: "Get a key", paste: "Paste key", field: "checkout", list: [["Press ", "Create secret key"], ["Say it's for your own integration"], ["Choose custom permissions, and set only:", null, ["Checkout Sessions: write"]], ["Press ", "Create key"], ["Copy the key"], ["Come back here and paste it"]] });
   const working = async (name, run) => { busy = ui.shopBusy = name; again(); const done = await run(); busy = ui.shopBusy = ""; again(); return done; };
   const sec = (title, ...rows) => h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, rows.flat().filter(Boolean)));
+  async function start(e) {
+    e.preventDefault();
+    const given = e.target.token?.value, asked = now;
+    Object.assign(asked, { busy: true, wrong: "" });
+    redraw();
+    const met = given ? await ask("web-token", { token: given }) : { ok: true }, { ok, error } = met.ok ? await ask("shop-open", { on: true }) : met;
+    if (now !== asked) return;
+    if (ok) return close();
+    Object.assign(asked, { busy: false, wrong: error, renew: asked.renew || error.includes("Cloudflare token") });
+    redraw();
+  }
   function askOpen() {
     open({ body: () => [head("Open your shop"), h("div", { class: "paying told" }, h("ul", { class: "points" },
       h("li", {}, ico("globe"), h("span", { text: "Anyone can see your trading name, address and contact details" })), h("li", {}, ico("key"), h("span", { text: "Your checkout key is kept in your Cloudflare account" })), h("li", {}, ico("person"), h("span", { text: "Stripe keeps web buyers' names and addresses" }))),
-      wrong(), h("button", { type: "button", class: "btn red big", disabled: now.busy, text: now.busy ? "Opening…" : "Open shop", onclick: async () => { now.busy = true; now.wrong = ""; redraw(); const asked = now, { ok, error } = await ask("shop-open", { on: true }); if (now !== asked) return; if (ok) return close(); Object.assign(now, { busy: false, wrong: error }); redraw(); } }))] }, "Open your shop");
+      wrong(), h("form", { onsubmit: start }, now.renew ? token() : null, h("button", { class: "btn red big", disabled: now.busy, text: now.busy ? "Opening…" : "Open shop" })))] }, "Open your shop");
   }
   function status() {
     const m = mine(), missing = m.missing;

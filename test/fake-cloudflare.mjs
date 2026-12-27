@@ -12,7 +12,7 @@ export async function fakeCloudflare(t) {
   const idOf = (account, name) => (account === ACCOUNT ? name : `${account}/${name}`);
   const databases = new Map();
   const fake = {
-    databases, stripeAt: null, noD1: false, origin: (host) => `http://${host}.localhost:${server.address().port}`,
+    databases, stripeAt: null, noD1: new Set(), origin: (host) => `http://${host}.localhost:${server.address().port}`,
     projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, shut: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
@@ -80,7 +80,7 @@ export async function fakeCloudflare(t) {
     if (pathname === "/accounts") return give((key === OTHER_TOKEN ? [OTHER_ACCOUNT] : fake.accounts).map((id) => ({ id, name: id === ACCOUNT ? "Made up" : "Made up too" })));
     const [, owner, database] = DATABASE.exec(pathname) ?? [];
     if (owner) {
-      if (fake.noD1 || right !== "edit") return refuse(403, 10000, "Authentication error");
+      if (fake.noD1.has(key) || right !== "edit") return refuse(403, 10000, "Authentication error");
       const mine = [...databases.values()].filter((one) => one.account === owner);
       if (request.method === "GET") return give(mine.filter((one) => !searchParams.has("name") || one.name.includes(searchParams.get("name"))).map(({ uuid, name }) => ({ uuid, name })));
       if (request.method === "DELETE") return databases.delete(database) ? give(null) : refuse(404, 7404, "The database could not be found");

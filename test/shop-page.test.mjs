@@ -31,8 +31,8 @@ const SELLER = hands(`
   const chosen = (await part("Delivery prices")).innerText; await press("Save", await part("Delivery prices")); await wait(200);
   const listed = (await part("Delivery prices")).innerText;
   await put(await at("checkout"), "${CHECKOUT_KEY}"); await press("Save key"); await find(() => !all("[data-keep=checkout]").length, "the key is kept");
-  await press("Open shop"); const warned = Boolean(document.querySelector("dialog[open]")); await press("Open shop"); await gone();
-  return { chosen: chosen.includes("United Kingdom"), listed: listed.includes("United Kingdom") && !listed.includes("[object"), warned, wide: wide() };
+  await press("Open shop"); const warned = Boolean(document.querySelector("dialog[open]")); await press("Open shop"); await says("can't make a shop"); await fill("New Cloudflare token", "${TOKEN}"); const flat = wide(); await press("Open shop"); await gone();
+  return { chosen: chosen.includes("United Kingdom"), listed: listed.includes("United Kingdom") && !listed.includes("[object"), warned, wide: flat || wide() };
 `);
 const BUYER = hands(`
   const tap = async (name, words) => { (await find(() => all(".goods").filter((one) => one.textContent.includes(name)).flatMap((one) => all("button", one)).find((one) => one.textContent.trim().startsWith(words)), name + " " + words)).click(); await wait(200); };
@@ -70,7 +70,9 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   const raw = await crowd(t, PORT, stripe.url, { cloudflare: cloud.url, pagesFrom: `${cloud.url}/site` }), make = (name, about, limits) => raw(name, about, { ...QUICK, ...limits });
   const { rowan, keys, creator } = await creatorWith(make, { followers: 1 }), mirren = await make("Mirren", { me: keys[0], ...follows(creator) }), page = (one) => `${one.site.url}/#key=${one.site.key}`, open = await openBrowser(t, 1100, 900), phone = await openBrowser(t, 390, 844);
   await rowan.do("pay-key", { key: KEY, currency: "gbp" });
-  await rowan.do("web-on", { token: TOKEN, name: "moonlight-rowan" });
+  cloud.tokens.set("older-token-with-no-database", "edit");
+  cloud.noD1.add("older-token-with-no-database");
+  await rowan.do("web-on", { token: "older-token-with-no-database", name: "moonlight-rowan" });
   assert.deepEqual(await open(page(rowan), SELLER), { chosen: true, listed: true, warned: true, wide: false });
   const mine = () => rowan.site.view().shop.mine, photo = (await (await rowan.do("media", randomBytes(9000), "image/jpeg")).json()).id;
   await rowan.do("product-save", { name: "Harbour mug", text: "", delivery: "2 days", media: [photo], options: [{ amount: 1200, room: 5 }] });
