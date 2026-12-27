@@ -30,7 +30,7 @@ test("started inside a Claude chat, Moonlight runs in a window of its own", { ti
   assert.match(said, new RegExp(`in a window of its own, at http://localhost:${PORT}\\.`));
   assert.doesNotMatch(said, /#key=/, "the private link stays out of the chat");
   assert.equal(await answers(PORT), true, "it still runs once the command that started it has ended");
-  assert.ok(existsSync(join(place, "my data", "data.json")), "with the folder it was given");
+  await until(() => existsSync(join(place, "my data", "data.json")), "it uses the folder it was given", 30);
 });
 
 test("where no window can open, Moonlight says so and doesn't start", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {

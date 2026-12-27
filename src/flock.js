@@ -173,7 +173,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     if (counted !== book.counts(key)) { write(); show(); }
     if (changed || !was.since) dealSoon();
     if (names.some((name) => !own.has(name))) { for (const name of names) await own.keyOf(name); await writeNow(); }
-    const feeds = await Promise.all(names.map(own.keyOf)), sold = data.posts.filter((post) => post.key && post.sold?.[key]);
+    const met = await Promise.all(names.map(own.keyOf)), feeds = met.filter((_, i) => book.has(key) && site.feeds[names[i]].reads(key)), sold = data.posts.filter((post) => post.key && post.sold?.[key]);
     if (one.helps) setTimeout(() => check(key).catch(() => {}), 0);
     return {
       ok: true, every: every(), feeds, peer: sender.publicKey.toString("hex"), direct: Boolean(was.since) && names.length > 0, carriers: names.length ? carriers(key) : [], supporters: book.supporters(data.watched).length,

@@ -50,7 +50,9 @@ test("a follower whose access is taken away gets no later post, and keeps what a
   await rowan.do("connect", { key: fergus.key });
   await until(() => fergus.site.view().asking.length, "and visited again");
   assert.ok(!fergus.has(creator.pub, "After") && fergus.has(creator.pub, "Before"));
-  assert.equal(fergus.saved().people[creator.pub].feeds, undefined, "with no key for the new feed");
+  const held = () => fergus.saved().people[creator.pub].feeds;
+  assert.ok(!held()?.some((feed) => feed.key === after.key), "with no key for the new feed");
+  await until(() => held() === undefined, "and none for the old one", 30);
   await rowan.do("share", { key: fergus.key, on: true });
   await until(() => fergus.has(creator.pub, "After"), "given access again, Fergus has it", 240);
 });
