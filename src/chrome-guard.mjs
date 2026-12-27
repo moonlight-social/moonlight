@@ -6,16 +6,20 @@ const PAGE = /^https:\/\/(dashboard\.stripe\.com|dash\.cloudflare\.com)(\/[\x21-
 const no = (why) => { process.stderr.write(why); process.exit(2); };
 const plain = (name) => name.replace(/^mcp__claude-in-chrome__/, "");
 const isPage = (url) => typeof url === "string" && PAGE.test(url);
-const words = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(words) : []);
-const listed = (texts) => {
-  const seen = new Map(), add = (id, url) => seen.set(id, [...(seen.get(id) ?? []), url]);
-  for (const text of texts) {
-    let told = null;
-    try { told = JSON.parse(text); } catch {}
-    if (Array.isArray(told?.availableTabs)) for (const { tabId, url } of told.availableTabs) add(tabId, url);
-    else for (const part of text.split(/tabId (?=\d+: )/).slice(1)) add(Number.parseInt(part, 10), /^[^]*\("([^"]*)"\)/.exec(part)?.[1]);
+const texts = (value) => (Array.isArray(value) ? value : Array.isArray(value?.content) ? value.content : [value]).map((part) => (typeof part === "string" ? part : part?.text)).filter((text) => typeof text === "string");
+const listed = (tool, answer) => {
+  const told = texts(answer), pairs = [];
+  if (tool === "tabs_context_mcp") {
+    for (const text of told) try { for (const { tabId, url } of JSON.parse(text).availableTabs) pairs.push([tabId, url]); } catch {}
+    return new Map(pairs);
   }
-  return seen;
+  const last = told.findLast((text) => text.trimStart().startsWith("Tab Context:"))?.trim().split("\n- Available tabs:\n");
+  for (const line of last?.length === 2 ? last[1].split("\n") : []) {
+    const [, id, url] = /^ *• tabId (\d+): ".*" \("([^"]*)"\)$/.exec(line) ?? [];
+    if (!id || line.split("tabId ").length !== 2) return new Map();
+    pairs.push([Number(id), url]);
+  }
+  return new Map(pairs);
 };
 const steps = (name, input) => (name === "browser_batch" ? input.actions.map((step) => ({ name: plain(step.name), input: step.input })) : [{ name, input }]);
 
@@ -37,9 +41,7 @@ try {
     } else if (!ACTS.includes(name)) no(`Moonlight's agent doesn't use ${name} in Chrome.`);
     else if (event !== "PostToolUse" && !here.has(with_.tabId)) no("Moonlight's agent works only in a tab where it opened Stripe or Cloudflare itself. Call tabs_context_mcp to see where each tab is, or open the page again.");
   }
-  if (event === "PostToolUse") {
-    const seen = listed(words(answer));
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    writeFileSync(file, JSON.stringify({ made: [...made], here: [...made].filter((id) => seen.get(id)?.every(isPage)) }), { mode: 0o600 });
-  }
+  const used = steps(plain(tool), input).map((step) => step.input?.tabId), seen = event === "PostToolUse" ? listed(plain(tool), answer) : null;
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify({ made: event === "PostToolUse" ? [...made] : kept.made, here: seen ? [...made].filter((id) => isPage(seen.get(id))) : kept.here.filter((id) => !used.includes(id)) }), { mode: 0o600 });
 } catch { no("Moonlight couldn't check that step."); }
