@@ -1,16 +1,21 @@
 import { existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { startAccounts } from "./src/accounts.js";
 import { RELEASE_KEY, startUpdates } from "./src/release.js";
 import { makeAgentFolder } from "./src/agent-folder.js";
+import { answers, inChat, openOwnWindow, startFile } from "./src/own-window.js";
 
 const port = Number(process.argv[3] ?? 8871), home = join(homedir(), ".moonlight"), before = join(homedir(), ".p2p_host");
-const taken = await new Promise((r) => { const s = connect(port, "127.0.0.1"); s.once("connect", () => { s.destroy(); r(true); }); s.once("error", () => r(false)); });
-if (taken) { console.error(`Something is already running on port ${port}. If it is Moonlight, stop it first with Ctrl+C.`); process.exit(1); }
+if (await answers(port)) { console.error(`Something is already running on port ${port}. If it is Moonlight, stop it first with Ctrl+C.`); process.exit(1); }
+if (inChat({ env: process.env, tty: process.stdout.isTTY })) {
+  const args = process.argv[2] ? [resolve(process.argv[2]), String(port)] : [];
+  if (await openOwnWindow({ root: import.meta.dirname, args, port, env: process.env })) { console.log(`Moonlight is running in a window of its own, at http://localhost:${port}. It keeps running when this chat ends.`); process.exit(0); }
+  console.error(`Moonlight isn't running yet. It needs a window of its own, or it would stop when this chat ends. Open "${startFile(import.meta.dirname, process.platform)}" yourself.`);
+  process.exit(1);
+}
 if (!process.argv[2] && !existsSync(home) && existsSync(before)) renameSync(before, home);
 const root = import.meta.dirname, releaseKey = process.env.MOONLIGHT_RELEASE_KEY ?? RELEASE_KEY, version = JSON.parse(readFileSync(join(root, "package.json"))).version;
 const folder = process.argv[2] ?? home, fromGit = existsSync(join(root, ".git")), site = await startAccounts({

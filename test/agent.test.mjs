@@ -26,7 +26,7 @@ async function unzipped(t) {
   return { tmp, root, folder, home, stops, mirren: mirren.pub };
 }
 async function start({ root, home, stops }, folder, port) {
-  const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, MOONLIGHT_RELEASE_KEY: "none", MOONLIGHT_OPEN: "" } }), site = { url: `http://127.0.0.1:${port}`, key: null };
+  const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, MOONLIGHT_RELEASE_KEY: "none", MOONLIGHT_OPEN: "", CLAUDECODE: "" } }), site = { url: `http://127.0.0.1:${port}`, key: null };
   child.stdout.on("data", (text) => { site.key ??= /#key=(\S+)/.exec(String(text))?.[1] ?? null; });
   child.stderr.on("data", (text) => process.stderr.write(text));
   site.stop = async () => { const gone = child.exitCode === null && child.signalCode === null && new Promise((done) => child.once("exit", done)); child.kill(); await gone; };

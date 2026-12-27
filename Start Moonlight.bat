@@ -14,7 +14,7 @@ if exist .setup-again del .setup-again
 :run
 echo Keep this window open while you use Moonlight. To stop Moonlight, close it.
 set MOONLIGHT_OPEN=1
-node start.mjs
+node start.mjs %*
 if errorlevel 76 goto end
 if errorlevel 75 goto again
 goto end

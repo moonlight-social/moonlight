@@ -8,14 +8,14 @@ if [ ! -d node_modules ] || [ -f .setup-again ]; then
   npm ci --ignore-scripts && rm -f .setup-again || stop "The set-up did not finish. Check your internet connection and open this file again."
 fi
 echo "Keep this window open while you use Moonlight. To stop Moonlight, close it."
-MOONLIGHT_OPEN=1 node start.mjs
+MOONLIGHT_OPEN=1 node start.mjs "$@"
 code=$?
 while [ "$code" -eq 75 ]; do
   if [ -f .setup-again ]; then
     echo "Finishing the update. This needs the internet."
     npm ci --ignore-scripts && rm -f .setup-again || stop "The update did not finish. Check your internet connection and open this file again."
   fi
-  node start.mjs
+  node start.mjs "$@"
   code=$?
 done
 [ "$code" -eq 0 ] || stop "Moonlight stopped."

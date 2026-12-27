@@ -23,7 +23,7 @@ function copy(to, version, from = project) {
 }
 const walk = (root, dir = "") => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((item) => (item.name === "node_modules" ? [] : item.isDirectory() ? walk(root, join(dir, item.name)) : [join(dir, item.name)]));
 function run(root, folder, port, key) {
-  const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, MOONLIGHT_RELEASE_KEY: key, MOONLIGHT_OPEN: "" } });
+  const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, MOONLIGHT_RELEASE_KEY: key, MOONLIGHT_OPEN: "", CLAUDECODE: "" } });
   const site = { url: `http://127.0.0.1:${port}`, key: null, state: null, code: null, child };
   child.stdout.on("data", (text) => { site.key ??= /#key=(\S+)/.exec(String(text))?.[1] ?? null; });
   child.stderr.on("data", (text) => process.stderr.write(text));

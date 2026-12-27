@@ -230,7 +230,7 @@ describe("several accounts", { concurrency: 3 }, () => {
     execFileSync("tar", ["-x", "-C", old], { input: execFileSync("git", ["-C", ROOT, "archive", BEFORE], { maxBuffer: 200_000_000 }) });
     symlinkSync(join(ROOT, "node_modules"), join(old, "node_modules"));
     const run = async (root) => {
-      const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, MOONLIGHT_OPEN: "", MOONLIGHT_RELEASE_KEY: "none" } }), one = { url: `http://localhost:${port}`, key: null };
+      const child = spawn(process.execPath, ["start.mjs", folder, String(port)], { cwd: root, env: { ...process.env, MOONLIGHT_OPEN: "", CLAUDECODE: "", MOONLIGHT_RELEASE_KEY: "none" } }), one = { url: `http://localhost:${port}`, key: null };
       child.stdout.on("data", (text) => { one.key ??= /#key=(\S+)/.exec(String(text))?.[1] ?? null; });
       child.stderr.on("data", (text) => process.stderr.write(text));
       one.stop = async () => { if (child.exitCode === null) { const gone = new Promise((done) => child.once("exit", done)); child.kill(); await gone; } };

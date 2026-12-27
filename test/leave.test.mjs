@@ -132,7 +132,7 @@ describe("deleting Moonlight", { concurrency: 4 }, () => {
   });
 
   test("Moonlight started as a person starts it stops by itself once it is deleted", { timeout: 60_000 }, async () => {
-    const folder = join(downloads(), "home"), child = spawn(process.execPath, ["start.mjs", folder, String(PORT + 40)], { cwd: ROOT, env: { ...process.env, MOONLIGHT_OPEN: "" } }), ended = new Promise((done) => child.once("exit", done));
+    const folder = join(downloads(), "home"), child = spawn(process.execPath, ["start.mjs", folder, String(PORT + 40)], { cwd: ROOT, env: { ...process.env, MOONLIGHT_OPEN: "", CLAUDECODE: "" } }), ended = new Promise((done) => child.once("exit", done));
     const key = await new Promise((found) => { let said = ""; child.stdout.on("data", (part) => { said += part; const at = said.match(/#key=(\S+)/); if (at) found(at[1]); }); }), site = { url: `http://localhost:${PORT + 40}`, key };
     await call(site, "name", { name: "Rowan" });
     const [status, told] = await leave({ site });
