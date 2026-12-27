@@ -133,7 +133,7 @@ test("the post maker takes a set, and Stripe's steps open in a pop-up", { timeou
   assert.deepEqual(seen, {
     large: "Over the 50MB limit", full: ["Up to 4 per post", [101, 102, 103, 104], 1, null], moved: [[102, 101, 103, 104], 0, "Move left"], keyed: [[101, 102, 103, 104], 1, "Photo 2 of 4"], removed: [[101, 103, 104], true],
     shown: [[101, 100], [100, 100], [104, 100]], story: "A story holds one",
-    key: ["Get a Stripe key", "https://dashboard.stripe.com/apikeys", "_blank", ["Create secret key", "Create key"], true, false, "stripe"],
+    key: ["Get a Stripe key", "https://dashboard.stripe.com/apikeys/create?name=Moonlight&permissions%5B%5D=rak_payment_links_write&permissions%5B%5D=rak_checkout_session_read&permissions%5B%5D=rak_product_write&permissions%5B%5D=rak_plan_write&permissions%5B%5D=rak_subscription_read&permissions%5B%5D=rak_charge_read", "_blank", ["Create key"], true, false, "stripe"],
     portal: ["Get the Stripe link", "https://dashboard.stripe.com/test/settings/billing/portal", "_blank", ["Cancel subscription", "Activate link"], true, false, "page"],
   });
   assert.deepEqual(b.view().posts.map((p) => [p.text, p.media.length]), [["Three from the hill", 3]]);

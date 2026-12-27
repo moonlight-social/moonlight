@@ -8,6 +8,8 @@ const asks = (made) => ({ ...made, annotations: { title: made.title, readOnlyHin
 
 export const GUIDE = new Map(readFileSync(new URL("agent/skills/moonlight-guide/guide.md", import.meta.url), "utf8").split(/^## /m).slice(1).map((part) => [part.slice(0, part.indexOf("\n")).trim(), `## ${part.trim()}`]));
 
+export const SETUP = readFileSync(new URL("agent/setup.md", import.meta.url), "utf8");
+
 export const PERSON_DOES = ["ask_to_connect", "accept_request", "decline_request", "follow", "unfollow", "block", "unblock", "let_see_posts", "stop_seeing_posts", "disappearing_messages", "private_note", "help_share", "stop_helping", "checked_code", "unchecked_code", "mark_read", "call", "hang_up"];
 export const GROUP_DOES = ["create", "rename", "add_people", "remove_people", "set_picture", "remove_picture", "leave", "delete", "mark_read"];
 export const SETTINGS = ["stay_visible", "hidden", "let_anyone_follow", "requests_by_username", "tips", "subscriptions", "public_page", "save_public_page", "username", "give_up_username", "username_website", "share_places", "share_upload_gb", "share_storage_gb", "other_devices", "remove_device", "install_update", "cancel_update", "restart_to_update"];
@@ -23,6 +25,7 @@ export const TOOLS = [
   reads(tool("my_moonlight", "The person's own Moonlight", "The person's own profile, topics, settings, public page, payments and connection.", {})),
   reads(tool("read_shop", "Read the shop", "The person's own shop: products with their stock, orders to send, or what the person bought. Give an order's id for its messages and delivery address. Ask for an address only when the person wants it.", { show: one("What to show. \"products\" unless given", "products", "sold", "bought"), order: text("One order"), state: one("Only these orders", "paid", "sent", "cancelled", "refunded"), words: text("Only orders holding these words, such as a name"), before: text(MORE) })),
   reads(tool("guide", "Read the user guide", "One section of Moonlight's user guide: how to do something, what a setting does, what Moonlight can't do, and how to fix a problem. It works while Moonlight is stopped or AI access is off.", { section: one("The section that fits the question", ...GUIDE.keys()) }, ["section"])),
+  reads(tool("setup_steps", "Set up Stripe or Cloudflare", "How to set up Stripe or Cloudflare for the person in their own Chrome: a Stripe key, a shop's checkout key, the page where subscribers cancel, a Cloudflare token and their own domain. Read it before any of these. It works while Moonlight is stopped or AI access is off.", {})),
   asks(tool("open_file", "Open a file", "Shows a photo that came with a message, post or story. With `save`, asks to save the photo, video or file in the Downloads folder. A file still on the sender's computer is asked for first.", { id: text("The id of the message, post or story"), number: whole("Which file, when a post holds several", 1, 4), save: yes("Save it in Downloads") }, ["id"])),
   asks(tool("send_message", "Send a message", "Sends a message to a person or group the person is connected to. Groups take words only.", { to: text(`${WHO}. A group's name also works`), text: text("The message, up to 2000 characters", { maxLength: 2000 }), file: text(FILE), view_once: yes("The photo or video opens once"), reply_to: text("The id of the message it answers") }, ["to"])),
   asks(tool("change_message", "Edit or delete a message", "Edits a message the person sent, or deletes a message.", { id: text("The message"), text: text("The new words", { maxLength: 2000 }), delete: yes("Delete it") }, ["id"])),
@@ -46,4 +49,5 @@ Anything that sends, publishes, changes or deletes waits for approval on Moonlig
 For a question about how Moonlight works or how to do something in it, read "guide" first and answer from it in a few lines, with each button and setting named as it is there. If the guide doesn't say, say so and don't guess. When a tool here can do what they ask about, offer to do it.
 Reading never marks a message read. View-once photos stay closed: only the person can open them.
 Some conversations may be left out. A person who can't be found may be one of them.
+To connect Stripe or Cloudflare, read "setup_steps" and do the steps in the person's Chrome for them when you have a tool that controls it. Never open Moonlight's own page there.
 Keys, tokens, pairing codes and passphrases never pass through here.`;

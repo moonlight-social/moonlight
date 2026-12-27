@@ -34,7 +34,7 @@ test("a paid post stays on the seller's computer until Stripe says it is paid", 
   assert.equal(await refused("sk_test_madeupforthistest01"), "Use a restricted key. It starts with rk_");
   assert.equal(await refused(KEY, "xyz"), "Choose a currency");
   assert.equal(await refused("rk_test_madeupbutunknown"), "Stripe doesn't recognise that key");
-  for (const path of ["refunds", "payouts"]) { fake.reaches = [path]; assert.equal(await refused(KEY), "That key can reach refunds or payouts. Set both to none.", path); }
+  for (const [path, why] of [["refunds", "That key can make refunds. Set Charges and Refunds to read."], ["payouts", "That key can reach payouts. Set Payouts to none."]]) { fake.reaches = [path]; assert.equal(await refused(KEY), why); }
   fake.reaches = [];
   fake.lacks = { path: "payment_links", right: "rak_payment_link_write" };
   assert.equal(await refused(KEY), "That key needs payment link set to write");

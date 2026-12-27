@@ -183,11 +183,11 @@ An edit or a deletion reaches you by whichever route is first, and an older copy
 
 A post can have a price, which covers all its photos and videos. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Settings on your computer, under Payments, press "Get a key" for the steps, then "Open Stripe". In Stripe, press "Create secret key" and choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For a shop, also set Products and Prices to write, and Charges to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+1. In Settings on your computer, under Payments, press "Get a key", then "Open Stripe". Stripe's form opens with the permissions filled in. Press "Create key" and copy the key.
 2. Back in Settings, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
 3. In a new post, choose Paywall, then enter a price and a title.
 
-Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
+Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can make refunds or reach payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
 Until someone pays, their computer gets only the title, the price and a preview at most 40 pixels wide. It also learns whether the post is a photo, a video or text, and how many photos and videos a post of several has.
 

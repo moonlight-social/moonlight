@@ -262,7 +262,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
       h("div", { class: "acts" }, h("button", { class: "btn red", text: one.state === "sent" ? "Save" : "Mark as sent" }), one.state === "paid" ? btn("Cancel order", () => turn("leaving", true)) : btn("Cancel", () => turn("sending", false))));
   }
 
-  const getKey = steps({ title: "Get a checkout key", site: "Stripe", page: "https://dashboard.stripe.com/apikeys", label: "Get a key", paste: "Paste key", field: "checkout", list: [["Press ", "Create secret key"], ["Say it's for your own integration"], ["Choose custom permissions, and set only:", null, ["Checkout Sessions: write"]], ["Press ", "Create key"], ["Copy the key"], ["Come back here and paste it"]] });
+  const getKey = steps({ title: "Get a checkout key", site: "Stripe", page: "https://dashboard.stripe.com/apikeys/create?name=Moonlight%20checkout&permissions%5B%5D=rak_checkout_session_write", label: "Get a key", paste: "Paste key", field: "checkout", list: [["Press ", "Create key"], ["Copy the key"], ["Come back here and paste it"]] });
   const working = async (name, run) => { busy = ui.shopBusy = name; again(); const done = await run(); busy = ui.shopBusy = ""; again(); return done; };
   const sec = (title, ...rows) => h("section", { class: "sec" }, h("h2", { class: "soft", text: title }), h("div", { class: "box" }, rows.flat().filter(Boolean)));
   async function start(e) {

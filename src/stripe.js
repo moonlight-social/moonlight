@@ -32,6 +32,7 @@ export function stripeAt(base = "https://api.stripe.com") {
     if (reply.ok) return answer;
     throw new StripeTrouble(reply.status, reply.status === 401 ? "Stripe doesn't recognise that key" : reply.status === 403 ? permission(answer.error?.message) : reply.status === 404 ? "Stripe no longer has that" : "Stripe refused that. Try again.");
   }
+  const refuses = (key, path, form) => ask(key, path, form).then(() => false, (e) => { if (e.status === 403) return true; if (e.status === 400 || e.status === 404) return false; throw e; });
   const allows = (key, path) => ask(key, path).then(() => true, (e) => { if (e.status === 403) return false; throw e; });
   const link = async (key, { price, amount, currency, title, after = "Go back to Moonlight to see the post." }, once) => {
     const { id, url } = await ask(key, "payment_links", {
@@ -50,8 +51,7 @@ export function stripeAt(base = "https://api.stripe.com") {
   const monthly = async (key, { amount, currency, product: of }) => (await ask(key, "prices", { currency, unit_amount: String(amount), "recurring[interval]": "month", product: of })).id;
   const retire = (key, id) => ask(key, `prices/${encodeURIComponent(id)}`, { active: "false" });
   async function needs(key) {
-    const refuses = (path, form) => ask(key, path, form).then(() => false, (e) => { if (e.status === 403) return true; if (e.status === 400 || e.status === 404) return false; throw e; });
-    return [await refuses("products", {}) && "Products: write", await refuses("prices", {}) && "Prices: write", await refuses("subscriptions?limit=1") && "Subscriptions: read"].filter(Boolean);
+    return [await refuses(key, "products", {}) && "Products: write", await refuses(key, "prices", {}) && "Prices: write", await refuses(key, "subscriptions?limit=1") && "Subscriptions: read"].filter(Boolean);
   }
   async function subscription(key, id) {
     if (!isSubscription(id)) throw new StripeTrouble(404, "Stripe no longer has that");
@@ -62,16 +62,16 @@ export function stripeAt(base = "https://api.stripe.com") {
   }
   const cancel = (key, id) => { if (!isSubscription(id)) throw new StripeTrouble(404, "Stripe no longer has that"); return ask(key, `subscriptions/${encodeURIComponent(id)}`, undefined, undefined, "DELETE"); };
   async function check(key, currency) {
-    if (await allows(key, "refunds?limit=1") || await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach refunds or payouts. Set both to none.");
+    if (!(await refuses(key, "refunds", {}))) throw new StripeTrouble(400, "That key can make refunds. Set Charges and Refunds to read.");
+    if (await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach payouts. Set Payouts to none.");
     const made = await link(key, { amount: 100, currency, title: "Moonlight" });
     try {
       if (!isPayPage(made.url)) throw new StripeTrouble(400, "Turn off your custom domain for payment links in Stripe");
       await paid(key, made.id);
     } finally { await turn(key, made.id, false); }
   }
-  const refuses = (key, path, form) => ask(key, path, form).then(() => false, (e) => { if (e.status === 403) return true; if (e.status === 400 || e.status === 404) return false; throw e; });
   async function shopNeeds(key) {
-    return [await refuses(key, "products", {}) && "Products: write", await refuses(key, "prices", {}) && "Prices: write", await refuses(key, "checkout/sessions?limit=1") && "Checkout Sessions: read", await refuses(key, "charges?limit=1") && "Charges: read"].filter(Boolean);
+    return [await refuses(key, "products", {}) && "Products: write", await refuses(key, "prices", {}) && "Prices: write", await refuses(key, "checkout/sessions?limit=1") && "Checkout Sessions: read", await refuses(key, "charges?limit=1") && "Charges and Refunds: read"].filter(Boolean);
   }
   async function checkoutKey(key) {
     if (await allows(key, "refunds?limit=1") || await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach refunds or payouts. Set both to none.");

@@ -5,7 +5,7 @@ description: How Moonlight uses Cloudflare, and which of Cloudflare's own skills
 
 # Moonlight and Cloudflare
 
-Moonlight uses one Cloudflare product, Pages, in the person's own account. It uploads finished files straight to a Pages project. There is no Worker, no build, no repository and no Wrangler file.
+Moonlight uses Cloudflare Pages in the person's own account. It uploads finished files straight to a Pages project. There is no build, no repository and no Wrangler file. A shop adds a checkout script to the same project, and a D1 database that holds each order until the person's computer collects it.
 
 | In Moonlight | In their Cloudflare account |
 |---|---|
@@ -17,9 +17,9 @@ Someone with both a username and a public page can have the page at the username
 
 ## The token
 
-Moonlight needs an API token with one permission, Cloudflare Pages: Edit. "Get a token" in Moonlight opens Cloudflare's form already filled in. The person copies the token from Cloudflare into Moonlight's page themselves. Never ask for it, take it, read it or put it in a command. Some of Cloudflare's skills ask for a token, or run a script or a command that uses one. Don't follow those steps here.
+Moonlight needs an API token with three permissions: Cloudflare Pages: Edit, D1: Edit and Account Settings: Read. D1 holds the orders of a shop. "Get a token" in Moonlight opens Cloudflare's form already filled in. With Chrome tools, make the token for the person as the `setup_steps` tool says. The person copies the token from Cloudflare into Moonlight's page themselves. Never ask for it, take it, read it or put it in a command. Some of Cloudflare's skills ask for a token, or run a script or a command that uses one. Don't follow those steps here.
 
-A token with that one permission can't change DNS records or anything else in the account. Don't suggest a wider one.
+A token with those permissions can't change DNS records. Don't suggest a wider one.
 
 ## Which skill to read
 
@@ -36,7 +36,7 @@ The other skills are for people who write software on Cloudflare. Use one only w
 
 ## Their own domain
 
-The person does these steps in Cloudflare's dashboard, and you guide them one at a time.
+With Chrome tools, do these steps for the person as the `setup_steps` tool says. Without them, guide the person one step at a time in Cloudflare's dashboard.
 
 1. Open Workers & Pages and choose the project Moonlight made.
 2. Open Custom domains and choose Set up a custom domain.

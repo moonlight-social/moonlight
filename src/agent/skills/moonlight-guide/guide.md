@@ -406,12 +406,12 @@ A post can have a price. The buyer pays you through your own Stripe account. Moo
 First, connect Stripe:
 
 1. In Moonlight, on your computer, open Settings and find Payments.
-2. Press "Get a key". The steps show, and "Open Stripe" takes you to Stripe's API keys page.
-3. In Stripe, press "Create secret key", and say it's for your own integration.
-4. Choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. For a shop, also set Products and Prices to write, and Charges to read. Leave everything else at none.
-5. Press "Create key" and copy the key.
-6. Back in Moonlight, paste the key into "Stripe restricted key" and choose GBP, EUR, USD, AUD or CAD.
-7. Press "Save key".
+2. Press "Get a key", then "Open Stripe". Stripe's form opens, already filled in.
+3. Press "Create key" and copy the key.
+4. Back in Moonlight, paste the key into "Stripe restricted key" and choose GBP, EUR, USD, AUD or CAD.
+5. Press "Save key".
+
+The key works for paid posts, tips, subscriptions and a shop. It can't make refunds or reach your payouts. If Stripe's form opens empty, choose custom permissions. Set Payment Links, Products and Prices to write. Set Checkout Sessions, Subscriptions, and Charges and Refunds to read.
 
 A key that starts with `rk_test_` takes no real money, so you can use one to try it.
 
@@ -441,7 +441,7 @@ A Tip button then shows on your profile, posts and stories. People choose 2, 5 o
 
 People can pay you a monthly price to see your posts for subscribers. That price opens every one, including older posts. Subscriptions have not been tried with a real Stripe account yet.
 
-1. Add your Stripe key with the extra permissions for subscriptions, as described in "Sell a post".
+1. Add your Stripe key, as described in "Sell a post".
 2. In Moonlight, open Settings and press "Set up" beside Subscriptions.
 3. Press "Get the link", then "Open Stripe". Stripe's Customer portal settings open.
 4. Check that "Cancel subscription" is on, press "Activate link" and copy the link.
@@ -456,7 +456,7 @@ A new price is for new subscribers only. Turning subscriptions off stops new one
 
 You can sell things you send, such as prints, books and clothes. Anyone with the link to your shop can buy, with or without Moonlight. The money goes to your own Stripe account, and Moonlight takes no share. The shop has been tested with a stand-in for Stripe and Cloudflare, not yet with real accounts.
 
-You need a Stripe key with the extra permissions for a shop, as described in "Sell a post". You also need a public page, as described in "Make a public page".
+You need a Stripe key, as described in "Sell a post". You also need a public page, as described in "Make a public page".
 
 1. On your computer, open Profile and press Shop.
 2. Press "New product". Add up to 4 photos or videos, a name, a price, how many are in stock and the delivery time.
@@ -464,7 +464,7 @@ You need a Stripe key with the extra permissions for a shop, as described in "Se
 4. Choose who can buy it: anyone, your followers or your subscribers. Press Save.
 5. Press Settings at the top of the Shop screen. Fill in your trading name, address, contact details and returns policy. Every buyer sees these.
 6. Press "Add a delivery price". Name it, set the price and choose its countries. You can have five.
-7. Under Payments, press "Get a key" and follow the steps. This is a second Stripe key, for the checkout alone. Set Checkout Sessions to write and nothing else.
+7. Under Payments, press "Get a key" and follow the steps. This is a second Stripe key, for the checkout alone.
 8. Press "Open shop". It lists what becomes public. Press "Open shop" again. If it says your Cloudflare token can't make a shop, press "Get a token" there, paste the new one and press "Open shop".
 
 Your products then show in your followers' Home and on your profile. The shop's web address shows in the shop's Settings, with a button to copy it. To sell only on Moonlight, untick "Sell on the web".
@@ -567,6 +567,8 @@ You are talking to the Moonlight agent. It helps with Cloudflare for your public
 **To approve something:** open "Your AI asks" on Moonlight's page. Each card shows the person, the words, the price and any file. Press Approve or Decline. A request ends after an hour, or when something it is about changes.
 
 **To run your shop:** the AI can read your products, stock and orders. It can ask to add or change a product, change the stock, and mark an order as sent. Each change waits for you. Stripe has its own connector for Claude, which can look up sales and make refunds.
+
+**To have Claude set up Stripe and Cloudflare:** connect Claude to Chrome, then say "Set up Stripe for me", "Set up my shop" or "Get my Cloudflare token". You sign in, and Claude does the rest on Stripe's and Cloudflare's pages. When a key shows, copy it and paste it into Moonlight yourself.
 
 **To send without asking:** turn on "Messages and posts without asking". New messages, posts and stories in words alone then go straight out. Files, edits, deletions and everything else still wait for you.
 

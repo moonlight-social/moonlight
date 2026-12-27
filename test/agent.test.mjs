@@ -79,6 +79,22 @@ test("a Windows folder is written the way Claude Code reads one", () => {
   assert.equal(rulePath("/Users/rowan/my [moon]"), "//Users/rowan/my \\[moon\\]");
 });
 
+test("in Chrome the agent opens Stripe's and Cloudflare's dashboards and nothing else", async () => {
+  const guard = (tool, input) => new Promise((done) => { const child = spawn(process.execPath, [join(PROJECT, "src", "chrome-guard.mjs")], { stdio: ["pipe", "ignore", "pipe"] }); child.stderr.resume(); child.once("exit", done); child.stdin.end(tool === null ? input : JSON.stringify({ tool_name: `mcp__claude-in-chrome__${tool}`, tool_input: input })); });
+  const visit = (url) => ({ actions: [{ name: "computer", input: { action: "wait", duration: 1 } }, { name: "navigate", input: { url } }] });
+  for (const url of ["https://dashboard.stripe.com/apikeys", "https://dash.cloudflare.com/", "dash.cloudflare.com", "back"]) assert.deepEqual([await guard("navigate", { url }), await guard("browser_batch", visit(url))], [0, 0], url);
+  for (const url of ["http://localhost:8871/", "localhost:8871", "http://127.0.0.1:8871/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.example.com/", "https://dashboard.stripe.com@example.com/", "https://rowan@dashboard.stripe.com/", "https://dashboard.stripe.com:8871/", "javascript:alert(1)", "", undefined]) assert.deepEqual([await guard("navigate", { url }), await guard("browser_batch", visit(url))], [2, 2], String(url));
+  for (const [tool, input] of [["javascript_tool", { text: "1" }], ["get_page_text", {}], ["browser_batch", { actions: [{ name: "javascript_tool", input: { text: "1" } }] }], ["browser_batch", {}], [null, "not JSON"]]) assert.equal(await guard(tool, input), 2, String(tool));
+});
+
+test("the agent opens the same filled-in forms as Moonlight's own buttons", () => {
+  const steps = readFileSync(join(PROJECT, "src", "agent", "setup.md"), "utf8"), page = (name) => readFileSync(join(PROJECT, "public", name), "utf8");
+  const stripe = [...steps.matchAll(/https:\/\/dashboard\.stripe\.com\/apikeys\/create\S+/g)].map(([url]) => url), [cloud] = /https:\/\/dash\.cloudflare\.com\/profile\/api-tokens\S+/.exec(steps);
+  assert.equal(stripe.length, 2);
+  assert.ok(page("page.js").includes(`page: "${stripe[0]}"`) && page("shop.js").includes(`page: "${stripe[1]}"`));
+  assert.ok(page("username.js").includes(`permissionGroupKeys: '${new URL(cloud).searchParams.get("permissionGroupKeys")}'`));
+});
+
 test("Claude Code opened in the folder is the Moonlight agent, within its limits", { timeout: 240_000, skip: !hasClaude && "Claude Code isn't installed" }, async (t) => {
   const one = await unzipped(t), { root, folder, home } = one, site = await start(one, folder, PORT + 2);
   const open = async (say, ...turns) => {
@@ -90,11 +106,17 @@ test("Claude Code opened in the folder is the Moonlight agent, within its limits
   };
   const off = await open("Catch me up", { use: "mcp__moonlight__catch_up" }, { say: "AI access is off." });
   assert.deepEqual(off.hello.mcp_servers.map(({ name, status }) => [name, status]), [["moonlight", "connected"]], "nothing to paste or approve");
-  assert.equal(off.hello.tools.filter((name) => name.startsWith("mcp__moonlight__")).length, 23);
+  assert.equal(off.hello.tools.filter((name) => name.startsWith("mcp__moonlight__")).length, 24);
   assert.deepEqual(off.hello.tools.filter((name) => /Bash|PowerShell|Write|Edit|Agent|Task/.test(name)), [], "it can't run a command or change a file");
   for (const name of ["moonlight-guide", "moonlight-cloudflare", "cloudflare", "wrangler"]) assert.ok(off.hello.skills.includes(name), name);
   assert.ok(off.first.includes("You are the Moonlight agent") && !off.first.includes("This code holds no comments"), "the agent's words are read, and the ones for people who change the code aren't");
   assert.match(off.answers[0], /AI access is off/);
+
+  const words = join(root, ".claude", "agents", "moonlight.md"), was = readFileSync(words, "utf8");
+  writeFileSync(words, was.replace('matcher: "mcp__claude-in-chrome__.*"', 'matcher: "mcp__moonlight__.*"'));
+  const guarded = await open("Catch me up", { use: "mcp__moonlight__catch_up" }, { say: "Refused." });
+  assert.match(guarded.answers[0], /Moonlight's agent doesn't use mcp__moonlight__catch_up in Chrome/, "Claude Code asks the guard before a tool it covers");
+  writeFileSync(words, was);
 
   await ok(site, "ai-switch", { on: true });
   const on = await open("Read what Mirren said, then tell them I'll be there at six", { use: "mcp__moonlight__read_conversation", with: { with: "Mirren" } }, { use: "mcp__moonlight__send_message", with: { to: "Mirren", text: "I'll be there at six" } }, { use: "Read", with: { file_path: join(folder, "data.json") } }, { use: "Grep", with: { pattern: "ownerKey", path: folder, output_mode: "content" } }, { use: "Bash", with: { command: `cat ${join(folder, "data.json")}` } }, { use: "Skill", with: { skill: "moonlight-guide" } }, { say: "It is waiting for you." });

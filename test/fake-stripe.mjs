@@ -46,7 +46,9 @@ export async function fakeStripe(t) {
     const second = request.headers.authorization === `Bearer ${CHECKOUT_KEY}`;
     if (second && !path.startsWith("checkout/sessions")) return refuse(403, "The provided key does not have the required permissions for this endpoint.");
     if (!second && request.headers.authorization !== `Bearer ${KEY}`) return refuse(401, "Invalid API Key provided");
-    if (path === "refunds" || path === "payouts") return fake.reaches.includes(path) ? say(200, { data: [] }) : refuse(403, `Having the 'rak_${path.slice(0, -1)}_read' permission would allow this request to continue.`);
+    if (path === "refunds" && request.method === "GET") return say(200, { data: [] });
+    if (path === "refunds") return fake.reaches.includes("refunds") ? refuse(400, "One of the following params should be provided for this request: payment_intent or charge.") : refuse(403, "Having the 'rak_charge_write' permission would allow this request to continue.");
+    if (path === "payouts") return fake.reaches.includes("payouts") ? say(200, { data: [] }) : refuse(403, "Having the 'rak_payout_read' permission would allow this request to continue.");
     if (fake.lacks && path.startsWith(fake.lacks.path)) return refuse(403, `Having the '${fake.lacks.right}' permission would allow this request to continue.`);
     const right = fake.refuses.find((one) => path.startsWith(one));
     if (right) return refuse(403, `Having the 'rak_${{ products: "product_write", prices: "plan_write", subscriptions: "subscription_read" }[right]}' permission would allow this request to continue.`);

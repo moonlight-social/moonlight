@@ -26,7 +26,7 @@ export function makeAgentFolder({ root, folder, account = folder }) {
     placed.push(name);
   }
   putJson(list, { skills: placed });
-  put(join(own, "agents", `${AGENT}.md`), readFileSync(join(MADE, "moonlight.md"), "utf8"));
+  put(join(own, "agents", `${AGENT}.md`), readFileSync(join(MADE, "moonlight.md"), "utf8").replace("command: NODE", () => `command: ${JSON.stringify(nodeNow())}`).replace("args: [GUARD]", () => `args: [${JSON.stringify(join(root, "src", "chrome-guard.mjs"))}]`));
   put(join(own, "CLAUDE.md"), readFileSync(join(MADE, "CLAUDE.md"), "utf8"));
   putJson(settings, {
     ...kept, agent: kept.agent ?? AGENT, enabledMcpjsonServers: withAll(kept.enabledMcpjsonServers, AGENT),
