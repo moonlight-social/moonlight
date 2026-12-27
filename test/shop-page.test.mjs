@@ -75,6 +75,10 @@ const PAID = hands(`
   return { kept: localStorage.getItem("basket"), face: await loaded(document.querySelector(".ring img")), basket: Boolean(document.querySelector(".basket .ico")), moon: Boolean(document.querySelector("footer svg")), wide: wide() };
 `);
 const FRONT = hands(`const cover = await find(() => document.querySelector(".cover")); await cover.decode(); return { cover: cover.naturalWidth > 0, wide: wide() };`);
+const COLOUR = hands(`
+  await press("Profile"); await press("Shop"); await press("Settings", document.querySelector(".main")); const choose = async (colour) => { const box = await find(() => document.querySelector("#shop-colour")); box.value = colour; box.dispatchEvent(new Event("change", { bubbles: true })); };
+  await choose("#ffd400"); await press("Reset"); const back = await find(() => { const box = document.querySelector("#shop-colour"); return box?.value === "#d81f4a" && box.value; }); await choose("#1f6f54"); await button("Reset"); return { back, wide: wide() };
+`);
 
 test("a person sets up a shop, sells in the app and on the web, and sends an order, all from the pages", { timeout: 300_000 }, async (t) => {
   const stripe = await fakeStripe(t), cloud = await fakeCloudflare(t);
@@ -106,7 +110,9 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   assert.deepEqual(await phone(`${shop}/shop/basket`, BASKET), { total: "£53.50", asked: [200, true], busy: true, wide: false });
   const look = readFileSync(join(import.meta.dirname, "..", "public", "favicon.png"));
   for (const kind of ["photo", "cover"]) assert.ok((await rowan.do(kind, look, "image/png")).ok);
+  assert.deepEqual(await phone(page(rowan), COLOUR), { back: "#d81f4a", wide: false });
   await until(async () => (await (await fetch(`${shop}/shop/`)).text()).includes('class="cover"'), "the seller's own pictures reach the shop", 60);
+  await until(async () => (await (await fetch(`${shop}/shop/`)).text()).includes("--red:#1f6f54"), "the shop wears the seller's colour", 60);
   assert.deepEqual(await phone(`${shop}/shop/`, FRONT), { cover: true, wide: false });
   assert.deepEqual(await phone(`${shop}/shop/basket`, KEPT), ["bought", [[2, "Low tide print", "A4", false]]]);
   assert.deepEqual(await phone(`${shop}/shop/paid`, PAID), { kept: null, face: true, basket: true, moon: true, wide: false });

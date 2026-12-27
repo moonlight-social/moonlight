@@ -281,11 +281,18 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
       h("li", {}, ico("globe"), h("span", { text: "Anyone can see your trading name, address and contact details" })), h("li", {}, ico("photo"), h("span", { text: "Anyone can see your profile photo and cover" })), h("li", {}, ico("key"), h("span", { text: "Your checkout key is kept in your Cloudflare account" })), h("li", {}, ico("person"), h("span", { text: "Stripe keeps web buyers' names and addresses" }))),
       wrong(), h("form", { onsubmit: start }, now.renew ? token() : null, h("button", { class: "btn red big", disabled: now.busy, text: now.busy ? "Opening…" : "Open shop" })))] }, "Open your shop");
   }
+  function picking({ target }) {
+    target.dataset.picking = "1";
+    const done = () => { if (!target.dataset.picking) return; delete target.dataset.picking; again(); };
+    for (const end of ["change", "blur"]) target.addEventListener(end, done, { once: true });
+    setTimeout(done, 60_000);
+  }
   function status() {
     const m = mine(), missing = m.missing;
     return sec("Shop", h("div", {}, two(m.live ? "Open" : m.on ? "Opening…" : "Closed", m.trouble || (!m.on && missing.length ? `Still to add: ${missing.join(", ")}` : null)), m.on ? btn(busy === "closing" ? "Closing…" : "Close shop", () => busy || working("closing", () => act("shop-open", { on: false }))) : h("button", { type: "button", class: "btn red", disabled: missing.length > 0, onclick: askOpen, text: "Open shop" })),
       m.address ? h("div", {}, h("a", { class: "grow any", href: m.address, target: "_blank", rel: "noopener noreferrer", text: m.address.slice(8) }), copyKey(m.address)) : null,
-      m.on ? h("label", {}, two("Sell on the web"), h("input", { type: "checkbox", checked: m.web, onchange: (e) => act("shop-web", { on: e.target.checked }) })) : null);
+      m.on ? h("label", {}, two("Sell on the web"), h("input", { type: "checkbox", checked: m.web, onchange: (e) => act("shop-web", { on: e.target.checked }) })) : null,
+      m.web ? h("div", {}, h("label", { class: "grow", for: "shop-colour" }, two("Web shop colour")), m.ownColour ? btn("Reset", () => act("shop-colour", { colour: null })) : null, h("input", { type: "color", id: "shop-colour", value: m.colour, onclick: picking, onchange: (e) => act("shop-colour", { colour: e.target.value }) })) : null);
   }
   function details() {
     const held = mine().details;

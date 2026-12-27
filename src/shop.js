@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { COUNTRIES, countryName } from "../public/countries.js";
 import { saveCsv, readBackup, writeBackup } from "./shop-files.js";
+import { isColour, RED } from "./shop-colour.js";
 import { drawShop } from "./shop-page.js";
 import { openStore } from "./shop-store.js";
 import { CURRENCIES, isBasketPage, PRICE_MAX, StripeTrouble, tidyPrice } from "./stripe.js";
@@ -492,8 +493,9 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       kept: kept.filter((row) => ["since", "dropped"].includes(row.name)).map(({ name, value }) => { const given = JSON.parse(text(value, 1_000_000)); return { name, value: JSON.stringify(name === "since" ? whole(given) : (Array.isArray(given) ? given : broken()).filter(isId)) }; }),
     };
   }
-  function soundShop({ details, rates, keep, currency }) {
+  function soundShop({ details, rates, keep, currency, colour }) {
     return {
+      ...(isColour(colour) && { colour }),
       details: Object.fromEntries(DETAILS.map(([name, most]) => [name, clip(details?.[name], most)]).filter(([, value]) => value)), keep: Number.isInteger(keep) && keep >= LEAST_KEPT && keep <= MOST_KEPT ? keep : 90, currency: Object.hasOwn(CURRENCIES, currency) ? currency : null,
       rates: (Array.isArray(rates) ? rates : []).slice(0, RATES).filter((rate) => flat(rate?.name, LABEL) && Number.isInteger(rate.amount) && rate.amount >= 0 && rate.amount <= PRICE_MAX && Array.isArray(rate.countries)).map((rate) => ({ id: isId(rate.id) ? rate.id : randomUUID(), name: flat(rate.name, LABEL), amount: rate.amount, countries: rate.countries.filter((code) => COUNTRIES.includes(code)) })),
     };
@@ -532,6 +534,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     },
     "shop-open": ({ on }) => open(on === true),
     "shop-web": async ({ on }) => { set().web = on === true; await changed(); },
+    "shop-colour": async ({ colour }) => { if (colour !== null && !isColour(colour)) refuse(400, "Choose a colour"); if (colour === null || colour === RED) delete set().colour; else set().colour = colour; await changed(); cloud?.soon(); },
     "shop-keep": ({ days }) => { if (!Number.isInteger(days) || days < LEAST_KEPT || days > MOST_KEPT) refuse(400, "Choose from 1 to 3,650 days"); set().keep = days; save(); forget(); },
     "product-save": saveProduct,
     "product-delete": ({ id }) => deleteProduct(id),
@@ -571,7 +574,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     "shop-backup": async ({ passphrase }) => {
       const words = typeof passphrase === "string" ? passphrase : "";
       if (words.length < 12) refuse(400, "Use at least 12 characters");
-      const saved = await writeBackup({ passphrase: words, downloads, mediaDir, rows: store.everything(), shop: { details: data.shop?.details ?? {}, rates: data.shop?.rates ?? [], keep: data.shop?.keep ?? 90, currency: data.shop?.currency } });
+      const saved = await writeBackup({ passphrase: words, downloads, mediaDir, rows: store.everything(), shop: { details: data.shop?.details ?? {}, rates: data.shop?.rates ?? [], keep: data.shop?.keep ?? 90, currency: data.shop?.currency, colour: data.shop?.colour } });
       set().backed = Date.now();
       save(); show();
       return { saved };
@@ -586,6 +589,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
         if (!Object.keys(now.details).length) now.details = kept.details;
         if (!now.rates.length) Object.assign(now, { rates: kept.rates, currency: kept.currency });
         if (now.keep === 90) now.keep = kept.keep;
+        if (kept.colour) now.colour ??= kept.colour;
         now.backed ??= Date.now();
         synced = 0;
       } finally { uploaded.delete(file); rmSync(from, { force: true }); }
@@ -597,7 +601,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
 
   return {
     owns: (action) => Object.hasOwn(actions, action),
-    act: async (action, ask) => { const run = async () => json((await actions[action](ask)) ?? undefined); return /^(product-|shop-(look|details|rates|key|open|web|import|restore)|order-cancel)/.test(action) ? inTurn(run) : run(); },
+    act: async (action, ask) => { const run = async () => json((await actions[action](ask)) ?? undefined); return /^(product-|shop-(look|details|rates|key|open|web|colour|import|restore)|order-cancel)/.test(action) ? inTurn(run) : run(); },
     media: () => products.flatMap((product) => product.media),
     mediaOf: (id) => products.flatMap((product) => product.media).find((m) => m.id === id),
     mediaFor: (key, id) => (isOn() ? listed().filter((product) => product.who !== "subscribers" || subscribes(key)).flatMap((product) => product.media).find((m) => m.id === id) : undefined),
@@ -615,7 +619,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     waits: (key) => store.owes(key, Date.now() - HELD - MINUTE),
     web(address) {
       if (!isOn() || !data.shop.db) return null;
-      return drawShop({ address, name: data.shop.details.name, details: data.shop.details, currency: data.shop.currency, rates: data.shop.rates, products: listed().filter((product) => product.who === "anyone").map(carried), photo: data.photoType ? { id: data.photoId, type: data.photoType, from: join(folder, "photo") } : null, cover: data.coverType ? { id: data.coverId, type: data.coverType, from: join(folder, "cover") } : null, mediaDir, bind: { db: data.shop.db, secrets: { STRIPE_KEY: data.shop.key, OWNER: data.shop.owner } } });
+      return drawShop({ address, colour: data.shop.colour, name: data.shop.details.name, details: data.shop.details, currency: data.shop.currency, rates: data.shop.rates, products: listed().filter((product) => product.who === "anyone").map(carried), photo: data.photoType ? { id: data.photoId, type: data.photoType, from: join(folder, "photo") } : null, cover: data.coverType ? { id: data.coverId, type: data.coverType, from: join(folder, "cover") } : null, mediaDir, bind: { db: data.shop.db, secrets: { STRIPE_KEY: data.shop.key, OWNER: data.shop.owner } } });
     },
     up(address) {
       if (!data.shop?.on) return;
@@ -637,7 +641,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       return {
         moves, baskets: Object.fromEntries(store.keptUnder("basket ")), paying: paying(), bought: store.held("bought"), boughtNew: store.unreadIn("bought"),
         mine: shop || products.length || data.pay ? {
-          on: shop?.on === true, live: Boolean(shop?.on && shop.live && shop.pushed), web: shop?.web !== false, details: shop?.details ?? {}, rates: shop?.rates ?? [], hasKey: Boolean(shop?.key), missing: missing(), keep: shop?.keep ?? 90, trouble, address: shop?.on && shop.address ? `${shop.address}/shop/` : null,
+          on: shop?.on === true, live: Boolean(shop?.on && shop.live && shop.pushed), web: shop?.web !== false, colour: shop?.colour ?? RED, ownColour: Boolean(shop?.colour), details: shop?.details ?? {}, rates: shop?.rates ?? [], hasKey: Boolean(shop?.key), missing: missing(), keep: shop?.keep ?? 90, trouble, address: shop?.on && shop.address ? `${shop.address}/shop/` : null,
           currency: data.pay?.currency ?? shop?.currency ?? null, backup: newest > 0 && Date.now() - (shop?.backed ?? 0) > BACKUP_OLD && newest > (shop?.backed ?? 0), sold: store.held("sold"), unread: store.unreadIn("sold"),
           products: products.map(({ id, at, name, text, delivery, who, on, media, options }) => ({ id, at, name, text, delivery, who, on: on === true, media, options: options.map(({ id: option, label, amount, room, gone }) => ({ id: option, label, amount, room, ...(gone && { gone: true }) })) })),
         } : null,

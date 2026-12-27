@@ -129,6 +129,12 @@ describe("the shop", { concurrency: 4 }, () => {
     const [a4, a3] = goods(rowan, "Print").options, [mug] = goods(rowan, "Mug").options;
     for (const [path, words] of [["/", "/shop/"], [`/shop/${goods(rowan, "Print").id}`, "Low tide at dawn"], ["/shop/basket", "Basket"], ["/shop/paid", "Thank you"]]) { const { status, text } = await shop.page(path); assert.ok(status === 200 && text.includes(words), path); }
     assert.ok((await shop.page("/shop/")).text.includes(DETAILS.returns), "the seller's details are on the page");
+    const painted = async (colour) => { const { text } = await shop.page("/shop/"), stroke = await shop.page("/shop/stroke.svg"); return [text.includes(`--red:${colour}`), stroke.text.includes(colour)].every(Boolean); };
+    assert.deepEqual(await said(await call(rowan.site, "shop-colour", { colour: "red;}" })), [400, "Choose a colour"]);
+    await rowan.do("shop-colour", { colour: "#1f6f54" });
+    await until(() => painted("#1f6f54"), "the shop wears the seller's colour", 30);
+    await rowan.do("shop-colour", { colour: null });
+    await until(() => painted("#d81f4a"), "the shop is red again", 30);
     assert.deepEqual((await shop.stock()).items, { [a4.id]: { amount: 2500, left: 4 }, [a3.id]: { amount: 4000, left: 10 }, [mug.id]: { amount: 1200, left: 5 } });
 
     await rowan.stop();

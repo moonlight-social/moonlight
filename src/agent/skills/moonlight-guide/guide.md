@@ -469,6 +469,8 @@ You need a Stripe key, as described in "Sell a post". You also need a public pag
 
 Your products then show in your followers' Home and on your profile. The shop's web address shows in the shop's Settings, with a button to copy it. To sell only on Moonlight, untick "Sell on the web".
 
+**To give your web shop your own colour:** in its Settings, press the colour beside "Web shop colour" and choose one. Buttons, links and brush strokes change to it, and the words on them stay easy to read. "Reset" brings back Moonlight's red.
+
 Your shop on the web takes orders while your computer is off. Someone buying on Moonlight needs your computer to be online.
 
 **Products you already have in Stripe:** press "Add from Stripe" on the Products screen and choose them. A price or name you change in Stripe changes in Moonlight too.

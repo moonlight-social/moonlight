@@ -1374,7 +1374,7 @@ function render() {
   drawGetting();
   if (playing && s?.call) viewer.close();
   const now = JSON.stringify([s && { ...s, getting: 0, update: Boolean(s.update) }, route, ui, lost, gate]);
-  if (now === last) return;
+  if (now === last || app.querySelector("[data-picking]")) return;
   const video = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
   if (video) return void video.addEventListener("pause", render, { once: true });
   last = now;
