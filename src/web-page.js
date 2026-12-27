@@ -7,6 +7,9 @@ import { PAGE_FILE_MAX } from "./cloudflare.js";
 import { LIST_FILE, writeList } from "./page-list.js";
 
 export const HOME = "https://mymoonlight.social";
+const MOON = readFileSync(join(import.meta.dirname, "..", "public", "icon.svg"), "utf8").replace(/<rect[^>]*>/, "").replace('fill="#ecedef"', 'fill="currentColor"').replace("<svg ", '<svg width="20" height="20" aria-hidden="true" ');
+export const MADE = `<a class="made" href="${HOME}">${MOON}Made with Moonlight</a>`;
+export const faceName = (kind, { id, type }) => `${kind}-${id}.${ENDS[type]}`;
 const ENDS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm" };
 const PRIVATE_CODE = /^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){3}$/;
 const HEADERS = `/*
@@ -33,6 +36,7 @@ h1,h2{color:var(--ink);font-family:var(--serif);line-height:1.12}h1{font-size:cl
 .btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:12px;background:var(--red);color:#fff;font-weight:600;text-decoration:none}.btn:hover{background:#c0173f}
 article img,article video{width:100%;max-height:80vh;object-fit:contain;background:var(--deep)}
 article div{padding:16px 20px 18px;display:grid;gap:8px}article p{white-space:pre-wrap}time,.soft,footer{color:var(--soft);font-size:15px}
+.made{display:inline-flex;align-items:center;gap:7px;color:inherit;text-decoration:none}.made:hover{color:var(--ink)}
 .paid div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:20px}.paid h2{flex:1 1 200px}.paid span{font-size:19px;font-weight:600;color:var(--ink)}`;
 
 function openPost(post) {
@@ -58,7 +62,7 @@ ${body}
 
 export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, address = "", whole = true, card, shop = null }) {
   const open = whole ? data.posts.filter((post) => post.public === true && !tooLarge(post)) : [], posts = open.map(openPost), shown = whole || data.username.shown;
-  const called = shown ? data.name : "", handle = handleOf(card?.names[0]), name = safe(called || handle || "Moonlight"), about = shown ? data.page.text : "", photo = shown && data.photoType ? `photo-${data.photoId}.${ENDS[data.photoType]}` : null;
+  const called = shown ? data.name : "", handle = handleOf(card?.names[0]), name = safe(called || handle || "Moonlight"), about = shown ? data.page.text : "", photo = shown && data.photoType ? faceName("photo", { id: data.photoId, type: data.photoType }) : null;
   const topics = !whole ? [] : data.topics.filter((topic) => topic.on === true && !PRIVATE_CODE.test(topic.word)).map((topic) => topic.word);
   const shot = posts.flatMap((post) => post.media ?? []).find((m) => !isFilm(m.type)), picture = shot ? nameFor(shot) : photo, link = address && `${address}/`;
   const words = safe((about || posts.find((post) => post.text)?.text || (whole ? `${data.name}'s posts on Moonlight` : `${handle} on Moonlight`)).replace(/\s+/g, " ").slice(0, 200));
@@ -73,7 +77,7 @@ export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, addr
     `<section class="find"><h2>${whole ? "Follow" : "Find"} me on Moonlight</h2><p class="soft">${handle ? `Search for ${handle}` : "Paste this page's address into Search"}</p>${topics.length ? `<p class="soft">Or search for</p><ul>${topics.map((word) => `<li>${safe(word)}</li>`).join("")}</ul>` : ""}<a class="btn" href="${HOME}">Get Moonlight</a></section>`,
     shop && `<p><a class="btn" href="/shop/">Shop</a></p>`,
     ...posts.map(drawPost),
-    `<footer>Made with <a href="${HOME}">Moonlight</a></footer>`,
+    `<footer>${MADE}</footer>`,
   ].filter(Boolean).join("\n");
   const html = shell(name, head, body), lost = shell("Not found", "", `<h1>Not found</h1><p><a href="/">${name}</a></p>`);
   const written = (file, text) => ({ name: file, type: "text/html; charset=utf-8", read: () => Buffer.from(text) });

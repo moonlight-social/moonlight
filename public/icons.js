@@ -112,18 +112,19 @@ export function ico(name, size = 22) {
 export const moon = (kind, size) => ico(`moon-${kind}`, size);
 
 let last = null, count = 0;
-function draw(icon, gone) {
+function draw(icon, gone, pace = 1) {
   if (icon.dataset.wet || gone > DRAW) return;
   icon.dataset.wet = "1";
-  const svg = icon.firstElementChild, rest = svg.innerHTML, strokes = strokesOf(icon.dataset.drawing), each = DRAW / (strokes.length + 1);
+  const svg = icon.firstElementChild, rest = svg.innerHTML, strokes = strokesOf(icon.dataset.drawing), each = DRAW * pace / (strokes.length + 1);
   svg.innerHTML = strokes.map((x, i) => {
     const begin = `animation-delay:${Math.round(i * each - gone)}ms;animation-duration:${Math.round(each * 2)}ms`;
     if (!x.line) return `<path class="lit" style="${begin}"${x.star ? ' fill="var(--star,#d81f4a)"' : ""} d="${x.shape}"/>`;
     const id = `wet-${++count}`;
     return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><path class="wet" style="${begin}" pathLength="1" fill="none" stroke="#fff" stroke-width="${x.thick + 1.6}" d="${x.line}"/></mask><path mask="url(#${id})" d="${x.shape}"/>`;
   }).join("");
-  setTimeout(() => { svg.innerHTML = rest; delete icon.dataset.wet; }, LAST - gone);
+  setTimeout(() => { svg.innerHTML = rest; delete icon.dataset.wet; }, LAST * pace - gone);
 }
+export const paint = (icon, pace) => { if (!still.matches) draw(icon, 0, pace); };
 function spark({ x, y, size, pale }) {
   const e = document.createElement("span");
   e.className = "spark";

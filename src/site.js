@@ -351,6 +351,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   for (const [at, gone] of Object.entries(data.left)) if (typeof gone === "string") { delete data.left[at]; data.left[`${gone}:${at}`] = { host: gone, id: at }; }
   for (const person of [...Object.values(data.people ?? {}), ...Object.values(data.blocked)]) if (person.name) person.name = flat(person.name, 40);
   if (data.photoType) data.photoId ??= randomBytes(6).toString("base64url");
+  if (data.coverType) data.coverId ??= randomBytes(6).toString("base64url");
   const mediaDir = join(folder, "media"), keptDir = join(folder, "kept"), saidDir = join(folder, "said"), faceDir = join(folder, "faces"), groupDir = join(folder, "groups");
   for (const dir of [mediaDir, keptDir, saidDir, faceDir, groupDir]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const keptOf = (key) => join(keptDir, hashOf(key)), saidOf = (key) => join(saidDir, hashOf(key)), faceOf = (key) => join(faceDir, hashOf(key)), groupFile = (id) => join(groupDir, hashOf(id));
@@ -1793,7 +1794,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       if (!PHOTO_TYPES.includes(type) || !body.length || body.length > PHOTO_MAX) throw new Refusal(400, "Choose a JPEG, PNG or WebP of up to 1 MB");
       writeFileSync(action === "photo" ? photoFile : coverFile, body, { mode: 0o600 });
       data[action === "photo" ? "photoType" : "coverType"] = type;
-      if (action === "photo") { data.photoId = randomBytes(6).toString("base64url"); helloAll(); }
+      data[action === "photo" ? "photoId" : "coverId"] = randomBytes(6).toString("base64url");
+      if (action === "photo") helloAll();
     } else if (action.startsWith("username-")) {
       const given = await names.act(action, JSON.parse(body.toString() || "{}"), { follow: reader.follow, askCloud }), held = data.username.held[0];
       if (given) { save(); show(); return given.bytes ? given : { type: "application/json", bytes: JSON.stringify(given) }; }
@@ -2040,7 +2042,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         share.renamed();
         helloAll();
       } else if (action === "photo-remove") { rmSync(photoFile, { force: true }); delete data.photoType; delete data.photoId; helloAll(); }
-      else if (action === "cover-remove") { rmSync(coverFile, { force: true }); delete data.coverType; }
+      else if (action === "cover-remove") { rmSync(coverFile, { force: true }); delete data.coverType; delete data.coverId; }
       else if (action === "page-save") {
         const text = clip(ask.text, ABOUT), words = ask.topics === undefined ? null : wordsOf(ask.topics), on = ask.search === true || data.topics.some((t) => t.on);
         if (ask.name !== undefined && !flat(ask.name, 40)) throw new Refusal(400, "Give a name");

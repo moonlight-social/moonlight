@@ -615,7 +615,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     waits: (key) => store.owes(key, Date.now() - HELD - MINUTE),
     web(address) {
       if (!isOn() || !data.shop.db) return null;
-      return drawShop({ address, name: data.shop.details.name, details: data.shop.details, currency: data.shop.currency, rates: data.shop.rates, products: listed().filter((product) => product.who === "anyone").map(carried), photo: data.photoType ? data.photoId : null, mediaDir, bind: { db: data.shop.db, secrets: { STRIPE_KEY: data.shop.key, OWNER: data.shop.owner } } });
+      return drawShop({ address, name: data.shop.details.name, details: data.shop.details, currency: data.shop.currency, rates: data.shop.rates, products: listed().filter((product) => product.who === "anyone").map(carried), photo: data.photoType ? { id: data.photoId, type: data.photoType, from: join(folder, "photo") } : null, cover: data.coverType ? { id: data.coverId, type: data.coverType, from: join(folder, "cover") } : null, mediaDir, bind: { db: data.shop.db, secrets: { STRIPE_KEY: data.shop.key, OWNER: data.shop.owner } } });
     },
     up(address) {
       if (!data.shop?.on) return;

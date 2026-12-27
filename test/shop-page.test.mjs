@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -63,6 +65,16 @@ const BASKET = hands(`
   await put(await find(() => document.querySelector("[name=country]")), "GB"); const total = document.querySelector(".total").textContent, pay = await find(() => { const b = all("button").find((one) => one.textContent === "Pay"); return b && !b.disabled && b; });
   pay.click(); await find(() => asked.length === 2); return { total, asked, busy: all("button").some((one) => one.textContent === "Opening Stripe…"), wide: wide() };
 `);
+const KEPT = hands(`
+  let kept; Storage.prototype.setItem = (name, value) => { kept = [name, JSON.parse(value).map((line) => [line.count, line.name, line.label, Boolean(line.picture)])]; throw new Error("stay"); };
+  const pay = await find(() => { const b = all("button").find((one) => one.textContent === "Pay"); return b && !b.disabled && b; }); pay.click(); await find(() => kept); return kept;
+`);
+const PAID = hands(`
+  await find(() => document.querySelector(".done.lands .tick .ico")); const { ico } = await import("/shop/icons.js");
+  const loaded = async (img) => { await img.decode(); return img.naturalWidth > 0; };
+  return { kept: localStorage.getItem("basket"), face: await loaded(document.querySelector(".ring img")), basket: Boolean(document.querySelector(".basket .ico")), moon: Boolean(document.querySelector("footer svg")), wide: wide() };
+`);
+const FRONT = hands(`const cover = await find(() => document.querySelector(".cover")); await cover.decode(); return { cover: cover.naturalWidth > 0, wide: wide() };`);
 
 test("a person sets up a shop, sells in the app and on the web, and sends an order, all from the pages", { timeout: 300_000 }, async (t) => {
   const stripe = await fakeStripe(t), cloud = await fakeCloudflare(t);
@@ -81,6 +93,7 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   const buying = phone(page(mirren), BUYER);
   buying.catch(() => {});
   await until(() => stripe.newestBasket()?.status === "open", "a checkout is made", 60).catch(async (e) => { await buying; throw e; });
+  await new Promise((done) => setTimeout(done, 1500));
   stripe.payBasket(stripe.newestBasket());
   assert.deepEqual(await buying, { order: ["Low tide print, A3", "Harbour mug"], kept: "Mirren Vale", total: true, wide: false });
   assert.deepEqual(await phone(page(rowan), SENDER), { badge: true, near: true, wide: false });
@@ -91,5 +104,10 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   const shop = cloud.origin(HOST), print = mine().products.find((one) => one.name === "Low tide print").id;
   assert.deepEqual(await phone(`${shop}/shop/${print}`, WEB), { price: "£25", badge: "2", link: "/shop/basket", wide: false });
   assert.deepEqual(await phone(`${shop}/shop/basket`, BASKET), { total: "£53.50", asked: [200, true], busy: true, wide: false });
-  assert.equal(await phone(`${shop}/shop/paid`, async () => { await new Promise((r) => setTimeout(r, 300)); return localStorage.getItem("basket"); }), null);
+  const look = readFileSync(join(import.meta.dirname, "..", "public", "favicon.png"));
+  for (const kind of ["photo", "cover"]) assert.ok((await rowan.do(kind, look, "image/png")).ok);
+  await until(async () => (await (await fetch(`${shop}/shop/`)).text()).includes('class="cover"'), "the seller's own pictures reach the shop", 60);
+  assert.deepEqual(await phone(`${shop}/shop/`, FRONT), { cover: true, wide: false });
+  assert.deepEqual(await phone(`${shop}/shop/basket`, KEPT), ["bought", [[2, "Low tide print", "A4", false]]]);
+  assert.deepEqual(await phone(`${shop}/shop/paid`, PAID), { kept: null, face: true, basket: true, moon: true, wide: false });
 });
