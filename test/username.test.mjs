@@ -313,6 +313,10 @@ describe("looking someone up", { concurrency: true }, () => {
     await look(mirren, "@rowan", "away");
     fake.down = false;
     await look(mirren, "@rowan");
+    let missed = 0;
+    fake.swaps.set(`${host("rowan")}/moonlight.json`, (response) => { missed++; fake.swaps.delete(`${host("rowan")}/moonlight.json`); response.writeHead(404).end(); });
+    await look(mirren, "@rowan");
+    assert.equal(missed, 1, "a page that is missing once is asked again");
   });
 
   test("a name that changes hands is told, and people stay with the person they met", { timeout: 1_200_000 }, async (t) => {

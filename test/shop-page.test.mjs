@@ -43,7 +43,7 @@ const BUYER = hands(`
   for (const [name, value] of [["name", "Mirren Vale"], ["line1", "4 Quay"], ["city", "Leith"], ["postcode", "EH6 6AA"]]) await put(await at(name), value);
   await press("Seller and returns"); await says("1 Made Up Lane"); const kept = (await at("name")).value, total = all(".sum")[0].innerText;
   (await find(() => all("button", top()).find((b) => b.textContent.startsWith("Pay")))).click();
-  await says("Waiting for payment"); await says("Order placed"); await press("View order"); await says("Rowan Prints");
+  await says("Waiting for payment"); await says("Order placed"); await press("View order"); await find(() => all("h1").some((one) => one.textContent.startsWith("Order ")), "the order itself"); await says("Rowan Prints");
   return { order, kept, total: total.includes("£95.50"), wide: wide() };
 `);
 const SENDER = hands(`
@@ -69,6 +69,11 @@ const KEPT = hands(`
   let kept; Storage.prototype.setItem = (name, value) => { kept = [name, JSON.parse(value).map((line) => [line.count, line.name, line.label, Boolean(line.picture)])]; throw new Error("stay"); };
   const pay = await find(() => { const b = all("button").find((one) => one.textContent === "Pay"); return b && !b.disabled && b; }); pay.click(); await find(() => kept); return kept;
 `);
+const STRANGER = hands(`
+  await press("Search"); await put(await find(() => document.querySelector("[data-keep=topic]")), "@rowan"); document.querySelector("[data-keep=topic]").form.requestSubmit();
+  const link = await find(() => all(".topic.username a.btn")[0], "the Shop link"); return { words: named(link), link: link.href, asks: all(".topic.username button").some((b) => named(b) === "Ask to connect"), wide: wide() };
+`);
+const PROFILE = hands(`await press("Profile"); (await find(() => all(".main button").find((b) => /^1\\s*Following/.test(b.textContent)), "the tally")).click(); (await find(() => all(".contact .who")[0], "the seller")).click(); const link = await find(() => all(".card a.btn")[0], "the Shop link"); return { words: named(link), link: link.href, wide: wide() };`);
 const PAID = hands(`
   await find(() => document.querySelector(".done.lands .tick .ico")); const { ico } = await import("/shop/icons.js");
   const loaded = async (img) => { await img.decode(); return img.naturalWidth > 0; };
@@ -88,7 +93,8 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   await rowan.do("pay-key", { key: KEY, currency: "gbp" });
   cloud.tokens.set("older-token-with-no-database", "edit");
   cloud.noD1.add("older-token-with-no-database");
-  await rowan.do("web-on", { token: "older-token-with-no-database", name: "moonlight-rowan" });
+  await rowan.do("username-reserve", { name: "rowan", token: "older-token-with-no-database" });
+  await rowan.do("web-on", {});
   assert.deepEqual(await open(page(rowan), SELLER), { chosen: true, listed: true, warned: true, wide: false });
   const mine = () => rowan.site.view().shop.mine, photo = (await (await rowan.do("media", randomBytes(9000), "image/jpeg")).json()).id;
   await rowan.do("product-save", { name: "Harbour mug", text: "", delivery: "2 days", media: [photo], options: [{ amount: 1200, room: 5 }] });
@@ -101,6 +107,8 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   stripe.payBasket(stripe.newestBasket());
   assert.deepEqual(await buying, { order: ["Low tide print, A3", "Harbour mug"], kept: "Mirren Vale", total: true, wide: false });
   assert.deepEqual(await phone(page(rowan), SENDER), { badge: true, near: true, wide: false });
+  const stranger = await make("Fergus", { page: { title: "", text: "Boatbuilder" }, topics: [] }), at = `https://${HOST}/shop/`;
+  assert.deepEqual(await phone(page(stranger), STRANGER), { words: "Shop", link: at, asks: true, wide: false }, "a stranger reaches the shop without connecting");
   const orders = await (await call(mirren.site, "shop-orders", { side: "bought" })).json();
   await until(async () => (await (await call(mirren.site, "shop-orders", { side: "bought" })).json()).orders[0].track === "RM123", "the buyer sees the tracking number", 30);
   assert.equal(orders.orders.length, 1);
@@ -116,4 +124,8 @@ test("a person sets up a shop, sells in the app and on the web, and sends an ord
   assert.deepEqual(await phone(`${shop}/shop/`, FRONT), { cover: true, wide: false });
   assert.deepEqual(await phone(`${shop}/shop/basket`, KEPT), ["bought", [[2, "Low tide print", "A4", false]]]);
   assert.deepEqual(await phone(`${shop}/shop/paid`, PAID), { kept: null, face: true, basket: true, moon: true, wide: false });
+  await until(() => mirren.person(rowan.key).webShop, "a follower learns the shop's address", 60);
+  assert.deepEqual(await phone(page(mirren), PROFILE), { words: "Shop", link: at, wide: false });
+  await rowan.do("shop-open", { on: false });
+  await until(async () => { await stranger.do("topic-add", { word: "@rowan" }); await new Promise((done) => setTimeout(done, 1000)); const one = stranger.site.view().sought[0]; return one.state === "found" && !one.webShop; }, "a closed shop has no link", 60);
 });

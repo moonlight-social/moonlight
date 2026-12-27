@@ -119,6 +119,8 @@ You can have up to 10 accounts. To remove one, see "Delete Moonlight".
 
 This works while the other person is offline. Your request reaches them once you are both online. Cloudflare sees your internet address and the name you looked up, unless you use a VPN.
 
+If they sell things, press "Shop" to open their shop on the web. You can buy there without connecting or following.
+
 If they added a website, press Check to see whether it links back to their username. "Has changed hands" means someone else held the name when your Moonlight first met it. Your conversations stay with the person you know, whatever happens to a name.
 
 If you see "Nobody has this username", check the spelling. "Couldn't look it up" means Moonlight couldn't reach Cloudflare, so try again.
@@ -497,12 +499,16 @@ A buyer on Moonlight gives their address to your computer alone. A buyer from th
 
 ## Buy from a shop
 
+To buy without connecting, search for the seller's username and press "Shop". Their web shop opens in your browser. The same button is on their profile. To see their products in Moonlight, connect with them or follow them.
+
+To buy in Moonlight:
+
 1. Press "Add to basket" on a product. Choose the size or colour first, if there is one.
 2. Press the basket at the top of the screen.
 3. Enter your address and press Pay. The price includes delivery.
 4. Pay on Stripe's page, then return to Moonlight. It shows "Order placed" once Stripe confirms.
 
-Moonlight keeps the things in your basket for you for 30 minutes while you pay. The seller must be online for you to start. To see what you bought, open Profile, press Shop, then Bought. Ask the seller about a delivery or a refund with a message on the order.
+Moonlight keeps the things in your basket for you for 30 minutes while you pay. The seller must be online for you to start. "View order" opens your order. To see everything you bought in Moonlight, open Profile, press Shop, then Bought. Ask the seller about a delivery or a refund with a message on the order.
 
 ## Buy a post
 

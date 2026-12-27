@@ -7,7 +7,7 @@ import { BlockList } from "node:net";
 import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const IDLE = 20_000, SLOWEST = 20_000;
+const IDLE = 20_000, SLOWEST = 20_000, KNOWN = "pages.dev";
 const NEAR = ["localhost", "local", "internal", "intranet", "lan", "home", "corp", "arpa", "onion"];
 const near = new BlockList();
 for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3]]) near.addSubnet(net, bits, "ipv4");
@@ -29,19 +29,21 @@ export function tidyAddress(text) {
   return /^(\/[\w.~%-]+)*$/.test(path) && !path.includes("..") ? `https://${hostname}${path}` : null;
 }
 
-const farOnly = (host, options, done) => lookup(host, { ...options, all: true }, (error, found) => {
+const farOnly = (resolve) => (host, options, done) => resolve(host, { ...options, all: true }, (error, found) => {
   if (error) return done(error);
   const far = found.filter(({ address, family }) => !isNear(address, family));
   if (!far.length) return done(new PageTrouble("near"));
   if (options.all) done(null, far); else done(null, far[0].address, far[0].family);
 });
 
-export function pageGetter(from) {
+const answers = (resolve) => new Promise((done) => resolve(KNOWN, (error) => done(!error)));
+
+export function pageGetter(from, resolve = lookup) {
   return async function get(address, path, { most, exactly, to, signal }) {
     const url = new URL(from ? `${from}/${address.slice(8)}/${path}` : `${address}/${path}`), stop = new AbortController(), whole = setTimeout(() => stop.abort(), 30_000 + ((exactly ?? most) / SLOWEST) * 1000);
     try {
       const reply = await new Promise((done, failed) => {
-        const asked = (from ? plainRequest : safeRequest)(url, { agent: false, signal: AbortSignal.any([stop.signal, ...(signal ? [signal] : [])]), ...(!from && { lookup: farOnly }) }, done);
+        const asked = (from ? plainRequest : safeRequest)(url, { agent: false, signal: AbortSignal.any([stop.signal, ...(signal ? [signal] : [])]), ...(!from && { lookup: farOnly(resolve) }) }, done);
         asked.setTimeout(IDLE, () => asked.destroy(new PageTrouble("away")));
         asked.on("error", failed);
         asked.end();
@@ -57,7 +59,7 @@ export function pageGetter(from) {
       return { size, hash: sum.digest("hex"), bytes, get text() { return bytes.toString("utf8"); } };
     } catch (e) {
       if (e instanceof PageTrouble) throw e;
-      throw new PageTrouble(e.code === "ENOTFOUND" ? "lost" : "away");
+      throw new PageTrouble(e.code === "ENOTFOUND" && (await answers(resolve)) ? "lost" : "away");
     } finally { clearTimeout(whole); }
   };
 }

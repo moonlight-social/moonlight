@@ -82,7 +82,7 @@ export function drawPage({ data, photoFile, mediaDir, author, door, kindOf, addr
   const html = shell(name, head, body), lost = shell("Not found", "", `<h1>Not found</h1><p><a href="/">${name}</a></p>`);
   const written = (file, text) => ({ name: file, type: "text/html; charset=utf-8", read: () => Buffer.from(text) });
   const kept = (file, type, from) => ({ name: file, type, lasting: true, from, read: () => readFileSync(from) });
-  const list = writeList({ data, author, door, kindOf, photo, photoFile, posts: open, name: called, about, card, nameFor, mediaFile: (id) => join(mediaDir, id) });
+  const list = writeList({ data, author, door, kindOf, photo, photoFile, posts: open, name: called, about, card, shop: Boolean(shop), nameFor, mediaFile: (id) => join(mediaDir, id) });
   const files = [written("index.html", html), written("404.html", lost), { ...written(LIST_FILE, list), type: "application/json" }, ...(photo ? [kept(photo, data.photoType, photoFile)] : []), ...posts.flatMap((post) => post.media ?? []).map((m) => kept(nameFor(m), m.type, join(mediaDir, m.id)))];
   const sum = createHash("sha256").update(HEADERS).update(html).update(lost).update(list);
   if (!shop) return { files, headers: HEADERS, sum: sum.digest("base64url") };

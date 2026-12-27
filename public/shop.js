@@ -104,7 +104,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
   function oneBasket(person) {
     const title = head(person.shop?.details.name ?? nameOf(person)), paying = shop().paying[person.key], met = optionsOf(person), lines = basketOf(person.key).map((line) => ({ ...line, ...met.get(line.id) }));
     if (paying) return [title, h("div", { class: "paying" }, ico("basket", 40), h("strong", { text: priced(paying.total, paying.currency) }), h("span", { class: "small soft", role: "status", text: "Waiting for payment" }), wrong(), outside(paying.url, "Open Stripe", "btn red"), btn("Change basket", async () => { now.wrong = (await ask("shop-unbuy", { order: paying.order })).error ?? ""; redraw(); }))];
-    if (now.paid) return [title, h("div", { class: "paying" }, ico("tick", 40), h("strong", { text: "Order placed" }), btn("View order", () => { book.side = "bought"; close(); go("shop"); tab = "bought"; again(); }, "red"))];
+    if (now.paid) return [title, h("div", { class: "paying" }, ico("tick", 40), h("strong", { text: "Order placed" }), btn("View order", () => { const { order } = now; close(); go("order", order); }, "red"))];
     if (!lines.length) return [title, h("div", { class: "paying" }, h("span", { class: "soft", text: "Your basket is empty" }))];
     const { currency, rates: posts } = person.shop ?? { currency: "gbp", rates: [] }, sum = lines.reduce((all, line) => all + (line.option?.amount ?? 0) * line.count, 0), post = posts.find((rate) => rate.countries.includes(now.place?.country)), blocked = lines.some((line) => !line.option || line.option.out);
     const row = (line) => h("div", { class: "line" }, h("span", { class: "grow" }, h("span", { class: "any", text: line.name ?? "No longer for sale" }), h("span", { class: "small soft", text: !line.option ? "Remove it to pay" : line.option.out ? "Sold out" : priced(line.option.amount * line.count, currency) })),
@@ -129,6 +129,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
   }
   function notice() {
     if (!now || !state()) return;
+    if (now.key) now.order = shop().paying[now.key]?.order ?? now.order;
     if (now.key && now.was !== undefined && shop().bought > now.was && !shop().paying[now.key]) Object.assign(now, { paid: true, was: undefined, drawn: "" });
     draw();
   }
