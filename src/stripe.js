@@ -11,7 +11,7 @@ export const tidyPrice = (price) => (Object.hasOwn(CURRENCIES, price?.currency) 
 export class StripeTrouble extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 const permission = (message) => {
-  const found = /rak_([a-z_]+)_(read|write)/.exec(message ?? "");
+  const found = /'(?:rak_)?([a-z_]+)_(read|write)'/.exec(message ?? "");
   return found ? `That key needs ${found[1].replace(/^plan$/, "price").replaceAll("_", " ")} set to ${found[2]}` : "That key is missing a permission";
 };
 
@@ -51,7 +51,7 @@ export function stripeAt(base = "https://api.stripe.com") {
   const monthly = async (key, { amount, currency, product: of }) => (await ask(key, "prices", { currency, unit_amount: String(amount), "recurring[interval]": "month", product: of })).id;
   const retire = (key, id) => ask(key, `prices/${encodeURIComponent(id)}`, { active: "false" });
   async function needs(key) {
-    return [await refuses(key, "products", {}) && "Products: write", await refuses(key, "prices", {}) && "Prices: write", await refuses(key, "subscriptions?limit=1") && "Subscriptions: read"].filter(Boolean);
+    return [await refuses(key, "products/prod_moonlightcheck", { active: "false" }) && "Products: write", await refuses(key, "prices/price_moonlightcheck", { active: "false" }) && "Prices: write", await refuses(key, "subscriptions?limit=1") && "Subscriptions: read"].filter(Boolean);
   }
   async function subscription(key, id) {
     if (!isSubscription(id)) throw new StripeTrouble(404, "Stripe no longer has that");
@@ -62,7 +62,7 @@ export function stripeAt(base = "https://api.stripe.com") {
   }
   const cancel = (key, id) => { if (!isSubscription(id)) throw new StripeTrouble(404, "Stripe no longer has that"); return ask(key, `subscriptions/${encodeURIComponent(id)}`, undefined, undefined, "DELETE"); };
   async function check(key, currency) {
-    if (!(await refuses(key, "refunds", {}))) throw new StripeTrouble(400, "That key can make refunds. Set Charges and Refunds to read.");
+    if (!(await refuses(key, "refunds/re_moonlightcheck", { "metadata[moonlight]": "check" }))) throw new StripeTrouble(400, "That key can make refunds. Set Charges and Refunds to read.");
     if (await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach payouts. Set Payouts to none.");
     const made = await link(key, { amount: 100, currency, title: "Moonlight" });
     try {
@@ -71,7 +71,7 @@ export function stripeAt(base = "https://api.stripe.com") {
     } finally { await turn(key, made.id, false); }
   }
   async function shopNeeds(key) {
-    return [await refuses(key, "products", {}) && "Products: write", await refuses(key, "prices", {}) && "Prices: write", await refuses(key, "checkout/sessions?limit=1") && "Checkout Sessions: read", await refuses(key, "charges?limit=1") && "Charges and Refunds: read"].filter(Boolean);
+    return [await refuses(key, "products/prod_moonlightcheck", { active: "false" }) && "Products: write", await refuses(key, "prices/price_moonlightcheck", { active: "false" }) && "Prices: write", await refuses(key, "checkout/sessions?limit=1") && "Checkout Sessions: read", await refuses(key, "charges?limit=1") && "Charges and Refunds: read"].filter(Boolean);
   }
   async function checkoutKey(key) {
     if (await allows(key, "refunds?limit=1") || await allows(key, "payouts?limit=1")) throw new StripeTrouble(400, "That key can reach refunds or payouts. Set both to none.");

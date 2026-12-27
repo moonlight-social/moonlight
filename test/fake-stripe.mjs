@@ -47,11 +47,12 @@ export async function fakeStripe(t) {
     if (second && !path.startsWith("checkout/sessions")) return refuse(403, "The provided key does not have the required permissions for this endpoint.");
     if (!second && request.headers.authorization !== `Bearer ${KEY}`) return refuse(401, "Invalid API Key provided");
     if (path === "refunds" && request.method === "GET") return say(200, { data: [] });
-    if (path === "refunds") return fake.reaches.includes("refunds") ? refuse(400, "One of the following params should be provided for this request: payment_intent or charge.") : refuse(403, "Having the 'rak_charge_write' permission would allow this request to continue.");
-    if (path === "payouts") return fake.reaches.includes("payouts") ? say(200, { data: [] }) : refuse(403, "Having the 'rak_payout_read' permission would allow this request to continue.");
-    if (fake.lacks && path.startsWith(fake.lacks.path)) return refuse(403, `Having the '${fake.lacks.right}' permission would allow this request to continue.`);
+    if (path === "refunds") return refuse(400, "One of the following params should be provided for this request: payment_intent or charge.");
+    if (path.startsWith("refunds/")) return fake.reaches.includes("refunds") ? refuse(404, "No such refund") : refuse(403, "The provided key does not have the required permissions for this endpoint. Enabling Charges and Refunds Write ('charge_write') permissions on this key would allow this request to continue.");
+    if (path === "payouts") return fake.reaches.includes("payouts") ? say(200, { data: [] }) : refuse(403, "The provided key does not have the required permissions for this endpoint. Enabling ('payout_read') permissions on this key would allow this request to continue.");
+    if (fake.lacks && path.startsWith(fake.lacks.path)) return refuse(403, `The provided key does not have the required permissions for this endpoint. Enabling ('${fake.lacks.right}') permissions on this key would allow this request to continue.`);
     const right = fake.refuses.find((one) => path.startsWith(one));
-    if (right) return refuse(403, `Having the 'rak_${{ products: "product_write", prices: "plan_write", subscriptions: "subscription_read" }[right]}' permission would allow this request to continue.`);
+    if (right) return refuse(403, `The provided key does not have the required permissions for this endpoint. Enabling ('${{ products: "product_write", prices: "plan_write", subscriptions: "subscription_read" }[right]}') permissions on this key would allow this request to continue.`);
     if (path === "products" && request.method === "POST") {
       if (!form.name) return refuse(400, "Missing required param: name.");
       const priced = under(form, "default_price_data"), made = fake.good({ name: form.name, text: form.description, metadata: under(form, "metadata"), amount: Number(priced.unit_amount), currency: priced.currency });
@@ -90,7 +91,7 @@ export async function fakeStripe(t) {
     if (path === "subscriptions") return say(200, { data: [...subscriptions.values()].slice(0, 1) });
     if (path.startsWith("subscriptions/") && request.method === "DELETE") {
       const sub = subscriptions.get(path.slice(14));
-      if (!fake.mayEnd) return refuse(403, "Having the 'rak_subscription_write' permission would allow this request to continue.");
+      if (!fake.mayEnd) return refuse(403, "The provided key does not have the required permissions for this endpoint. Enabling ('subscription_write') permissions on this key would allow this request to continue.");
       return sub ? say(200, Object.assign(sub, { status: "canceled", ended_at: soon() })) : refuse(404, "No such subscription");
     }
     if (path.startsWith("subscriptions/")) return subscriptions.has(path.slice(14)) ? say(200, subscriptions.get(path.slice(14))) : refuse(404, "No such subscription");
