@@ -4,7 +4,7 @@ import { blake3 } from "./blake3.js";
 export const PAGE_FILE_MAX = 25 * 1024 * 1024;
 const NOT_A_TOKEN = [1000, 1001, 6003, 6111, 9109], NO_PROJECT = 8000007, OLD_PASS = 8000013;
 const BATCH_BYTES = 30_000_000, BATCH_FILES = 1000, ANSWER = 30_000, CARRY = 15 * 60_000, LIVE_LOOKS = 30, LIVE_EVERY = 2000, LISTED = 25;
-const BRANCH = "main";
+const BRANCH = "main", WORKS_AS_OF = "2026-11-01";
 export class CloudTrouble extends Error { constructor(kind, message, accounts) { super(message); this.kind = kind; this.accounts = accounts; } }
 const isAccount = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 
@@ -71,7 +71,7 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
     return { subdomain: held.subdomain, empty: (await ask(site.token, `${project(site)}/deployments?page=1&per_page=1`)).length === 0 };
   }
 
-  async function send(site, { files, headers }, { signal, still, hashes, unsure }) {
+  async function send(site, { files, headers, worker, routes }, { signal, still, hashes, unsure }) {
     const pass = async () => (await ask(site.token, `${project(site)}/upload-token`, { signal })).jwt;
     let jwt = await pass();
     const asset = async (path, json) => {
@@ -111,6 +111,10 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
     form.append("manifest", JSON.stringify(manifest));
     form.append("branch", BRANCH);
     form.append("_headers", new File([headers], "_headers"));
+    if (worker) {
+      form.append("_worker.js", new File([worker], "_worker.js", { type: "application/javascript+module" }));
+      form.append("_routes.json", new File([routes], "_routes.json"));
+    }
     unsure();
     let made = await ask(site.token, `${project(site)}/deployments`, { method: "POST", form, signal, within: CARRY });
     if (typeof made?.id !== "string") throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
@@ -131,6 +135,18 @@ export function cloudflareAt(base = "https://api.cloudflare.com/client/v4") {
       for (const { id } of old) { dropped.add(id); await ask(site.token, `${project(site)}/deployments/${encodeURIComponent(id)}?force=true`, { method: "DELETE", signal }).catch(failing("gone")); }
     }
   }
+  const bind = (site, bound) => ask(site.token, project(site), { method: "PATCH", json: { deployment_configs: { production: {
+    compatibility_date: WORKS_AS_OF, d1_databases: { DB: bound && { id: bound.db } },
+    env_vars: Object.fromEntries(["STRIPE_KEY", "OWNER"].map((name) => [name, bound && { type: "secret_text", value: bound.secrets[name] }])),
+  } } } });
+  const databases = (account) => `/accounts/${account}/d1/database`;
+  async function makeDatabase({ token, account }, name) {
+    const had = await ask(token, `${databases(account)}?${new URLSearchParams({ name })}`).catch((e) => { throw e.kind === "permission" || e.kind === "token" ? new CloudTrouble(e.kind, "That Cloudflare token can't make a shop. Get a new one.") : e; });
+    const mine = (Array.isArray(had) ? had : []).find((one) => one?.name === name) ?? (await ask(token, databases(account), { method: "POST", json: { name } }).catch((e) => { throw e.kind === "permission" ? new CloudTrouble("permission", "That Cloudflare token can't make a shop. Get a new one.") : e; }));
+    if (typeof mine?.uuid !== "string") throw new CloudTrouble("away", "Cloudflare didn't answer. Try again.");
+    return mine.uuid;
+  }
+  const dropDatabase = ({ token, account }, id) => ask(token, `${databases(account)}/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(failing("gone"));
   const remove = (site) => ask(site.token, project(site), { method: "DELETE" }).catch(failing("gone"));
-  return { accountFor, make, create, find, send, clear, remove };
+  return { accountFor, make, create, find, send, clear, remove, bind, makeDatabase, dropDatabase };
 }
