@@ -81,7 +81,8 @@ describe("the shop", { concurrency: 4 }, () => {
     await rowan.do("shop-look");
     await until(() => seen("Print").options[0].amount === 2600, "a price changed in Stripe reaches the follower", 60);
     const [a4] = seen("Print").options, [mug] = seen("Mug").options;
-    await mirren.do("basket-set", { key: at, items: [{ id: a4.id, count: 2 }, { id: mug.id, count: 1 }] });
+    await Promise.all([[a4, 1], [mug, 1], [a4, 2]].map(([one, count]) => mirren.do("basket-line", { key: at, id: one.id, count })));
+    assert.deepEqual(mirren.site.view().shop.baskets[at], [{ id: a4.id, count: 2 }, { id: mug.id, count: 1 }], "two added at once are both kept");
     assert.deepEqual(await said(await call(mirren.site, "shop-buy", { key: at, address: { ...where(street), country: "US" } })), [400, "They don't deliver to United States"]);
     const { url } = await get(mirren, "shop-buy", { key: at, address: where(street) }), basket = stripe.newestBasket();
     assert.equal(url, basket.url);

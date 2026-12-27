@@ -52,7 +52,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
   const basketOf = (key) => shop().baskets[key] ?? [];
   const optionsOf = (person) => new Map((person?.shop?.products ?? []).flatMap((product) => product.options.map((option) => [option.id, { product, option, name: product.options.length > 1 ? `${product.name}, ${option.label}` : product.name }])));
   const counted = () => Object.values(shop().baskets).flat().reduce((sum, line) => sum + line.count, 0) + Object.values(shop().paying).length;
-  const setLine = (key, id, count) => act("basket-set", { key, items: basketOf(key).some((line) => line.id === id) ? basketOf(key).map((line) => (line.id === id ? { id, count: Math.min(count, EACH) } : line)) : [...basketOf(key), { id, count }] });
+  const setLine = (key, id, count) => act("basket-line", { key, id, count });
   const chosen = new Map();
   function shelf(product, person) {
     const { currency } = person.shop, several = product.options.length > 1, open = product.options.find((one) => one.id === chosen.get(product.id)) ?? (several ? null : product.options[0]);

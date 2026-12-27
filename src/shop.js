@@ -563,6 +563,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       if (order.side === "bought") askThem(order.who, { ask: "shop-here" }).then(() => deliver(order.who)).catch(() => {});
     },
     "basket-set": ({ key, items }) => fillBasket(key, items),
+    "basket-line": ({ key, id, count }) => { const held = basketAt(key), line = { id, count }; fillBasket(key, held.some((one) => one.id === id) ? held.map((one) => (one.id === id ? line : one)) : [...held, line]); },
     "shop-address": () => ({ address: store.kept("address") ?? null }),
     "shop-buy": ({ key, address }) => buy(key, address),
     "shop-unbuy": ({ order }) => unbuy(order),
