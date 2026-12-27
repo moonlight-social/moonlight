@@ -105,7 +105,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   }
   const dealSoon = () => { dealing ??= setTimeout(deal, DEAL_AFTER).unref(); };
 
-  function contents({ posts, stories, shares = () => [] }) {
+  function contents({ posts, stories, shares = () => [], shop }) {
     const notes = new Map(), files = new Map();
     for (const post of posts()) {
       const whole = site.whole(post, "");
@@ -118,6 +118,11 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
       for (const m of story.media) files.set(`/media/${m.id}`, { from: site.mediaFile(m.id) });
     }
     notes.set("/about.json", { open: site.aboutMe() });
+    const sells = shop?.();
+    if (sells?.products.length) {
+      notes.set("/shop.json", { open: { at: 0, shop: sells } });
+      for (const m of sells.products.flatMap((product) => product.media)) files.set(`/media/${m.id}`, { from: site.mediaFile(m.id) });
+    }
     for (const { name, note, files: carried } of shares()) {
       notes.set(`/shares/${name}.json`, { open: note });
       for (const { id, from } of carried) files.set(`/media/${id}`, { from });
@@ -261,17 +266,18 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     show();
   }
   async function postsOf(key) {
-    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [], shares = [], told = {};
+    const { keys = {}, marks = { likes: {}, comments: [] } } = data.people[key], posts = [], stories = [], shares = [], shops = [], told = {};
     const own = (one) => ({ ...one, liked: marks.likes[one.id] ?? null, mine: marks.comments.includes(one.id) });
     for (const { path, value } of followed.notes(key)) {
       if (path === "/about.json") { Object.assign(told, value); continue; }
+      if (path === "/shop.json") { shops.push(value?.shop); continue; }
       if (path.startsWith("/stories/")) { stories.push(value); continue; }
       if (path.startsWith("/shares/")) { shares.push(value); continue; }
       let post = value;
       if (value?.locked && keys[value.id] && typeof value.sealed === "string") post = await unseal(unb64(keys[value.id]), Buffer.from(value.sealed, "base64")).catch(() => value);
       if (post) posts.push({ ...own(post), comments: (Array.isArray(post.comments) ? post.comments : []).filter(Boolean).map(own) });
     }
-    return { ...told, posts: posts.sort((a, b) => b.at - a.at), stories, shares };
+    return { ...told, posts: posts.sort((a, b) => b.at - a.at), stories, shares, shops };
   }
 
   async function everyMinute() {

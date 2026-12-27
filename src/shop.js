@@ -50,7 +50,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     try {
       reply = await fetch(`${home()}/shop/api/owner`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000), headers: { "content-type": "application/json", authorization: `Bearer ${data.shop.owner}` }, body: JSON.stringify({ do: action, ...ask }) });
       answer = await reply.json();
-    } catch { throw Object.assign(new Error("away"), { why: "away" }); }
+    } catch { throw Object.assign(new Error("away"), { why: reply?.status === 404 ? "none" : "away" }); }
     if (reply.ok) return answer;
     throw Object.assign(new Error(answer.error), { why: answer.error, items: answer.items });
   }
@@ -99,10 +99,10 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
   }
   async function open(on) {
     if (!on) {
-      if (!data.shop) return;
-      if (data.shop.live) await checkout("set", { ...catalogue(), shop: { currency: data.shop.currency, web: false }, items: catalogue().items.map((item) => ({ ...item, room: findOption(item.id).option.room })) }).catch(() => {});
-      data.shop.on = false;
-      delete data.shop.pushed;
+      if (!data.shop?.on) return;
+      if (!(await end())) refuse(502, "Someone is paying now. Try again in a minute.");
+      save();
+      cloud.soon();
       return changed();
     }
     if (data.pay) needs = await stripe.shopNeeds(data.pay.key).catch(said);
@@ -115,7 +115,20 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     await cloud.openDatabase(shop);
     if (store.kept("since") === undefined && !store.kept("walk")) store.keep("since", Date.now());
     shop.on = true;
+    save();
+    cloud.soon();
     return changed();
+  }
+  async function end() {
+    for (let last = Infinity, left; data.shop?.live && last; last = left) {
+      const done = await checkout("end").catch((e) => (e.why === "none" ? { left: 0 } : refuse(502, "Cloudflare didn't answer. Try again.")));
+      ({ left } = done);
+      counted(done.rooms);
+      if (left >= last) return false;
+    }
+    await readPaid().catch(() => {});
+    if (data.shop) for (const mark of ["on", "live", "pushed"]) delete data.shop[mark];
+    return true;
   }
 
   function tidyOwn(ask, had) {
@@ -280,10 +293,10 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       if (items.length) next.items = items;
       if (Number.isInteger(call.total)) next.total = call.total;
       if (order.state === "unpaid" && next.state !== "unpaid") settleBasket(order);
-      if (call.wants !== true) next.address = null;
+      if (call.wants !== true || !["unpaid", "paid"].includes(next.state)) next.address = null;
     }
     if (store.say({ id: event.id, about: order.id, mine: false, kind, text, at: Math.min(event.at, Date.now()), told: true })) { store.saveOrder(next); moved(); }
-    return { ok: true, ...(call.wants === true && order.side === "bought" && { address: order.address ?? store.kept("address") }) };
+    return { ok: true, ...(call.wants === true && order.side === "bought" && ["unpaid", "paid"].includes(order.state) && order.address && { address: order.address }) };
   }
   const tidyLine = (line) => (line && isId(line.id) && Number.isInteger(line.count) && line.count > 0 && Number.isInteger(line.amount) && line.amount >= 0 ? { id: line.id, count: Math.min(line.count, 1000), amount: line.amount, name: flat(line.name, 200) || "Product" } : null);
   function tidyAddress(given) {
@@ -303,6 +316,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     return true;
   }
   const sell = (key, call) => queued(key, async () => {
+    if (!data.shop?.live) return CLOSED;
     if (!isOn() || !mayRead(key)) return CLOSED;
     const address = tidyAddress(call.address), items = Array.isArray(call.items) ? call.items.slice(0, BASKET + 1) : [];
     if (!address || !items.length || items.length > BASKET || !items.every((line) => isId(line?.id) && Number.isInteger(line.count) && line.count > 0 && line.count <= EACH)) return { ok: false, why: "basket" };
@@ -317,7 +331,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       const id = randomUUID(), { url, session } = await checkout("hold", { id, items: met.map((line) => ({ id: line.id, count: line.count })), country: address.country });
       const lines = met.map(({ product, option, count }) => ({ id: option.id, count, amount: option.amount, name: full(product, option) }));
       const total = lines.reduce((sum, line) => sum + line.count * line.amount, rate.amount);
-      store.saveOrder({ id, side: "sold", who: key, at: Date.now(), state: "unpaid", session, items: lines, total, currency: data.shop.currency, delivery: { name: rate.name, amount: rate.amount }, country: address.country, via: "moonlight" });
+      store.saveOrder({ id, side: "sold", who: key, at: Date.now(), state: "unpaid", session, items: lines, total, currency: data.shop.currency, delivery: { name: rate.name, amount: rate.amount }, country: address.country, via: "moonlight", name: nameOf(key) });
       addresses.set(id, address);
       return { ok: true, order: id, url, items: lines, total, currency: data.shop.currency, delivery: { name: rate.name, amount: rate.amount } };
     } catch (e) { if (e.why === "out") tend().catch(() => {}); return { ok: false, why: WHY[e.why] ? e.why : "away", ...(Array.isArray(e.items) && { items: e.items }) }; }
@@ -448,13 +462,40 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
   }
 
   const mineOrder = (id) => { const order = isId(id) && store.order(id); return order?.side === "sold" && order.state !== "unpaid" ? order : refuse(404, "No such order"); };
-  const person = (order) => (order.who ? nameOf(order.who) : order.address?.name ?? "") || (order.via === "web" ? "Web buyer" : "Moonlight buyer");
+  const person = (order) => ((order.who && nameOf(order.who)) || order.name || order.address?.name || "") || (order.via === "web" ? "Web buyer" : "Moonlight buyer");
   const brief = (order) => ({ id: order.id, number: orderNumber(order.id), side: order.side, at: order.at, state: order.state, unread: order.unread, with: order.side === "sold" ? person(order) : order.seller || nameOf(order.who), via: order.via, total: order.total, currency: order.currency, items: order.items, track: order.track ?? "" });
   function readOrder(id, seen = true) {
     const order = isId(id) ? store.order(id) : null;
     if (!order || order.state === "unpaid") refuse(404, "No such order");
     if (seen && order.unread) { store.saveOrder({ ...order, unread: false }); moved(); }
     return { ...brief(order), delivery: order.delivery, address: order.side === "sold" ? order.address : null, talks: Boolean(order.who), key: order.who, sent: order.sent, waiting: order.side === "sold" && !order.address && order.state === "paid", messages: store.said(id).map(({ id: at, mine, kind, text, at: when, told }) => ({ id: at, mine, kind, text, at: when, told })) };
+  }
+
+  function soundRows({ product, orders, said, kept }) {
+    const broken = () => refuse(400, "That isn't a Moonlight backup"), text = (value, most = 100_000) => (typeof value === "string" && value.length <= most ? value : broken()), whole = (value) => (Number.isSafeInteger(value) ? value : broken()), id = (value) => (isId(value) ? value : broken()), maybe = (value) => (value === null ? null : text(value, 500));
+    if (![product, orders, said, kept].every(Array.isArray)) broken();
+    const inMoney = (currency) => (Object.hasOwn(CURRENCIES, currency) ? currency : broken());
+    return {
+      product: product.slice(0, PRODUCTS).map((row) => {
+        const one = JSON.parse(text(row.body)), media = (Array.isArray(one.media) ? one.media : broken()).map((m) => tidyMedia(m) ?? broken()), options = Array.isArray(one.options) && one.options.length && one.options.length <= OPTIONS ? one.options : broken();
+        return { id: id(row.id), at: whole(row.at), body: JSON.stringify({ name: flat(one.name, NAME) || broken(), text: clip(one.text, TEXT), delivery: flat(one.delivery, DELIVERY), who: WHO.includes(one.who) ? one.who : broken(), on: one.on === true, ...(Number.isSafeInteger(one.posted) && { posted: one.posted }), media: media.slice(0, mediaEach),
+          options: options.map((option) => ({ id: id(option.id), label: flat(option.label, LABEL), amount: tidyPrice({ amount: option.amount, currency: option.currency })?.amount ?? broken(), currency: inMoney(option.currency), room: option.room === null ? null : Math.max(0, whole(option.room)), stripe: text(option.stripe, 100), ...(typeof option.price === "string" && { price: option.price.slice(0, 100) }), ...(option.gone === true && { gone: true }) })) }) };
+      }),
+      orders: orders.map((row) => {
+        const one = JSON.parse(text(row.body)), items = (Array.isArray(one.items) ? one.items : broken()).map((line) => tidyLine(line) ?? broken()), address = row.address === null ? null : JSON.parse(text(row.address, 5000));
+        return { id: id(row.id), side: ["sold", "bought"].includes(row.side) ? row.side : broken(), who: text(row.who, 43), at: whole(row.at), state: STATES.includes(row.state) ? row.state : broken(), session: maybe(row.session), payment: maybe(row.payment), sent: row.sent === null ? null : whole(row.sent), looked: 0, unread: row.unread === 1 ? 1 : 0,
+          body: JSON.stringify({ items, total: whole(one.total), currency: inMoney(one.currency), delivery: { name: flat(one.delivery?.name, LABEL), amount: whole(one.delivery?.amount ?? 0) }, country: flat(one.country, 2), via: one.via === "web" ? "web" : "moonlight", track: flat(one.track, TRACK), seller: flat(one.seller, NAME), name: flat(one.name, NAME) }),
+          address: address && JSON.stringify(Object.fromEntries([...Object.entries(ADDRESS), ["country", 2], ["email", 200]].map(([name, most]) => [name, flat(address[name], most)]).filter(([, value]) => value))) };
+      }),
+      said: said.map((row) => ({ id: id(row.id), about: id(row.about), mine: row.mine === 1 ? 1 : 0, kind: ["text", ...STATES].includes(row.kind) ? row.kind : broken(), text: clip(row.text, MESSAGE), at: whole(row.at), told: 1 })),
+      kept: kept.filter((row) => ["since", "dropped"].includes(row.name)).map(({ name, value }) => { const given = JSON.parse(text(value, 1_000_000)); return { name, value: JSON.stringify(name === "since" ? whole(given) : (Array.isArray(given) ? given : broken()).filter(isId)) }; }),
+    };
+  }
+  function soundShop({ details, rates, keep, currency }) {
+    return {
+      details: Object.fromEntries(DETAILS.map(([name, most]) => [name, clip(details?.[name], most)]).filter(([, value]) => value)), keep: Number.isInteger(keep) && keep >= LEAST_KEPT && keep <= MOST_KEPT ? keep : 90, currency: Object.hasOwn(CURRENCIES, currency) ? currency : null,
+      rates: (Array.isArray(rates) ? rates : []).slice(0, RATES).filter((rate) => flat(rate?.name, LABEL) && Number.isInteger(rate.amount) && rate.amount >= 0 && rate.amount <= PRICE_MAX && Array.isArray(rate.countries)).map((rate) => ({ id: isId(rate.id) ? rate.id : randomUUID(), name: flat(rate.name, LABEL), amount: rate.amount, countries: rate.countries.filter((code) => COUNTRIES.includes(code)) })),
+    };
   }
 
   const json = (value = { ok: true }) => ({ type: "application/json", bytes: JSON.stringify(value) });
@@ -537,12 +578,12 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       const given = uploaded.get(file) ?? refuse(400, "Choose the backup again"), from = join(mediaDir, given.id);
       try {
         const { rows, shop } = await readBackup({ from, passphrase: String(passphrase ?? ""), folder, mediaDir, refuse });
-        store.restore(rows);
+        const sound = soundRows(rows ?? {}), kept = soundShop(shop ?? {}), now = set();
+        store.restore(sound);
         products = store.products();
-        const now = set();
-        if (!Object.keys(now.details).length) now.details = shop.details;
-        if (!now.rates.length) Object.assign(now, { rates: shop.rates, currency: shop.currency });
-        if (now.keep === 90) now.keep = shop.keep;
+        if (!Object.keys(now.details).length) now.details = kept.details;
+        if (!now.rates.length) Object.assign(now, { rates: kept.rates, currency: kept.currency });
+        if (now.keep === 90) now.keep = kept.keep;
         now.backed ??= Date.now();
         synced = 0;
       } finally { uploaded.delete(file); rmSync(from, { force: true }); }
@@ -569,7 +610,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       return Promise.resolve(hear(key, call));
     },
     met: (key) => { if (store.has()) deliver(key).catch(() => {}); },
-    waits: (key) => store.owes(key),
+    waits: (key) => store.owes(key, Date.now() - HELD - MINUTE),
     web(address) {
       if (!isOn() || !data.shop.db) return null;
       return drawShop({ address, name: data.shop.details.name, details: data.shop.details, currency: data.shop.currency, rates: data.shop.rates, products: listed().filter((product) => product.who === "anyone").map(carried), photo: data.photoType ? data.photoId : null, mediaDir, bind: { db: data.shop.db, secrets: { STRIPE_KEY: data.shop.key, OWNER: data.shop.owner } } });
@@ -584,18 +625,10 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     joinCloud(made) { cloud = made; },
     isOpen: () => data.shop?.on === true,
     hasKey: () => Boolean(data.shop?.key),
-    async leave({ told }) {
-      const unsent = store.unsent().map((order) => ({ text: `Send order ${orderNumber(order.id)} to ${person(order)}`, url: null }));
-      return unsent.filter((one) => !told.has(one.text));
-    },
-    async end() {
-      for (let last = Infinity; data.shop?.live;) {
-        const { left } = await checkout("end");
-        if (!left || left >= last) return;
-        last = left;
-      }
-    },
-    closed() { if (data.shop) for (const mark of ["on", "live", "db", "owner", "pushed", "key", "address"]) delete data.shop[mark]; },
+    unsent: () => store.unsent().map((order) => ({ text: `Send order ${orderNumber(order.id)} to ${person(order)}`, url: null })),
+    end: () => inTurn(async () => { if (!(await end())) refuse(502, "Someone is paying now. Try again in a minute."); }),
+    database: () => data.shop?.db ?? null,
+    closed() { if (data.shop) for (const mark of ["db", "base", "owner", "key", "address"]) delete data.shop[mark]; },
     read: { products: () => products, order: (id) => readOrder(id, false), orders: (ask) => store.orders(ask).map(brief), isOn, currency: () => data.pay?.currency ?? data.shop?.currency },
     view() {
       const shop = data.shop, newest = shop ? store.newest() : 0;
@@ -610,7 +643,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     },
     start() {
       store.dropStale(Date.now() - 7 * DAY);
-      soon = setInterval(() => { watch().catch(() => {}); if (store.has()) deliver().catch(() => {}); }, shopSoon).unref();
+      soon = setInterval(() => { watch().catch(() => {}); if (data.shop?.on && data.shop.live && !data.shop.pushed) inTurn(push).catch(() => {}); if (store.has()) deliver().catch(() => {}); }, shopSoon).unref();
       minute = setInterval(() => inTurn(sweep).catch(() => {}), shopMinute).unref();
       setTimeout(() => inTurn(sweep).catch(() => {}), 1000).unref();
     },

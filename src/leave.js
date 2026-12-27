@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "feed", "followed", "pages", "shared", "updates", "staged", "asked", "ai.json.new", "ai.json", "tor", "open.html", "last", "data.json.new", "data.json"];
+const HELD = ["photo", "cover", "media", "kept", "said", "faces", "groups", "followers.json", "shop.db", "shop.db-journal", "restoring", "feed", "followed", "pages", "shared", "updates", "staged", "asked", "ai.json.new", "ai.json", "tor", "open.html", "last", "data.json.new", "data.json"];
 const SHARED = ["updates", "staged", "open.html", "last", "accounts"];
 const STAYS = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 const BACK = `This is your copy of Moonlight. It holds your messages, posts, contacts and keys, so keep it private.
@@ -44,6 +44,7 @@ const PAGES = "https://dash.cloudflare.com", STRIPE = "https://dashboard.stripe.
 export const leftOf = {
   mine: ({ name, subscription }) => ({ text: `Cancel your subscription to ${name || "Someone"}`, url: subscription.page ?? null }),
   site: ({ project }) => ({ text: `Delete ${project} in Cloudflare`, url: PAGES }),
+  database: () => ({ text: "Delete your shop's database in Cloudflare", url: PAGES }),
   subscribers: (count) => ({ text: count === 1 ? "End 1 subscription in Stripe" : `End ${count} subscriptions in Stripe`, url: `${STRIPE}/subscriptions` }),
   links: () => ({ text: "Turn off your payment links in Stripe", url: `${STRIPE}/payment-links` }),
 };

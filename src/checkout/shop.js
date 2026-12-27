@@ -53,7 +53,7 @@ async function basket(stock) {
       const r = await fetch("/shop/api/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: read(), country }) }), said = await r.json();
       if (r.ok && /^https:\/\/checkout\.stripe\.com\//.test(said.url)) return void location.assign(said.url);
       out = said.items ?? [];
-      wrong = { out: "Sold out", gone: "No longer for sale", country: "No delivery there", closed: "This shop is closed", basket: "Check your basket" }[said.error] ?? "That didn't work. Try again.";
+      wrong = { out: "Sold out", gone: "No longer for sale", country: "No delivery there", closed: "This shop is closed", many: "Finish your other payment first", basket: "Check your basket" }[said.error] ?? "That didn't work. Try again.";
     } catch { wrong = "That didn't work. Try again."; }
     stock = (await getStock()) ?? stock;
     paying = false;

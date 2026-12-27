@@ -1,8 +1,9 @@
-const HELD = 30 * 60_000, LASTS = 31 * 60, RELEASED = 10, ITEMS_MOST = 20, EACH_MOST = 10, BODY_MOST = 20_000, SHOWN_MOST = 10, VERSION = "2026-09-30.endive";
+const HELD = 30 * 60_000, LASTS = 31 * 60, RELEASED = 10, ITEMS_MOST = 20, EACH_MOST = 10, BODY_MOST = 20_000, SHOWN_MOST = 10, UNPAID_MOST = 5, VERSION = "2026-09-30.endive";
 const TABLES = [
   "create table if not exists item (id text primary key, name text not null, product text not null, amount integer not null, open integer not null, room integer check (room is null or room >= 0))",
-  "create table if not exists hold (id text primary key, at integer not null, items text not null, session text)",
+  "create table if not exists hold (id text primary key, at integer not null, items text not null, session text, who text)",
   "create index if not exists hold_at on hold (at)",
+  "create index if not exists hold_who on hold (who) where who is not null",
   "create table if not exists rate (id text primary key, name text not null, amount integer not null, countries text not null, place integer not null)",
   "create table if not exists shop (one integer primary key check (one = 1), currency text not null, web integer not null)",
 ];
@@ -32,12 +33,12 @@ async function outOf(env, lines) {
   const { results } = await env.DB.prepare(`select item.id from item join ${LINES} line on line.id = item.id where item.room < line.count`).bind(JSON.stringify(lines)).all();
   return results.map((one) => one.id);
 }
-async function take(env, id, lines) {
+async function take(env, id, lines, who) {
   const said = JSON.stringify(lines);
   try {
     await env.DB.batch([
       env.DB.prepare(`update item set room = room - line.count from ${LINES} line where line.id = item.id`).bind(said),
-      env.DB.prepare("insert into hold (id, at, items) values (?1, ?2, ?3)").bind(id, Date.now(), said),
+      env.DB.prepare("insert into hold (id, at, items, who) values (?1, ?2, ?3, ?4)").bind(id, Date.now(), said, who),
     ]);
     return true;
   } catch (e) {
@@ -68,7 +69,7 @@ async function tend(env) {
   return done;
 }
 
-async function pay(env, origin, { id, items, country, web }) {
+async function pay(env, origin, { id, items, country, web, who = null }) {
   const lines = tidyLines(items), said = JSON.stringify(lines);
   const [shops, met, rates] = await env.DB.batch([
     env.DB.prepare("select currency, web from shop"),
@@ -80,9 +81,10 @@ async function pay(env, origin, { id, items, country, web }) {
   const known = new Set(met.results.filter((one) => !web || one.open).map((one) => one.id)), gone = lines.filter((line) => !known.has(line.id)).map((line) => line.id);
   if (gone.length) refuse(409, "gone", { items: gone });
   if (!rate) refuse(409, "country");
-  if (!(await take(env, id, lines))) {
+  if (who && (await env.DB.prepare("select count(*) as held from hold where who = ?1").bind(who).first()).held >= UNPAID_MOST) refuse(429, "many");
+  if (!(await take(env, id, lines, who))) {
     await tend(env);
-    if (!(await take(env, id, lines))) refuse(409, "out", { items: await outOf(env, lines) });
+    if (!(await take(env, id, lines, who))) refuse(409, "out", { items: await outOf(env, lines) });
   }
   const form = {
     mode: "payment", "payment_method_types[0]": "card", expires_at: String(Math.floor(Date.now() / 1000) + LASTS), success_url: `${origin}/shop/paid`,
@@ -137,11 +139,19 @@ const OWNER = {
     const { results } = await env.DB.prepare("select id, items, session from hold order by at limit ?1").bind(RELEASED).all();
     await env.DB.prepare("update shop set web = 0").run();
     for (const hold of results) await settle(env, hold).catch(() => {});
-    return { left: (await env.DB.prepare("select count(*) as left from hold").first()).left };
+    const { left } = await env.DB.prepare("select count(*) as left from hold").first(), read = await OWNER.read(env);
+    if (!left) await env.DB.prepare("delete from item").run();
+    return { left, ...read };
   },
   tend: async (env) => ({ ...(await tend(env)), ...(await OWNER.read(env)) }),
 };
 const digest = async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+async function buyerOf(request, env) {
+  const from = request.headers.get("cf-connecting-ip");
+  if (!from || !env.OWNER) return null;
+  const at = from.includes(":") ? from.split(":").slice(0, 4).join(":") : from;
+  return [...(await digest(`${env.OWNER} ${at}`))].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 async function isOwner(request, env) {
   const [given, held] = await Promise.all([digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${env.OWNER}`)]);
   return Boolean(env.OWNER) && given.reduce((sum, byte, i) => sum | (byte ^ held[i]), 0) === 0;
@@ -171,7 +181,7 @@ export default {
       if (pathname !== "/shop/api/pay") return json(404, { error: "none" });
       if (request.headers.get("origin") !== origin || !(request.headers.get("content-type") ?? "").startsWith("application/json")) return json(403, { error: "origin" });
       const { items, country } = await bodyOf(request, BODY_MOST);
-      return json(200, { url: (await pay(env, origin, { id: crypto.randomUUID(), items, country: String(country ?? ""), web: true })).url });
+      return json(200, { url: (await pay(env, origin, { id: crypto.randomUUID(), items, country: String(country ?? ""), web: true, who: await buyerOf(request, env) })).url });
     } catch (e) {
       return e instanceof Refused ? json(e.status, e.value) : json(503, { error: "away" });
     }

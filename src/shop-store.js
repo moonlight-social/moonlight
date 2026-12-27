@@ -53,7 +53,7 @@ export function openStore(folder) {
     },
     waiting: (side, most) => all("select * from orders where state = 'unpaid' and side = ? order by at desc limit ?", side, most).map(rowOf),
     unpaidBy: (who) => all("select * from orders where state = 'unpaid' and side = 'sold' and who = ?", who).map(rowOf),
-    owes: (who) => Boolean(one("select 1 from orders where state = 'unpaid' and side = 'bought' and who = ? limit 1", who)),
+    owes: (who, since) => Boolean(one("select 1 from orders where state = 'unpaid' and side = 'bought' and who = ? and at > ? limit 1", who, since)),
     leastLooked: (since, most) => all("select * from orders where side = 'sold' and state in ('paid', 'sent', 'cancelled') and at > ? order by looked limit ?", since, most).map(rowOf),
     looked: (id) => run("update orders set looked = ? where id = ?", Date.now(), id),
     unsent: () => all("select * from orders where side = 'sold' and state = 'paid' order by at limit 100").map(rowOf),
