@@ -278,7 +278,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
   }
   function askOpen() {
     open({ body: () => [head("Open your shop"), h("div", { class: "paying told" }, h("ul", { class: "points" },
-      h("li", {}, ico("globe"), h("span", { text: "Anyone can see your trading name, address and contact details" })), h("li", {}, ico("key"), h("span", { text: "Your checkout key is kept in your Cloudflare account" })), h("li", {}, ico("person"), h("span", { text: "Stripe keeps web buyers' names and addresses" }))),
+      h("li", {}, ico("globe"), h("span", { text: "Anyone can see your trading name, address and contact details" })), h("li", {}, ico("photo"), h("span", { text: "Anyone can see your profile photo and cover" })), h("li", {}, ico("key"), h("span", { text: "Your checkout key is kept in your Cloudflare account" })), h("li", {}, ico("person"), h("span", { text: "Stripe keeps web buyers' names and addresses" }))),
       wrong(), h("form", { onsubmit: start }, now.renew ? token() : null, h("button", { class: "btn red big", disabled: now.busy, text: now.busy ? "Opening…" : "Open shop" })))] }, "Open your shop");
   }
   function status() {

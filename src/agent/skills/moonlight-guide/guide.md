@@ -465,7 +465,7 @@ You need a Stripe key, as described in "Sell a post". You also need a public pag
 5. Press Settings at the top of the Shop screen. Fill in your trading name, address, contact details and returns policy. Every buyer sees these.
 6. Press "Add a delivery price". Name it, set the price and choose its countries. You can have five.
 7. Under Payments, press "Get a key" and follow the steps. This is a second Stripe key, for the checkout alone.
-8. Press "Open shop". It lists what becomes public. Press "Open shop" again. If it says your Cloudflare token can't make a shop, press "Get a token" there, paste the new one and press "Open shop".
+8. Press "Open shop". It lists what becomes public. That includes your profile photo and cover, which head your shop. Press "Open shop" again. If it says your Cloudflare token can't make a shop, press "Get a token" there, paste the new one and press "Open shop".
 
 Your products then show in your followers' Home and on your profile. The shop's web address shows in the shop's Settings, with a button to copy it. To sell only on Moonlight, untick "Sell on the web".
 
