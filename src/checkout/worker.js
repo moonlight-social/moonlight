@@ -87,7 +87,7 @@ async function pay(env, origin, { id, items, country, web, who = null }) {
   if (taken === "many") refuse(429, "many");
   if (taken === "out") refuse(409, "out", { items: await outOf(env, lines) });
   const form = {
-    mode: "payment", "payment_method_types[0]": "card", expires_at: String(Math.floor(Date.now() / 1000) + LASTS), success_url: `${origin}/shop/paid`,
+    mode: "payment", "allowed_payment_method_types[0]": "card", expires_at: String(Math.floor(Date.now() / 1000) + LASTS), success_url: `${origin}/shop/paid`,
     "metadata[moonlight]": id, "metadata[via]": web ? "web" : "moonlight", "metadata[country]": country,
     "shipping_options[0][shipping_rate_data][type]": "fixed_amount", "shipping_options[0][shipping_rate_data][display_name]": rate.name,
     "shipping_options[0][shipping_rate_data][fixed_amount][amount]": String(rate.amount), "shipping_options[0][shipping_rate_data][fixed_amount][currency]": shop.currency,
