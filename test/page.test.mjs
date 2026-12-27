@@ -11,7 +11,7 @@ test("the page sends every action as a POST", () => {
 
 test("every icon a button names has a drawing", () => {
   const page = readFileSync(join(import.meta.dirname, "../public/page.js"), "utf8");
-  const drawn = new Set([...page.slice(page.indexOf("const PATHS = {"), page.indexOf("const ico = ")).matchAll(/\b([a-z]+): '</g)].map((m) => m[1]));
+  const drawn = new Set([...readFileSync(join(import.meta.dirname, "../public/icons.js"), "utf8").matchAll(/\b([a-z]+): "[a-zM*+][ \d]/g)].map((m) => m[1]));
   const named = new Set([...(page + readFileSync(join(import.meta.dirname, "../public/share.js"), "utf8")).matchAll(/\b(?:round|ico)\(((?:[a-zA-Z.]+ \? )?"[a-z]+"(?: : "[a-z]+")?)/g)].flatMap((m) => [...m[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1])));
   assert.ok(named.size > 20, `${named.size} icon names found`);
   assert.deepEqual([...named].filter((name) => !drawn.has(name)), []);
