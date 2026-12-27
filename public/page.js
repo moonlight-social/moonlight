@@ -47,6 +47,7 @@ function h(tag, props = {}, ...kids) {
   e.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return e;
 }
+const hunt = (props) => h("label", { class: "hunt" }, ico("find", 20), h("input", { type: "search", ...props }));
 const own = (cls, html) => { const e = h("span", { class: cls, "aria-hidden": "true" }); e.innerHTML = html; return e; };
 const STAR = '<svg viewBox="0 0 100 100"><path fill="#d81f4a" d="M50 0C54 36 64 46 100 50C64 54 54 64 50 100C46 64 36 54 0 50C36 46 46 36 50 0Z"/></svg>';
 const wordmark = () => h("span", { class: "wm", role: "img", "aria-label": "Moonlight" }, h("span", { class: "ink", text: "M" }), h("span", { class: "o" }, h("span", { class: "ink", text: "o" }), own("star", STAR)), h("span", { class: "ink", text: "onlight" }));
@@ -233,7 +234,7 @@ function listPane() {
     h("div", { class: "pad", style: "padding-bottom:14px;gap:14px" },
       h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, round("group", "Contacts", () => go("contacts")), round("find", "Search for people", () => go("find"), "red"))),
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
-      h("input", { type: "search", "data-keep": "search", placeholder: "Search", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
+      hunt({ "data-keep": "search", placeholder: "Search", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
     s.asking.length ? h("button", { type: "button", class: "banner", onclick: () => go("find") }, h("span", { class: "grow" }, h("strong", { text: s.asking.length === 1 ? "1 person asked to connect" : `${s.asking.length} people asked to connect` })), h("span", { class: "go", text: "Review" })) : null,
     people.length ? h("div", { class: "rows" }, people.map((p) => {
@@ -917,7 +918,7 @@ function drawMaker(focus) {
   ((focus && maker.querySelector(focus)) ?? maker.querySelector("[data-first]") ?? maker).focus();
 }
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: () => openMaker() }, ico("plus", 18), "New post");
-const seek = () => h("input", { type: "search", "data-keep": "query", placeholder: "Search posts", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
+const seek = () => hunt({ "data-keep": "query", placeholder: "Search posts", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
 const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.title ?? ""} ${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
 const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => (p.sharers ? passing.post(p, route.name === "pages") : post(p, who))) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
 const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
@@ -991,7 +992,7 @@ function followers() {
   const noted = new Map(s.people.map((p) => [p.key, p])), full = (p) => noted.get(p.key) ?? p, more = ui.crowd ? ui.crowd.more : s.followers > s.newest.length;
   const wanted = (ui.crowd?.query ?? "").trim().toLowerCase(), close = linked().filter((p) => `${nameOf(p)} ${p.name}`.toLowerCase().includes(wanted));
   const shownNow = [...close, ...(ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => (p.follower || p.followsYou) && !s.newest.some((one) => one.key === p.key))])];
-  const search = h("input", { type: "search", "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
+  const search = hunt({ "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
   return h("div", { class: "main" }, h("div", { class: "pad" }, upTo(), h("h1", { text: "Followers" }), followTabs(), note(),
     s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
       h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
