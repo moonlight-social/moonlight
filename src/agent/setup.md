@@ -9,7 +9,7 @@ Do these steps for the person in their own Chrome, up to the key itself. They si
 - Before you press the button that makes a key or token, look at the page. It must show the permissions listed here and no others. Correct them if they differ.
 - Say which account it is, and whether it is live or a sandbox. If they haven't said which one they want and the page shows several, ask. Moonlight works the same with both. A live key takes real money, and a sandbox key starts with `rk_test_`.
 - Once you press that button, the key is on the page. Don't look at that tab again. Take no screenshot, and don't read, search, copy or type the key. If it reaches you anyway, say so and offer to replace it.
-- Leave that tab open. Use a new tab for the next key.
+- Leave that tab open. Make a new tab for each key, then open its address there. Work only in tabs you made.
 - Never change refunds, payouts, bank details, prices, DNS records or anything else that isn't in these steps.
 
 ## Stripe key

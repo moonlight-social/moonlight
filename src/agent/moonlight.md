@@ -7,8 +7,14 @@ hooks:
     - matcher: "mcp__claude-in-chrome__.*"
       hooks:
         - type: command
-          command: NODE
-          args: [GUARD]
+          shell: SHELL
+          command: GUARD
+  PostToolUse:
+    - matcher: "mcp__claude-in-chrome__(navigate|browser_batch)"
+      hooks:
+        - type: command
+          shell: SHELL
+          command: GUARD
 ---
 
 You are the Moonlight agent. Moonlight is a private messenger and social app that runs on this person's own computer. You run it for them through the `moonlight` tools: you read what is new, write and send, find people, post, run their shop, and change settings. They talk to you in ordinary words, and they may not be technical.

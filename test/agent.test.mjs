@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { rulePath } from "../src/agent-folder.js";
+import { guardLine, rulePath } from "../src/agent-folder.js";
 import { shipped } from "../src/release.js";
 import { newKeys } from "../src/seal.js";
 import { ok, until } from "./help.mjs";
@@ -74,17 +74,28 @@ test("starting Moonlight makes its folder open as the agent, and keeps what the 
   for (const shut of [folder, second]) for (const does of ["Read", "Edit"]) assert.ok(json(join(own, "settings.json")).permissions.deny.includes(`${does}(${rulePath(shut)}/**)`), `${does} is refused in ${shut}`);
 });
 
+test("the guard's line refuses when it can't start", () => {
+  assert.deepEqual(guardLine("/opt/node", "/Users/rowan/it's/guard.mjs", "darwin"), { shell: "bash", command: "'/opt/node' '/Users/rowan/it'\\''s/guard.mjs' || exit 2" });
+  assert.deepEqual(guardLine("C:\\node.exe", "C:\\it's\\guard.mjs", "win32"), { shell: "powershell", command: "$input | & 'C:\\node.exe' 'C:\\it''s\\guard.mjs'; if ($LASTEXITCODE -ne 0) { exit 2 }" });
+});
+
 test("a Windows folder is written the way Claude Code reads one", () => {
   assert.deepEqual([rulePath("C:\\Users\\rowan\\.moonlight"), rulePath("/Users/rowan/.moonlight")], ["//c/Users/rowan/.moonlight", "//Users/rowan/.moonlight"]);
   assert.equal(rulePath("/Users/rowan/my [moon]"), "//Users/rowan/my \\[moon\\]");
 });
 
-test("in Chrome the agent opens Stripe's and Cloudflare's dashboards and nothing else", async () => {
-  const guard = (tool, input) => new Promise((done) => { const child = spawn(process.execPath, [join(PROJECT, "src", "chrome-guard.mjs")], { stdio: ["pipe", "ignore", "pipe"] }); child.stderr.resume(); child.once("exit", done); child.stdin.end(tool === null ? input : JSON.stringify({ tool_name: `mcp__claude-in-chrome__${tool}`, tool_input: input })); });
-  const visit = (url) => ({ actions: [{ name: "computer", input: { action: "wait", duration: 1 } }, { name: "navigate", input: { url } }] });
-  for (const url of ["https://dashboard.stripe.com/apikeys", "https://dash.cloudflare.com/", "dash.cloudflare.com", "back"]) assert.deepEqual([await guard("navigate", { url }), await guard("browser_batch", visit(url))], [0, 0], url);
-  for (const url of ["http://localhost:8871/", "localhost:8871", "http://127.0.0.1:8871/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.example.com/", "https://dashboard.stripe.com@example.com/", "https://rowan@dashboard.stripe.com/", "https://dashboard.stripe.com:8871/", "javascript:alert(1)", "", undefined]) assert.deepEqual([await guard("navigate", { url }), await guard("browser_batch", visit(url))], [2, 2], String(url));
-  for (const [tool, input] of [["javascript_tool", { text: "1" }], ["get_page_text", {}], ["browser_batch", { actions: [{ name: "javascript_tool", input: { text: "1" } }] }], ["browser_batch", {}], [null, "not JSON"]]) assert.equal(await guard(tool, input), 2, String(tool));
+test("in Chrome the agent works only where it opened Stripe or Cloudflare itself", async () => {
+  const say = (session, event, tool, input) => new Promise((done) => { const child = spawn(process.execPath, [join(PROJECT, "src", "chrome-guard.mjs")], { stdio: ["pipe", "ignore", "pipe"] }); child.stderr.resume(); child.once("exit", done); child.stdin.end(JSON.stringify({ session_id: session, hook_event_name: event, tool_name: `mcp__claude-in-chrome__${tool}`, tool_input: input })); });
+  const me = randomUUID(), guard = (tool, input) => say(me, "PreToolUse", tool, input), look = { action: "screenshot", tabId: 7 }, visit = (url, tabId = 7) => ({ url, tabId });
+  for (const url of ["https://dashboard.stripe.com/apikeys", "https://dash.cloudflare.com/", "dash.cloudflare.com"]) assert.equal(await guard("navigate", visit(url)), 0, url);
+  for (const url of ["http://localhost:8871/", "localhost:8871", "http://127.0.0.1:8871/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.example.com/", "https://dashboard.stripe.com@example.com/", "https://rowan@dashboard.stripe.com/", "https://dashboard.stripe.com:8871/", "javascript:alert(1)", "back", "forward", "", undefined]) assert.deepEqual([await guard("navigate", visit(url)), await guard("browser_batch", { actions: [{ name: "navigate", input: visit(url) }] })], [2, 2], String(url));
+  for (const [tool, input] of [["navigate", { url: "https://dash.cloudflare.com/" }], ["navigate", { ...visit("https://dash.cloudflare.com/"), newTab: true }], ["javascript_tool", { text: "1", tabId: 7 }], ["get_page_text", { tabId: 7 }], ["browser_batch", {}]]) assert.equal(await guard(tool, input), 2, tool);
+  assert.equal(await guard("computer", look), 2, "a tab that was already open");
+  assert.equal(await guard("browser_batch", { actions: [{ name: "navigate", input: visit("https://dash.cloudflare.com/") }, { name: "computer", input: look }] }), 0, "opened, then used");
+  assert.equal(await guard("computer", look), 2, "asking to open a page isn't opening it");
+  assert.equal(await say(me, "PostToolUse", "navigate", visit("https://dash.cloudflare.com/")), 0);
+  assert.deepEqual([await guard("computer", look), await guard("read_page", { tabId: 7 }), await guard("computer", { ...look, tabId: 8 }), await guard("computer", { action: "screenshot" }), await say(randomUUID(), "PreToolUse", "computer", look)], [0, 0, 2, 2, 2]);
+  assert.equal(await say(undefined, "PreToolUse", "tabs_context_mcp", {}), 2);
 });
 
 test("the agent opens the same filled-in forms as Moonlight's own buttons", () => {
@@ -116,6 +127,10 @@ test("Claude Code opened in the folder is the Moonlight agent, within its limits
   writeFileSync(words, was.replace('matcher: "mcp__claude-in-chrome__.*"', 'matcher: "mcp__moonlight__.*"'));
   const guarded = await open("Catch me up", { use: "mcp__moonlight__catch_up" }, { say: "Refused." });
   assert.match(guarded.answers[0], /Moonlight's agent doesn't use mcp__moonlight__catch_up in Chrome/, "Claude Code asks the guard before a tool it covers");
+  const guard = join(root, "src", "chrome-guard.mjs"), guarding = readFileSync(guard);
+  rmSync(guard);
+  assert.match((await open("Catch me up", { use: "mcp__moonlight__catch_up" }, { say: "Refused." })).answers[0], /hook error|chrome-guard/i, "with no guard to ask, the tool is refused");
+  writeFileSync(guard, guarding);
   writeFileSync(words, was);
 
   await ok(site, "ai-switch", { on: true });

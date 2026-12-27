@@ -83,7 +83,15 @@ ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` :
 
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });
 const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, title: label, onclick: run }, ico(name));
-const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
+const shown = new Set();
+function hideable(input) {
+  const key = input.dataset.keep ?? input.name, button = round("eye", "Show", () => { if (!shown.delete(key)) shown.add(key); turn(); }, "bare");
+  const turn = () => { const on = shown.has(key), label = on ? "Hide" : "Show"; input.type = on ? "text" : "password"; input.spellcheck = false; button.title = label; button.setAttribute("aria-label", label); button.replaceChildren(ico(on ? "hide" : "eye")); };
+  if (shown.has(key)) turn();
+  return h("span", { class: "secret" }, input, button);
+}
+addEventListener("submit", () => shown.clear(), true);
+const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input.type === "password" ? hideable(input) : input, typeof hint === "string" ? h("small", { text: hint }) : hint ?? null);
 const COLOURS = ["#7a2740", "#4a4e57", "#35506e", "#5f5a52", "#5a3a6b"];
 const nameOf = (p) => p.name || "Someone";
 function faceOf(p) {
@@ -1073,8 +1081,8 @@ function settings() {
     }
     ui.hadCode ||= Boolean(s.code);
   }
-  const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.note = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => {}); ui.keying = false; render(); } },
-    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" })),
+  const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; ui.keyWrong = ""; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.keyWrong = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => { ui.keyWrong = "Moonlight isn't answering"; }); ui.keying = false; render(); } },
+    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), ui.keyWrong ? h("small", { class: "wrong", role: "alert", text: ui.keyWrong }) : null),
     field("Currency", h("select", { name: "currency", "data-keep": "currency" }, ["gbp", "eur", "usd", "aud", "cad"].map((c) => h("option", { value: c, text: c.toUpperCase() })))),
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), getKey()));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
