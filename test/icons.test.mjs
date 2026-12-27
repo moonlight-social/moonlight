@@ -12,7 +12,7 @@ const press = async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms)), frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   const find = async (pick) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${pick}`); };
   const { ico, NAMES } = await import("/icons.js");
-  const empty = NAMES.filter((name) => { const e = ico(name); document.body.append(e); const box = e.querySelector("use").getBBox(), sound = box.width > 6 && box.height > 4 && box.x > -2 && box.y > -2 && box.x + box.width < 26 && box.y + box.height < 26; e.remove(); return !sound; });
+  const empty = NAMES.filter((name) => { const e = ico(name); document.body.append(e); const box = e.querySelector("use").getBBox(), sound = box.width > 6 && box.height > (name === "minus" ? 1 : 4) && box.x > -2 && box.y > -2 && box.x + box.width < 26 && box.y + box.height < 26; e.remove(); return !sound; });
   const nav = (name) => find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.includes(name)));
   const now = () => [document.querySelectorAll(".spark").length, [...document.querySelectorAll("[data-wet]")].map((e) => e.dataset.drawing)];
   await wait(1200);

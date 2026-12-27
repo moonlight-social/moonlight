@@ -78,6 +78,8 @@ Anything that sends, publishes, changes or deletes waits on Moonlight's own page
 
 The AI can look up a username, and message someone by theirs once you are connected. It shows a username only when the page at that address proves who holds it. Registering a username, giving one up and turning your public page on or off wait for you like the rest. You add the Cloudflare token yourself, on Moonlight's page.
 
+The AI can read your shop's products, stock and orders. It gets a delivery address only when it opens one order. It can ask to add or change a product, change stock, put a product on sale and mark an order as sent. Each one waits for you.
+
 The AI can't approve its own requests, change AI access or delete Moonlight. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
 
 If you move the Moonlight folder or install Node somewhere else, copy the line again.
@@ -130,7 +132,7 @@ A username leads to one person. Someone who enters `@rowan` in Search sees the p
 
 1. On your computer, press "Register username" in Settings or Profile.
 2. Choose a name. Use 2 to 30 letters a to z, numbers and single dashes. Names that would mislead, such as `admin` and `support`, are refused.
-3. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Create the token and copy it.
+3. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and D1 databases, and read your account's name. Create the token and copy it.
 4. Paste it into Moonlight and press Register. If someone else holds the name, Moonlight says "Taken" and deletes what it began.
 
 Moonlight then puts a small page at `moonlight-<name>.pages.dev`. It shows the username, and your name, photo and description unless you untick that. Your public page uses the same address when you turn it on. A public page you already had keeps its own address, and its followers keep reading it there.
@@ -150,7 +152,7 @@ Each copy of Moonlight remembers who held a username when it first looked it up 
 Moonlight makes the page on your computer and uploads it to Cloudflare Pages, in your own Cloudflare account. It stays open while your computer is off. To set it up:
 
 1. In Settings on your computer, tick the box under Public page.
-2. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and read your account's name. Paste the token into Moonlight and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
+2. Press "Get a token", which lists the steps, then "Open Cloudflare". It opens with a form already filled in, for a token that can edit Cloudflare Pages and D1 databases, and read your account's name. Paste the token into Moonlight and choose a username, which gives the page its address. "Use an address without a username" lets you choose any free address ending in `.pages.dev`. If you already hold a username, ticking the box is enough.
 3. In a new post, or when you edit one, choose Public.
 
 If you have more than one Cloudflare account, Moonlight lists them by name and you choose one. The token is kept in your Moonlight folder, and the page in your browser never shows it again. You can add your own domain in Cloudflare.
@@ -181,11 +183,11 @@ An edit or a deletion reaches you by whichever route is first, and an older copy
 
 A post can have a price, which covers all its photos and videos. Payment goes from the buyer to your own Stripe account, and the publisher of Moonlight never holds it. To set it up:
 
-1. In Settings on your computer, under Payments, press "Get a key" for the steps, then "Open Stripe". In Stripe, press "Create secret key" and choose custom permissions. Set Payment Links to write and Checkout Sessions to read. For subscriptions, also set Products and Prices to write, and Subscriptions to read. Leave everything else at none.
+1. In Settings on your computer, under Payments, press "Get a key", then "Open Stripe". Stripe's form opens with the permissions filled in. Press "Create key" and copy the key.
 2. Back in Settings, enter the key and choose a currency. A key that starts `rk_test_` takes no real money.
 3. In a new post, choose Paywall, then enter a price and a title.
 
-Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can reach refunds or payouts. The key is kept in your Moonlight folder, and the page never shows it again.
+Moonlight checks the key by making a payment link and turning it off again. It refuses a key that can make refunds or reach payouts. The key is kept in your Moonlight folder, and the page never shows it again.
 
 Until someone pays, their computer gets only the title, the price and a preview at most 40 pixels wide. It also learns whether the post is a photo, a video or text, and how many photos and videos a post of several has.
 
@@ -227,7 +229,23 @@ A new price is for new subscribers only. Turning subscriptions off closes them t
 
 Stripe takes its card fee, and a further fee for subscriptions. The publisher of Moonlight takes nothing. Stripe sees the price and the words "Monthly subscription", and no post. Make refunds in Stripe.
 
+## Open a shop
+
+You can sell things you send, to anyone who has the link. Buyers on Moonlight and buyers on the web share one shop and one stock count. The user guide says how to set it up. This is how it works:
+
+1. Each size of each product is a product in your own Stripe account, and Stripe holds its name and price. Your computer reads them again every 10 minutes, so a change you make in Stripe shows in Moonlight.
+2. When you open the shop, Moonlight adds a checkout to your public page in your own Cloudflare account. It is a Cloudflare Pages Function, `src/checkout/worker.js`. Its D1 database holds the stock, the prices and what is held for people who are paying. It works while your computer is off.
+3. The checkout has its own Stripe key, which can only make and read checkout sessions. Moonlight refuses a key that can reach refunds or payouts. The key is a secret in your Cloudflare account.
+4. Pressing Pay holds the items for 30 minutes. The checkout works out the total from its own prices, never the buyer's. If they don't pay, the items go back on sale. One internet address can hold five unpaid baskets.
+5. A buyer on Moonlight sends their address straight to your computer, and neither Stripe nor Cloudflare gets it. A buyer on the web types it on Stripe's page, and your computer fetches it from Stripe.
+6. Orders, addresses and messages about them are in `shop.db`, an SQLite file in your Moonlight folder. Addresses are deleted 90 days after the order is sent, or after the number of days you set. Stripe keeps its own copy of web orders.
+7. A backup is one file, sealed with your passphrase. Without a backup, products and web orders can still be read back from Stripe.
+
 ## Limits
+
+- The shop has been tried with a real Cloudflare account and Stripe's test payments, on the web and between two copies of Moonlight on one computer. It has not been tried with real money.
+- Moonlight works out no tax, and makes no refunds. Make them in Stripe, and the order then says Refunded.
+- Someone on 0.13.5 or before sees no shop on Moonlight. They can buy from its web address.
 
 - Subscriptions have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
 - Blocking a subscriber, or unticking them, takes their access away but doesn't stop the monthly charge. End it in Stripe. A subscriber who blocks you is shown the link to cancel.
@@ -246,7 +264,7 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - Moonlight can warn that a username changed hands only if this copy met the earlier holder.
 - Cloudflare holds the names. If you lose your Cloudflare account, or Cloudflare closes it or takes the page down, the username finds nobody. Someone else could then take it. Your conversations and follows stay.
 - Someone could register a name before the person it suits. Moonlight can't take a name from anyone.
-- Registering a username has been tested against a stand-in for Cloudflare, not yet with a real account.
+- Usernames have been registered and looked up with a real Cloudflare account. Two usernames in one real account have not been tried.
 - Someone on a version before usernames can't look one up in Search. On 0.8.0 they can still follow its address as a page.
 - A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
 - A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.
@@ -263,7 +281,7 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - A post holds up to 4 photos or videos, each of up to 50 MB. A story, a message and a post made by an AI app hold one.
 - Someone on 0.11.0 or before who buys a post with several photos or videos gets only the first. The rest arrive once they update and both computers are online.
 - Cloudflare takes files of up to 25 MB, so a post with a larger photo or video can't be Public unless it is paid.
-- The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
+- The public page has been tried with a real Cloudflare account.
 - Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
 - Tips have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
@@ -282,6 +300,7 @@ Stripe takes its card fee, and a further fee for subscriptions. The publisher of
 - An AI app that can also read files or run commands on your computer could read your private link from Moonlight's folder and act without approval. Approval protects you from what others write to you, not from a program with the run of your computer.
 - The AI reads other people's words marked as theirs. A message written to trick it can still mislead what it tells you, so read each card before you approve it.
 - AI access has been tried on a Mac, with Claude Code connecting to it and test programs using the tools. The Moonlight agent has been opened in Claude Code in a terminal there. Neither has been tried on Windows or Linux, or in the Claude desktop app.
+- The Moonlight agent opens only Stripe's and Cloudflare's dashboards in Chrome. A Claude Code hook enforces that, and Claude Code skips the hook when `claude -p` runs in a folder you haven't trusted.
 - Cloudflare's skills are written for people who build software, and some tell an AI to run commands or use a token. The Moonlight agent has no way to run a command. Another AI app that reads them might.
 - An AI app sees photos of up to 700 KB. It gets the name and size of a larger photo, a video or any other file, and can ask to save it in Downloads.
 - You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, by their username, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from Followers or Following. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.

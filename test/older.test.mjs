@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { newKeys } from "../src/seal.js";
 import { crowd } from "./crowd.mjs";
 import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
+import { CHECKOUT_KEY, fakeStripe, KEY } from "./fake-stripe.mjs";
 import { ok, openPage, until } from "./help.mjs";
 
 const PORT = Number(process.env.PORT ?? 12300), HERE = fileURLToPath(new URL("..", import.meta.url)), RELEASE = "609ee09";
@@ -40,4 +41,33 @@ test("a copy of 0.7.0 keeps working beside one with a public page", { timeout: 6
   await rowan.do("post-delete", { id: own()[0].id });
   await until(() => posts().length === 1, "and a deletion reaches it");
   assert.deepEqual(rowan.site.view().sites, []);
+});
+
+test("a copy of 0.13.5 keeps following a person who opens a shop", { timeout: 300_000, skip: !existsSync(join(HERE, ".git")) && "needs the git history, which holds 0.13.5" }, async (t) => {
+  const old = mkdtempSync(join(tmpdir(), "moonlight-old-")), folder = mkdtempSync(join(tmpdir(), "moonlight-test-"));
+  process.on("exit", () => [old, folder].forEach((one) => rmSync(one, { recursive: true, force: true })));
+  execFileSync("tar", ["-x", "-C", old], { input: execFileSync("git", ["-C", HERE, "archive", "afc73b2"], { maxBuffer: 200_000_000 }) });
+  symlinkSync(join(HERE, "node_modules"), join(old, "node_modules"));
+  const { startSite } = await import(join(old, "src/site.js")), cloud = await fakeCloudflare(t), stripe = await fakeStripe(t), make = await crowd(t, PORT + 60, stripe.url, { cloudflare: cloud.url, pagesFrom: `${cloud.url}/site`, shopMinute: 1000, shopSoon: 300 });
+  cloud.stripeAt = stripe.url;
+  const [me, theirs] = [await newKeys(), await newKeys()], knows = (name) => ({ name, text: "", mayPhoto: true, shares: true, messages: [] });
+  const rowan = await make("Rowan", { me, people: { [theirs.pub]: knows("Fergus") } });
+  writeFileSync(join(folder, "data.json"), JSON.stringify({ ownerKey: randomUUID(), me: theirs, name: "Fergus", broadcast: true, people: { [me.pub]: knows("Rowan") } }));
+  const fergus = await startSite({ folder, port: PORT + 90 }), seen = () => fergus.view().people[0], mine = () => rowan.site.view().shop.mine;
+  t.after(() => fergus.stop());
+  await openPage(fergus);
+  await rowan.post("Before the shop");
+  await until(() => seen().posts?.length === 1, "0.13.5 has the post", 120);
+  await rowan.do("pay-key", { key: KEY, currency: "gbp" });
+  await rowan.do("shop-details", { name: "Rowan Prints", address: "1 Made Up Lane", contact: "hello@rowan.example", returns: "Within 14 days" });
+  await rowan.do("shop-rates", { rates: [{ name: "UK", amount: 350, countries: ["GB"] }] });
+  await rowan.do("shop-key", { key: CHECKOUT_KEY });
+  await rowan.do("web-on", { token: TOKEN, name: "moonlight-rowan" });
+  await rowan.do("product-save", { name: "Mug", text: "", delivery: "2 days", options: [{ amount: 1200, room: 5 }] });
+  await rowan.do("shop-open", { on: true });
+  await until(() => mine().live, "the shop is open", 60);
+  await rowan.post("After the shop");
+  await ok(fergus, "message", { key: me.pub, text: "Hello" });
+  await until(() => seen().posts.length === 2 && rowan.site.view().people[0].messages.length === 1, "posts and messages still pass", 120);
+  assert.deepEqual([seen().posts.map((post) => post.text), seen().shop], [["After the shop", "Before the shop"], undefined]);
 });

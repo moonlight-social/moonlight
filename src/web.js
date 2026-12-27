@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { projectOf, whyNot } from "../public/handle.js";
 import { cloudflareAt, CloudTrouble } from "./cloudflare.js";
 
@@ -5,13 +6,13 @@ export const KEPT_MOST = 1;
 const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
-export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend = () => null }) {
+export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend = () => null, shopUp = () => {}, shopOpen = () => false }) {
   const cloud = cloudflareAt(base), hashes = new Map(), runs = new WeakMap();
   let joining = false, ending = null, clearing = null, stopped = false;
   const held = () => data.username.held, all = () => [data.web, ...held()].filter((site) => site?.project), saved = () => all()[0];
   const runOf = (site) => { if (!runs.has(site)) runs.set(site, { timer: null, running: null, stopper: null, leaving: false, fails: 0 }); return runs.get(site); };
   const main = () => (data.web?.project ? data.web.address : held()[0]?.address ?? "");
-  const page = () => draw(main()), shown = () => data.web ?? ending;
+  const page = (site) => draw(main(), site === saved()), shown = () => data.web ?? ending;
   const working = (site) => all().includes(site) && !runOf(site).leaving;
 
   function notice() {
@@ -19,8 +20,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     clearLeftover();
     const sites = all();
     if (!sites.length) return;
-    const { sum } = page();
-    for (const site of sites) plan(site, site.sum !== sum);
+    for (const site of sites) plan(site, site.sum !== page(site).sum);
   }
   function plan(site, change) {
     const run = runOf(site);
@@ -28,7 +28,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     if (change !== (site.due === true)) { if (change) site.due = true; else delete site.due; save(); show(); }
     if (!change && !site.stale) return;
     const gap = run.fails > 1 ? Math.min(GAP * 2 ** (run.fails - 1), GAP_MOST) : GAP, wait = Math.min(gap, Math.max(0, (site.tried ?? 0) + gap - Date.now()));
-    run.timer = setTimeout(() => { run.timer = null; run.running = upload(site, run).finally(() => { run.running = null; if (all().includes(site)) notice(); }); }, wait);
+    run.timer = setTimeout(() => { run.timer = null; run.running = upload(site, run).finally(() => { run.running = null; if (run.again) { delete site.tried; delete run.again; } if (all().includes(site)) notice(); }); }, wait);
     run.timer.unref();
   }
   async function upload(site, run) {
@@ -37,15 +37,21 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     site.tried = Date.now();
     save();
     try {
-      for (let now; working(site) && (now = page()).sum !== site.sum;) {
-        const still = () => working(site) && page().sum === now.sum;
+      for (let now; working(site) && (now = page(site)).sum !== site.sum;) {
+        const still = () => working(site) && page(site).sum === now.sum;
         const unsure = () => { delete site.sum; site.stale = true; save(); };
+        if (site.bound !== now.bind?.mark) {
+          await cloud.bind(site, now.bind ?? null);
+          if (now.bind) site.bound = now.bind.mark; else delete site.bound;
+          save();
+        }
         let live;
         try { live = await cloud.send(site, now, { signal, still, hashes, unsure }); } catch (e) { if (e instanceof CloudTrouble || still()) throw e; continue; }
         if (!live) continue;
         const first = !site.live;
         Object.assign(site, { sum: now.sum, live, at: Date.now(), stale: true });
         if (first) up();
+        if (now.bind) shopUp(site.address);
         break;
       }
       delete site.trouble;
@@ -57,7 +63,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
       if (!working(site)) return;
       const kind = e instanceof CloudTrouble ? e.kind : "refused";
       run.fails = WAITS.includes(kind) ? 0 : run.fails + 1;
-      if (site.sum !== page().sum || !WAITS.includes(kind)) Object.assign(site, { trouble: e instanceof CloudTrouble ? e.message : "The page couldn't be uploaded", kind });
+      if (site.sum !== page(site).sum || !WAITS.includes(kind)) Object.assign(site, { trouble: e instanceof CloudTrouble ? e.message : "The page couldn't be uploaded", kind });
     } finally {
       if (all().includes(site)) { save(); show(); }
     }
@@ -67,10 +73,10 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     clearTimeout(run.timer);
     run.timer = null;
     await run.running;
-    if (site.sum === page().sum) return;
+    if (site.sum === page(site).sum) return;
     run.running = upload(site, run).finally(() => { run.running = null; });
     await run.running;
-    if (site.sum !== page().sum && site.kind !== "gone") throw new CloudTrouble(site.kind ?? "refused", site.trouble ?? "The page couldn't be uploaded");
+    if (site.sum !== page(site).sum && site.kind !== "gone") throw new CloudTrouble(site.kind ?? "refused", site.trouble ?? "The page couldn't be uploaded");
   }
   async function rest(site) {
     const run = runOf(site);
@@ -200,7 +206,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
       if (ask.page === true && !data.web) data.web = { named: true };
     }),
     async refusedSites(keepNames) {
-      const sites = all().filter((site) => !keepNames || data.web || site.stale || site.sum !== page().sum);
+      const sites = all().filter((site) => !keepNames || data.web || site.stale || site.sum !== page(site).sum);
       for (const site of sites) {
         try { await cloud.accountFor(site.token, site.account); } catch (e) { if (!REFUSED.includes(e.kind)) throw e; Object.assign(site, { trouble: e.message, kind: e.kind }); }
       }
@@ -231,6 +237,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
       const site = held().find((one) => one.name === name);
       if (!site) return;
       if (data.web?.named && held().length === 1) throw new CloudTrouble("refused", "Turn off your public page first");
+      if (site === saved() && shopOpen()) throw new CloudTrouble("refused", "Close your shop first");
       await takeAway(site, forget);
       data.username.held = held().filter((one) => one !== site);
       if (!all().length) hashes.clear();
@@ -243,6 +250,25 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     view() {
       const site = shown()?.named ? held()[0] : shown();
       return site ? { ...this.stateOf(site), ...(shown().named && { named: true }) } : null;
+    },
+    async openDatabase(shop) {
+      const site = saved();
+      if (!site) throw new CloudTrouble("refused", "Turn on your public page first");
+      shop.base ??= `moonlight-shop-${randomBytes(4).toString("hex")}`;
+      save();
+      shop.db = await cloud.makeDatabase(site, shop.base);
+      save();
+    },
+    dropDatabase: async (id) => { const site = saved(); if (site) await cloud.dropDatabase(site, id); },
+    async drawNow() { const site = saved(); if (site) await uploadNow(site); },
+    soon() {
+      const site = saved(), run = site && runOf(site);
+      if (site && run.running) run.again = true;
+      if (!site || run.running) return notice();
+      clearTimeout(run.timer);
+      run.timer = null;
+      delete site.tried;
+      notice();
     },
     hasToken: () => Boolean(saved()),
     token: () => { const site = saved(); return site ? { token: site.token, account: site.account } : null; },

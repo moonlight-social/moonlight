@@ -17,6 +17,7 @@ export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, cal
     both: () => "Confirmed: links to this username", silent: () => "Doesn't link to this username", moved: (one) => (one.to ? `Moves to ${one.to}` : "Moves to another site"),
     private: () => "Not a public website", large: () => "Page too large to check", slow: () => "Took too long", away: () => "Couldn't open the site",
   };
+  const shopKey = (o) => (o.webShop ? h("a", { class: "btn", href: o.webShop, target: "_blank", rel: "noopener noreferrer" }, ico("basket", 18), "Shop") : null);
   function siteRow({ site, siteCheck: found }, ask) {
     if (!site) return null;
     const busy = found?.state === "checking", told = found && !busy ? TOLD[found.state](found) : null;
@@ -59,7 +60,7 @@ export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, cal
       o.state === "found" && !state().people.some((p) => p.key === o.formerKey && !p.follower) ? alikeLine(true, o.called, o.now) : null,
       o.text ? h("p", { class: "body small", text: o.text }) : null,
       siteRow(o, { name: o.name }),
-      h("div", { class: "acts foot" },
+      h("div", { class: "acts foot" }, shopKey(o),
         o.state === "following" ? h("span", { class: "small soft", text: "Following" }) : o.follow ? btn("Follow", () => follow(o)) : null,
         o.waits ? h("span", { class: "small soft", text: "Asked, waiting" }) : o.asks ? btn("Ask to connect", () => start(() => act("username-ask", { name: o.name })), "red") : null));
   }
@@ -82,7 +83,7 @@ export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, cal
   }
   const wayIn = ({ token, account }) => (token ? { token: token.value, account: account?.value } : lent() && { from: lent().id });
   const accountField = (accounts) => field("Cloudflare account", h("select", { name: "account", "data-keep": "cloud-account" }, accounts.map(({ id, name }) => h("option", { value: id, text: name }))));
-  const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
+  const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"},{"key":"d1","type":"edit"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
   const getToken = steps({ title: "Get a Cloudflare token", site: "Cloudflare", page, label: "Get a token", paste: "Paste token", field: "cloud", list: [["Sign in to Cloudflare, or sign up free"], ["Press ", "Continue to summary"], ["Press ", "Create token"], ["Copy the token"], ["Come back here and paste it"]] });
 
   const back = () => { ui.naming = ui.looks = ui.leaving = ui.whichAccount = null; render(); };
@@ -149,5 +150,5 @@ export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, cal
     p.lostName ? warning(`${p.lostName} now belongs to someone else`) : null,
     p.username ? h("div", { class: "trow" }, h("span", { class: "grow any" }, kindMark("at", "Username"), handleText(p.username)), copyKey(p.username)) : null, siteRow(p, { key: p.key })) : null);
 
-  return { sought, mine, setting, tick, aboutThem, alikeLine, kindMark, nameField, tokenField, tokenFields, lent: () => Boolean(lent()), wayIn, accountField, getToken };
+  return { sought, mine, setting, tick, aboutThem, shopKey, alikeLine, kindMark, nameField, tokenField, tokenFields, lent: () => Boolean(lent()), wayIn, accountField, getToken };
 }

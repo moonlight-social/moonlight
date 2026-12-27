@@ -25,6 +25,9 @@ const DRAWINGS = {
   file: "M5.8 2.8 Q6.2 12 5.8 21.2 | s M5.4 21 Q12 21.6 18.6 21 | M18.2 7.6 Q17.8 14 18.2 21.2 | h M18.2 7.6 Q15.8 5.6 13.6 2.8 | s M5.4 3 Q9.6 2.6 13.8 3 | s M13.6 3 Q13 7.6 18.2 7.6",
   down: "M12 3 Q12.5 9 12 16 | h M12 16.4 Q9.4 14.2 6.2 10.2 | h M12 16.4 Q14.6 14.2 17.8 10.2 | s M4 20.4 Q12 21.4 20 20.4",
   reply: "h M3.4 12 Q6.6 9.2 9.8 5.6 | h M3.4 12 Q6.6 14.8 9.8 18.4 | M3.8 12 C13.6 10.8 19.6 12.4 20.6 19.4",
+  basket: "s M3 10 Q12 9 21 10 | M4.4 10 Q5 15.4 6.8 20.4 | s M6.4 20.2 Q12 21.2 17.6 20.2 | M19.6 10 Q19 15.4 17.2 20.4 | h M7.4 9.8 Q8.6 6.4 11 3.2 | h M16.6 9.8 Q15.4 6.4 13 3.2 | * 12 15 3",
+  eye: "s M2.4 12.2 Q12 1.8 21.6 12.2 | s M2.4 12.2 Q12 22.4 21.6 12.2 | * 12 12.1 3.6", hide: "s M2.4 12.2 Q12 1.8 21.6 12.2 | s M2.4 12.2 Q12 22.4 21.6 12.2 | * 12 12.1 3.6 | s M4.2 3.4 Q12.6 11.6 20 20.8",
+  minus: "s M3.8 12 Q12 11.5 20.2 12",
   trash: "s M3.8 7 Q12 6 20.2 7 | s M9 6.4 Q9 3.4 12 3.4 Q15 3.4 15 6.4 | M6.2 7.4 Q6.6 14 7.6 20.8 | s M7.2 20.6 Q12 21.4 16.8 20.6 | M17.8 7.4 Q17.4 14 16.4 20.8 | M10.4 10.8 L10.7 17 | M13.6 10.8 L13.3 17",
   share: "M5.4 7.2 C15.6 5.8 19.4 7 19.4 12.6 | h M5.4 7.2 Q7.8 5.6 9.6 2.8 | h M5.4 7.2 Q7.8 8.8 9.6 11.4 | M18.6 16.8 C8.4 18.2 4.6 17 4.6 11.4 | h M18.6 16.8 Q16.2 15.2 14.4 12.6 | h M18.6 16.8 Q16.2 18.4 14.4 21.2",
   block: "o 12 12 9 | s M5.6 5.8 Q12.6 11.4 18.4 18.2",
@@ -109,18 +112,19 @@ export function ico(name, size = 22) {
 export const moon = (kind, size) => ico(`moon-${kind}`, size);
 
 let last = null, count = 0;
-function draw(icon, gone) {
+function draw(icon, gone, pace = 1) {
   if (icon.dataset.wet || gone > DRAW) return;
   icon.dataset.wet = "1";
-  const svg = icon.firstElementChild, rest = svg.innerHTML, strokes = strokesOf(icon.dataset.drawing), each = DRAW / (strokes.length + 1);
+  const svg = icon.firstElementChild, rest = svg.innerHTML, strokes = strokesOf(icon.dataset.drawing), each = DRAW * pace / (strokes.length + 1);
   svg.innerHTML = strokes.map((x, i) => {
     const begin = `animation-delay:${Math.round(i * each - gone)}ms;animation-duration:${Math.round(each * 2)}ms`;
     if (!x.line) return `<path class="lit" style="${begin}"${x.star ? ' fill="var(--star,#d81f4a)"' : ""} d="${x.shape}"/>`;
     const id = `wet-${++count}`;
     return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><path class="wet" style="${begin}" pathLength="1" fill="none" stroke="#fff" stroke-width="${x.thick + 1.6}" d="${x.line}"/></mask><path mask="url(#${id})" d="${x.shape}"/>`;
   }).join("");
-  setTimeout(() => { svg.innerHTML = rest; delete icon.dataset.wet; }, LAST - gone);
+  setTimeout(() => { svg.innerHTML = rest; delete icon.dataset.wet; }, LAST * pace - gone);
 }
+export const paint = (icon, pace) => { if (!still.matches) draw(icon, 0, pace); };
 function spark({ x, y, size, pale }) {
   const e = document.createElement("span");
   e.className = "spark";

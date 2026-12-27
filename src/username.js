@@ -1,4 +1,5 @@
-import { handleOf, isMeantAsHandle, isName, linkOf, readHandle, suggestName } from "../public/handle.js";
+import { handleOf, isMeantAsHandle, isName, linkOf, readHandle, shopAt, suggestName } from "../public/handle.js";
+import { setTimeout as pause } from "node:timers/promises";
 import { pageGetter } from "./get-page.js";
 import { pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import { LIST_FILE, LIST_MOST, PHOTO_MOST, readList } from "./page-list.js";
@@ -6,7 +7,7 @@ import { b64, derive, keysFrom, seal, shared, unb64, wordsKey } from "./seal.js"
 import { isAuthor, tagOf } from "./signed.js";
 import { siteChecker, tidySite } from "./website.js";
 
-const SOUGHT_MAX = 10, KNOWN_MAX = 1000, CHECKS_MAX = 200, WITHIN = 20_000, DAY = 24 * 60 * 60_000, SOON = 30 * 60_000;
+const SOUGHT_MAX = 10, KNOWN_MAX = 1000, CHECKS_MAX = 200, WITHIN = 20_000, DAY = 24 * 60 * 60_000, SOON = 30 * 60_000, AGAIN = 1500;
 const WAITING = ["asked", "asking", "accepted", "met"];
 export const asksAt = (by) => wordsKey(`username ${by}`, "username asks");
 export const askKey = async (keys, pub) => derive(await shared(keys, pub), "username ask");
@@ -43,7 +44,9 @@ export async function startNames({ data, seen, author, web, websites, from, limi
     return list?.names.includes(name) ? { state: "found", list } : { state: "foreign", by: list?.by };
   }
   async function holderOf(name) {
-    const page = await readPage(name), now = page.list?.names[0];
+    let page = await readPage(name);
+    if (page.state === "none") { await pause(AGAIN, null, { ref: false }); if (!stop.signal.aborted) page = await readPage(name); }
+    const now = page.list?.names[0];
     if (page.state !== "found" || now === name) return { ...page, name };
     const next = await readPage(now);
     return next.state === "found" && next.list.by === page.list.by ? { ...next, name: now } : { ...page, name };
@@ -75,7 +78,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
     const { photo } = list;
     Object.assign(kept, {
       name: one.name, by: list.by, who: list.who, pub: b64(sealingPub(Buffer.from(list.by, "hex"))), state: "found",
-      said: { now, names: list.names, name: list.name, text: list.text, site: list.site, asks: list.asks, follow: Boolean(list.door || list.posts.length), photo: photo?.hash ?? null },
+      said: { now, names: list.names, name: list.name, text: list.text, site: list.site, asks: list.asks, shop: list.shop, follow: Boolean(list.door || list.posts.length), photo: photo?.hash ?? null },
     });
     for (const name of new Set([one.name, now])) remember(name, list);
     save(); show();
@@ -126,7 +129,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
       const { named, signs } = person, { state, list, name } = await holderOf(named.told);
       if (stop.signal.aborted || person.named !== named || person.signs !== signs) return;
       if (state === "away") named.next = Date.now() + Math.min(SOON, nameEvery);
-      else if (list?.by === signs) { person.named = { told: name, name, names: list.names, site: list.site, next: Date.now() + nameEvery }; for (const one of new Set([named.told, name])) remember(one, list, person.name); }
+      else if (list?.by === signs) { person.named = { told: name, name, names: list.names, site: list.site, shop: list.shop, next: Date.now() + nameEvery }; for (const one of new Set([named.told, name])) remember(one, list, person.name); }
       else {
         person.named = { told: named.told, next: Date.now() + nameEvery, ...(named.lost ? { lost: named.lost } : (named.name || named.was) && (list ? { lost: named.told } : { was: true })) };
       }
@@ -134,7 +137,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
     } finally { tending = false; }
   }
   const checkOf = (site, signs) => (site ? checks.get(`${site} ${signs}`) : null) ?? null;
-  const aboutOf = ({ signs, named }) => ({ ...(signs && { signed: true }), ...(named?.name && { username: handleOf(named.name) }), ...(named?.lost && { lostName: handleOf(named.lost) }), ...(named?.site && { site: named.site, siteCheck: checkOf(named.site, signs) }) });
+  const aboutOf = ({ signs, named }) => ({ ...(signs && { signed: true }), ...(named?.name && { username: handleOf(named.name) }), ...(named?.lost && { lostName: handleOf(named.lost) }), ...(named?.site && { site: named.site, siteCheck: checkOf(named.site, signs) }), ...(named?.name && named.shop && { webShop: shopAt(linkOf(named.name)) }) });
   const soughtOf = (name) => data.sought.find((one) => one.name === name) ?? refuse(404, "Search for them again");
   const target = (ask) => {
     if (ask.key) { const person = data.people[ask.key]; return { site: person?.named?.site, signs: person?.signs, names: person?.named?.name ? [person.named.name] : [] }; }
@@ -229,7 +232,7 @@ export async function startNames({ data, seen, author, web, websites, from, limi
           const known = whose(one), { said } = one, former = said && !["self", "contact"].includes(known?.state) ? formerOf(one.name, one.by) ?? formerOf(said.now, one.by) : null;
           return {
             name: one.name, state: one.state === "found" ? known?.state ?? "found" : one.state, ...(known?.key && { key: known.key }),
-            ...(said && known?.state !== "blocked" && { now: said.now, called: said.name, text: said.text, site: said.site, siteCheck: checkOf(said.site, one.by), asks: said.asks, follow: said.follow, waits: waits(one), face: faces.get(one.by)?.hash ?? null }),
+            ...(said && known?.state !== "blocked" && { now: said.now, called: said.name, text: said.text, site: said.site, siteCheck: checkOf(said.site, one.by), asks: said.asks, ...(said.shop && { webShop: shopAt(linkOf(said.now)) }), follow: said.follow, waits: waits(one), face: faces.get(one.by)?.hash ?? null }),
             ...(former && { former: former.called, formerKey: Object.entries(data.people).find(([, person]) => person.signs === former.by)?.[0] ?? null }),
           };
         }),

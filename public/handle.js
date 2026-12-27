@@ -29,6 +29,7 @@ export const whyNot = (value) => (!isShaped(value) ? NAME_RULE : misleads(value)
 export const handleOf = (name) => (name ? `@${name}` : "");
 export const projectOf = (name) => `${PREFIX}${name}`;
 export const linkOf = (name) => `https://${projectOf(name)}${WEB}`;
+export const shopAt = (address) => `${address}/shop/`;
 
 function saidIn(text) {
   const said = typeof text === "string" && text.length <= 300 ? text.trim().toLowerCase() : "";

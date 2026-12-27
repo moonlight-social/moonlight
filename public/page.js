@@ -1,5 +1,5 @@
 const part = (at) => import(at).catch(() => new Promise(() => setTimeout(() => location.reload(), 1000)));
-const [{ stepsOn }, { subscribeOn }, { tipsOn }, { leaveOn }, { isWebAddress, sitesOn }, { sharesOn }, { isMeantAsHandle }, { tidyTyped, usernamesOn }, { aiOn }, { accountsOn, followed }, { ico, moon, redraw }] = await Promise.all(["/steps.js", "/subscribe.js", "/tip.js", "/leave.js", "/sites.js", "/share.js", "/handle.js", "/username.js", "/ai.js", "/accounts.js", "/icons.js"].map(part));
+const [{ stepsOn }, { subscribeOn }, { tipsOn }, { leaveOn }, { isWebAddress, sitesOn }, { sharesOn }, { isMeantAsHandle }, { tidyTyped, usernamesOn }, { aiOn }, { accountsOn, followed }, { shopOn }, { ico, moon, redraw }] = await Promise.all(["/steps.js", "/subscribe.js", "/tip.js", "/leave.js", "/sites.js", "/share.js", "/handle.js", "/username.js", "/ai.js", "/accounts.js", "/shop.js", "/icons.js"].map(part));
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
@@ -83,7 +83,15 @@ ${dim ? `<rect width="1344" height="768" fill="${p.shade}" opacity="${dim}"/>` :
 
 const btn = (label, run, cls = "") => h("button", { type: "button", class: `btn ${cls}`, text: label, onclick: run });
 const round = (name, label, run, cls = "") => h("button", { type: "button", class: `round ${cls}`, "aria-label": label, title: label, onclick: run }, ico(name));
-const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input, hint ? h("small", { text: hint }) : null);
+const shown = new Set();
+function hideable(input) {
+  const key = input.dataset.keep ?? input.name, button = round("eye", "Show", () => { if (!shown.delete(key)) shown.add(key); turn(); }, "bare");
+  const turn = () => { const on = shown.has(key), label = on ? "Hide" : "Show"; input.type = on ? "text" : "password"; input.spellcheck = false; button.title = label; button.setAttribute("aria-label", label); button.replaceChildren(ico(on ? "hide" : "eye")); };
+  if (shown.has(key)) turn();
+  return h("span", { class: "secret" }, input, button);
+}
+addEventListener("submit", () => shown.clear(), true);
+const field = (label, input, hint) => h("label", { class: "field" }, h("b", { text: label }), input.type === "password" ? hideable(input) : input, typeof hint === "string" ? h("small", { text: hint }) : hint ?? null);
 const COLOURS = ["#7a2740", "#4a4e57", "#35506e", "#5f5a52", "#5a3a6b"];
 const nameOf = (p) => p.name || "Someone";
 function faceOf(p) {
@@ -130,12 +138,15 @@ const unread = () => [...s.people, ...s.groups].reduce((n, p) => n + p.unread, 0
 const SPLIT = ["messages", "chat", "newgroup", "members"];
 
 function nav() {
-  const on = { chat: "messages", theirs: "feed", pages: "feed", followers: "profile", following: "profile" }[route.name] ?? route.name;
+  const on = { chat: "messages", theirs: "feed", pages: "feed", followers: "profile", following: "profile", order: "shop" }[route.name] ?? route.name;
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
   const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group")), profile = item("profile", "Profile", ico("person"), s.joined.count), elsewhere = accounts.mark();
   if (elsewhere) profile.append(elsewhere);
-  for (const wide of [settings, contacts]) wide.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, profile, item("visibility", "Privacy", moon(mode())), settings, accounts.opener("me"));
+  const sells = shop.active() ? item("shop", "Shop", ico("basket"), shop.news()) : null;
+  if (shop.news()) profile.append(h("span", { class: "badge narrow", text: String(shop.news()), "aria-label": `${shop.news()} in your shop` }));
+  if (on === "shop") sells ? profile.classList.add("near") : profile.setAttribute("aria-current", "page");
+  for (const wide of [settings, contacts, sells].filter(Boolean)) wide.classList.add("wide");
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, sells ?? "", profile, item("visibility", "Privacy", moon(mode())), settings, accounts.opener("me"));
 }
 const alerted = new Map();
 function alertNow(about, mark, body, account = accounts.called()) {
@@ -403,7 +414,7 @@ function profile() {
       h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.editPage = ui.wantOpen = false; render(); })));
   };
   return h("div", { class: "main" }, h("div", { class: "pad" }, h("div", { class: "head" }, h("h1", { text: "Profile" }), accounts.opener("chip me narrow")), note(),
-    h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red"))),
+    h("section", { class: "card" }, myTop(), ui.editPage ? form() : about(btn("Edit", () => { ui.editPage = true; render(); }, "red"), shop.button())),
     names.mine()));
 }
 function access() {
@@ -595,11 +606,12 @@ function post(p, who) {
         h("div", { class: "react" }, likes(c, like(c.id), c.id), h("span", { class: "tiny soft", text: when(c.at) }), can && (c.mine || !who) ? h("button", { type: "button", class: "link", text: "Delete", onclick: () => act("comment-delete", { key, post: p.id, comment: c.id }) }) : null))),
       can ? h("form", { class: "composer flat", onsubmit: add }, h("input", { type: "text", name: "text", "data-keep": `talk ${p.id}`, maxLength: 500, placeholder: "Comment", "aria-label": "Comment", autocomplete: "off" }), h("button", { class: "round red", "aria-label": "Send" }, ico("send", 20))) : null) : null);
 }
-const getKey = steps({ title: "Get a Stripe key", site: "Stripe", page: "https://dashboard.stripe.com/apikeys", label: "Get a key", paste: "Paste key", field: "stripe", list: [["Sign in to Stripe, or sign up free"], ["Press ", "Create secret key"], ["Say it's for your own integration"], ["Choose custom permissions, and set:", null, ["Payment Links: write", "Checkout Sessions: read"]], ["For subscriptions, also set:", null, ["Products and Prices: write", "Subscriptions: read"]], ["Press ", "Create key"], ["Copy the key"], ["Come back here and paste it"]] });
+const getKey = steps({ title: "Get a Stripe key", site: "Stripe", page: "https://dashboard.stripe.com/apikeys/create?name=Moonlight&permissions%5B%5D=rak_payment_links_write&permissions%5B%5D=rak_checkout_session_read&permissions%5B%5D=rak_product_write&permissions%5B%5D=rak_plan_write&permissions%5B%5D=rak_subscription_read&permissions%5B%5D=rak_charge_read", label: "Get a key", paste: "Paste key", field: "stripe", list: [["Sign in to Stripe, or sign up free"], ["Press ", "Create key"], ["Copy the key"], ["Come back here and paste it"]] });
 const tip = tipsOn({ h, ico, btn, round, field, money, symbolOf, priceOf: (text) => priceOf(text), call, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), opened: () => showCall() });
 const two = (title, text) => h("span", { class: "grow" }, h("span", { text: title, style: "font-weight:500" }), text ? h("br") : null, text ? h("span", { class: "small soft any", text }) : null);
 const leave = leaveOn({ h, btn, round, field, two, call, many: (...of) => many(...of), wordmark: () => wordmark(), scene: (...of) => scene(...of), several: () => accounts.several(), enter: (key) => accounts.enter(key), state: () => s });
 const subscribe = subscribeOn({ steps, h, ico, btn, round, field, two, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), call, act, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), state: () => s, render: () => { last = ""; render(); }, opened: () => showCall() });
+const shop = shopOn({ token: () => [names.tokenField("New Cloudflare token"), names.getToken()], steps, h, ico, btn, round, field, two, seek: hunt, money, symbolOf, priceOf: (text) => priceOf(text), many: (...of) => many(...of), when, dayOf, avatar, nameOf, personOf: (key) => s?.people.find((p) => p.key === key), call, act, copyKey, mediaOf, plain, kinds: ["image/jpeg", "image/png", "image/webp", "video/mp4"], tidyKind: (file) => kindOf(file), go, ui, state: () => s, route: () => route, render: () => { last = ""; render(); }, opened: () => showCall() });
 const passing = sharesOn({ h, ico, btn, round, avatar, act, nameOf, when, money, mediaOf, toContact, lit, personOf: (key) => s?.people.find((p) => p.key === key), ui, render: () => render() });
 const ai = aiOn({ h, ico, own, star: STAR, btn, round, avatar, two, many: (...of) => many(...of), copyKey, sizeOf, act, call, plain, tiny: (m) => tiny(m), hold: (start) => hold(start), nameOf, ui, state: () => s, render: () => { last = ""; render(); }, alertNow, opened: () => showCall() });
 const KINDS = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"], FILE_MAX = 50_000_000, TEXT_MAX = 5000;
@@ -896,18 +908,18 @@ function drawMaker(focus) {
 }
 const newPost = () => h("button", { type: "button", class: "btn red", onclick: () => openMaker() }, ico("plus", 18), "New post");
 const seek = () => hunt({ "data-keep": "query", placeholder: "Search posts", "aria-label": "Search posts", value: ui.query, oninput: (e) => { ui.query = e.target.value; render(); } });
-const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.title ?? ""} ${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
-const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => (p.sharers ? passing.post(p, route.name === "pages") : post(p, who))) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
-const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), newPost());
+const sift = (list) => { const q = ui.query.trim().toLowerCase(); return q ? list.filter(([p, who]) => `${p.title ?? p.name ?? ""} ${p.text} ${who ? nameOf(who) : ""}`.toLowerCase().includes(q)) : list; };
+const posts = (list) => { const found = sift(list); return list.length ? [seek(), ...(found.length ? found.map(([p, who]) => (p.options ? shop.card(p, who) : p.sharers ? passing.post(p, route.name === "pages") : post(p, who))) : [h("p", { class: "small soft", text: "Nothing matches" })])] : h("p", { class: "small soft", text: "No posts yet" }); };
+const homeHead = () => h("div", { class: "head" }, h("h1", { text: "Home" }), h("span", { class: "acts" }, shop.basketKey(), newPost()));
 const which = () => h("div", { class: "seg", role: "group", "aria-label": "Posts" }, [["feed", "All posts"], ["pages", "Your posts"]].map(([name, label]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: label, onclick: () => go(name) })));
 const byTime = ([a], [b]) => (b.sharedAt ?? b.at) - (a.sharedAt ?? a.at);
 function feed() {
-  const all = [...s.posts.map((p) => [p, null]), ...[...s.people, ...s.sites].flatMap((who) => (who.posts ?? []).map((p) => [p, who])), ...passing.seen(s.shared.filter((p) => p.sharers.length && !p.original))].sort(byTime);
+  const all = [...s.posts.map((p) => [p, null]), ...[...s.people, ...s.sites].flatMap((who) => (who.posts ?? []).map((p) => [p, who])), ...shop.inFeed(), ...passing.seen(s.shared.filter((p) => p.sharers.length && !p.original))].sort(byTime);
   if (!all.length) return h("div", { class: "main bleed" }, scene("whole", mode()), h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), h("p", { class: "last", text: "No posts yet" })));
   return h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), storyRow(), note(), posts(all)));
 }
 const pages = () => h("div", { class: "main" }, h("div", { class: "pad" }, homeHead(), which(), note(), access(),
-  posts([...s.posts.map((p) => [p, null]), ...passing.seen(s.shared.filter((p) => p.mine))].sort(byTime)), shared()));
+  posts([...s.posts.map((p) => [p, null]), ...shop.own(), ...passing.seen(s.shared.filter((p) => p.mine))].sort(byTime)), shared()));
 
 async function loadTheirs(key) {
   ui.theirs[key] = { loading: true }; render();
@@ -923,11 +935,11 @@ function theirs() {
   const p = person(), page = p && ui.theirs[p.key];
   if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, btn("Back to Home", () => go("feed"))));
   return h("div", { class: "main" }, h("div", { class: "pad" },
-    h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), round("messages", "Message", () => go("chat", p.key))),
+    h("div", { class: "head left" }, round("back", "Back", () => history.back(), "bare"), h("h1", { class: "grow", text: `${nameOf(p)}'s posts`, style: "font-size:26px" }), shop.basketKey(), round("messages", "Message", () => go("chat", p.key))),
     !page || page.loading ? h("p", { class: "soft", role: "status", text: "Loading…" })
       : page.error ? [h("div", { class: "plain" }, avatar(p), nameLine(p.name, p.text)), h("p", { class: "small soft", role: "status", text: p.online ? page.error : `${nameOf(p)} is offline` }), p.subscription ? h("div", { class: "acts" }, subscribe.button(p)) : null]
-        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips || p.monthly || p.subscription ? h("div", { class: "acts" }, subscribe.button(p), p.tips ? tip.wide(p) : null) : null, names.aboutThem(p))),
-    posts([...(p.posts ?? []).map((x) => [x, p]), ...passing.seen(s.shared.filter((x) => x.sharers.includes(p.key) && !x.original))].sort(byTime))));
+        : h("section", { class: "card" }, h("div", { class: page.src ? "top has" : "top" }, page.back ? h("img", { class: "backdrop", src: page.back, alt: "" }) : scene(""), page.src ? h("img", { class: "face", src: page.src, alt: `${nameOf(p)}'s photo` }) : null), h("div", { class: "in" }, h("div", {}, h("h2", { text: page.title || nameOf(p) }), page.supporters ? h("p", { class: "small soft crowd", style: "margin-top:4px", text: many(page.supporters, "supporter") }) : null), page.text ? h("p", { class: "body", text: page.text }) : null, p.tips || p.monthly || p.subscription || p.webShop ? h("div", { class: "acts" }, names.shopKey(p), subscribe.button(p), p.tips ? tip.wide(p) : null) : null, names.aboutThem(p))),
+    posts([...(p.posts ?? []).map((x) => [x, p]), ...shop.inTheirs(p), ...passing.seen(s.shared.filter((x) => x.sharers.includes(p.key) && !x.original))].sort(byTime))));
 }
 
 async function moreFollowers(query, from = 0) {
@@ -1069,8 +1081,8 @@ function settings() {
     }
     ui.hadCode ||= Boolean(s.code);
   }
-  const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.note = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => {}); ui.keying = false; render(); } },
-    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), "Payment Links: write. Checkout Sessions: read. For subscriptions, Products and Prices: write. Subscriptions: read."),
+  const stripeForm = () => h("form", { class: "col", onsubmit: async (e) => { e.preventDefault(); const form = e.target; ui.keying = true; ui.keyWrong = ""; render(); await call("pay-key", { key: form.stripe.value, currency: form.currency.value }).then(async (r) => { ui.keyWrong = r.ok ? "" : (await r.json()).error; if (r.ok) document.querySelector("[data-keep=stripe]")?.removeAttribute("data-keep"); }, () => { ui.keyWrong = "Moonlight isn't answering"; }); ui.keying = false; render(); } },
+    field("Stripe restricted key", h("input", { type: "password", name: "stripe", "data-keep": "stripe", autocomplete: "off", maxLength: 300, required: true, placeholder: "rk_live_…" }), ui.keyWrong ? h("small", { class: "wrong", role: "alert", text: ui.keyWrong }) : null),
     field("Currency", h("select", { name: "currency", "data-keep": "currency" }, ["gbp", "eur", "usd", "aud", "cad"].map((c) => h("option", { value: c, text: c.toUpperCase() })))),
     h("div", { class: "acts" }, h("button", { class: "btn red", disabled: ui.keying, text: ui.keying ? "Checking…" : "Save key" }), getKey()));
   const paid = s.pay ? h("div", {}, two(s.pay.test ? "Stripe, test mode" : "Stripe", s.pay.trouble ?? (s.pay.test ? "No real money" : s.pay.currency.toUpperCase())), s.phone ? null : ui.unpaying === "now" ? h("button", { type: "button", class: "btn", disabled: true, text: "Removing…" })
@@ -1127,7 +1139,7 @@ function settings() {
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
-    sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting()),
+    sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting(), shop.row()),
     sec("AI", ai.section()),
     sec("Updates", s.update ? updateCard : null),
     sec("Appearance", BOTH && h("div", {}, h("div", { class: "looks", role: "group", "aria-label": "Appearance" }, [["Auto", null], ["Light", "light"], ["Dark", "dark"]].map(([label, look]) => h("button", { type: "button", "aria-pressed": String(localStorage.getItem("look") === look), onclick: () => { if (look) localStorage.setItem("look", look); else localStorage.removeItem("look"); wear(); last = ""; render(); } }, own("look", screenIn(look)), h("span", { text: label })))))),
@@ -1151,7 +1163,7 @@ function signIn() {
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
-const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, followers, following, find, profile, visibility, settings };
+const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, followers, following, find, profile, visibility, settings, shop: () => shop.screen(), order: () => shop.order() };
 const kit = { ctx: null, module: null, mic: null, micWait: null, cam: null, camTurn: 0, shoot: null, shot: 0, video: null, source: null, micNode: null, ear: null, reader: null, decoding: false, id: null, was: null, busy: false, ended: false, seen: 0, level: "0", ring: 0, tick: 0, camTimer: 0, stage: h("div", { class: "callroot" }), drawn: "", theirs: h("canvas", { class: "theirs", width: 640, height: 480 }), mine: h("canvas", { class: "mine", width: 320, height: 240 }) };
 const outbox = { "call-audio": { busy: false, parts: [] }, "call-video": { busy: false, parts: [] } };
 const span = (since) => { const n = Math.max(0, Math.floor((Date.now() - since) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
@@ -1353,6 +1365,7 @@ function render() {
   tell();
   tip.draw();
   subscribe.draw();
+  shop.notice();
   ai.draw();
   accounts.draw();
   const first = !gate && !s.name && !s.phone, name = gate ? "gate" : first ? "welcome" : SCREENS[route.name] ? route.name : "feed";
@@ -1361,7 +1374,7 @@ function render() {
   drawGetting();
   if (playing && s?.call) viewer.close();
   const now = JSON.stringify([s && { ...s, getting: 0, update: Boolean(s.update) }, route, ui, lost, gate]);
-  if (now === last) return;
+  if (now === last || app.querySelector("[data-picking]")) return;
   const video = [...app.querySelectorAll("video")].find((v) => !v.paused && !v.ended);
   if (video) return void video.addEventListener("pause", render, { once: true });
   last = now;

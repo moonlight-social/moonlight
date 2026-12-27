@@ -9,6 +9,11 @@ const putJson = (path, value) => put(path, `${JSON.stringify(value, null, 2)}\n`
 const withAll = (list, ...more) => [...new Set([...(Array.isArray(list) ? list : []), ...more])];
 export const rulePath = (path) => `//${path.replaceAll("\\", "/").replace(/^([a-z]):/i, (_, drive) => drive.toLowerCase()).replace(/^\/+/, "").replace(/[[\]*?!]/g, "\\$&")}`;
 
+export function guardLine(node, script, platform = process.platform) {
+  if (platform !== "win32") return { shell: "bash", command: `${[node, script].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ")} || exit 2` };
+  return { shell: "powershell", command: `[Console]::InputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::In.ReadToEnd() | & ${[node, script].map((word) => `'${word.replaceAll("'", "''")}'`).join(" ")}; if ($LASTEXITCODE -ne 0) { exit 2 }` };
+}
+
 export function makeAgentFolder({ root, folder, account = folder }) {
   const own = join(root, ".claude"), servers = join(root, ".mcp.json"), settings = join(own, "settings.json"), list = join(own, "moonlight.json"), data = resolve(folder), served = resolve(account);
   const joined = held(servers), kept = held(settings), before = held(list), serves = joined.mcpServers?.[AGENT]?.args?.[1];
@@ -26,7 +31,8 @@ export function makeAgentFolder({ root, folder, account = folder }) {
     placed.push(name);
   }
   putJson(list, { skills: placed });
-  put(join(own, "agents", `${AGENT}.md`), readFileSync(join(MADE, "moonlight.md"), "utf8"));
+  const guard = guardLine(nodeNow(), join(root, "src", "chrome-guard.mjs"));
+  put(join(own, "agents", `${AGENT}.md`), readFileSync(join(MADE, "moonlight.md"), "utf8").replaceAll("shell: SHELL", () => `shell: ${guard.shell}`).replaceAll("command: GUARD", () => `command: ${JSON.stringify(guard.command)}`));
   put(join(own, "CLAUDE.md"), readFileSync(join(MADE, "CLAUDE.md"), "utf8"));
   putJson(settings, {
     ...kept, agent: kept.agent ?? AGENT, enabledMcpjsonServers: withAll(kept.enabledMcpjsonServers, AGENT),

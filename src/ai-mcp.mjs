@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { GUIDE, INSTRUCTIONS, TOOLS } from "./ai-tools.js";
+import { GUIDE, INSTRUCTIONS, SETUP, TOOLS } from "./ai-tools.js";
 
 const REVISIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"], WITHIN = 120_000;
 const folder = process.argv[2] ?? join(homedir(), ".moonlight"), { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -30,7 +30,7 @@ const methods = {
   initialize: ({ protocolVersion }) => ({ protocolVersion: REVISIONS.includes(protocolVersion) ? protocolVersion : REVISIONS[0], capabilities: { tools: {} }, serverInfo: { name: "moonlight", title: "Moonlight", version }, instructions: INSTRUCTIONS }),
   ping: () => ({}),
   "tools/list": () => ({ tools: TOOLS }),
-  "tools/call": ({ name, arguments: args }) => name === "guide" ? guide(args ?? {}) : ask(name, args ?? {}),
+  "tools/call": ({ name, arguments: args }) => name === "guide" ? guide(args ?? {}) : name === "setup_steps" ? says(SETUP) : ask(name, args ?? {}),
 };
 
 const pending = new Set();
