@@ -71,7 +71,7 @@ describe("several accounts", { concurrency: 3 }, () => {
     assert.ok(!JSON.stringify(page.state).includes("For the studio"), "never what it says");
 
     const browser = await openBrowser(t, 390, 844);
-    await browser(`${site.url}/#key=${named("Rowan").key}`, `() => { localStorage.setItem("alerts", "1"); }`);
+    await browser(`${site.url}/#key=${named("Rowan").key}`, `async () => { while (!localStorage.getItem("key")) await new Promise((done) => setTimeout(done, 50)); localStorage.setItem("alerts", "1"); }`);
     await browser.shut();
     const told = browser(site.url, `async () => {
       const said = [], find = async (pick, what) => { for (let i = 0; i < 300; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error("never: " + what); };

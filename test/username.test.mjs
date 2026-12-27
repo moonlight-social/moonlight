@@ -148,7 +148,7 @@ describe("reserving", { concurrency: true }, () => {
       (await button("Settings")).click();
       (await button("Register username")).click();
       const token = await find(() => document.querySelector("[data-keep=cloud]"), "the token's place"), form = token.form;
-      const seen = { typing: document.activeElement.name, name: form.username.value, buttons: [...form.querySelectorAll("button")].map((b) => b.textContent) };
+      const seen = { typing: document.activeElement.name, name: form.username.value, buttons: [...form.querySelectorAll("button")].map((b) => b.textContent || b.getAttribute("aria-label")) };
       (await button("Get a token")).click();
       const sheet = document.querySelector("dialog[open]"), link = sheet.querySelector("a");
       seen.steps = [...sheet.querySelectorAll("li")].map((one) => one.textContent);
@@ -168,7 +168,7 @@ describe("reserving", { concurrency: true }, () => {
     }`);
     step(JSON.stringify(seen));
     assert.deepEqual(seen, { 
-      typing: "username", name: "rowan", buttons: ["Get a token", "Register", "Cancel"], opens: "dash.cloudflare.com", then: [false, true], handle: "@rowan", accounts: ["Made up", "Made up too"],
+      typing: "username", name: "rowan", buttons: ["Get a token", "Show", "Register", "Cancel"], opens: "dash.cloudflare.com", then: [false, true], handle: "@rowan", accounts: ["Made up", "Made up too"],
       steps: ["Sign in to Cloudflare, or sign up free", "Press Continue to summary", "Press Create token", "Copy the token", "Come back here and paste it"],
     });
     assert.deepEqual([...fake.projects.values()].map((one) => [one.account, one.subdomain]), [[OTHER_ACCOUNT, host("rowan")]], "the username is in the account they chose");

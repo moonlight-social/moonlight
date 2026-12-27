@@ -13,7 +13,7 @@ export async function fakeCloudflare(t) {
   const databases = new Map();
   const fake = {
     databases, stripeAt: null, noD1: new Set(), origin: (host) => `http://${host}.localhost:${server.address().port}`,
-    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, shut: false, stale: false, slow: false, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
+    projects, assets, calls, tokens: new Map([[TOKEN, "edit"], [NO_PAGES, "none"], [OTHER_TOKEN, "edit"]]), accounts: [ACCOUNT], lost: null, down: false, shut: false, stale: false, slow: false, clearing: 0, silent: false, sent: "", domains: new Map(), swaps: new Map(), reads: [],
     uploads: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/deployments") && c.status === 200),
     files: (name) => projects.get(name)?.deployments[0]?.manifest ?? {},
     at: (host) => [...projects].find(([, one]) => one.subdomain === host)?.[0],
@@ -132,6 +132,7 @@ export async function fakeCloudflare(t) {
     const id = rest?.split("/")[1], one = project.deployments.find((x) => x.id === id);
     if (!one) return refuse(404, 8000009, "Deployment not found");
     if (request.method === "GET") return give(one);
+    if (fake.clearing) await new Promise((done) => setTimeout(done, fake.clearing));
     if (fake.lost === "old") return refuse(503, 10001, "Service unavailable");
     if (fake.lost === "right") return refuse(403, 10000, "Authentication error");
     if (one === project.deployments[0]) return refuse(400, 8000034, "The active production deployment can't be deleted");

@@ -28,7 +28,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     if (change !== (site.due === true)) { if (change) site.due = true; else delete site.due; save(); show(); }
     if (!change && !site.stale) return;
     const gap = run.fails > 1 ? Math.min(GAP * 2 ** (run.fails - 1), GAP_MOST) : GAP, wait = Math.min(gap, Math.max(0, (site.tried ?? 0) + gap - Date.now()));
-    run.timer = setTimeout(() => { run.timer = null; run.running = upload(site, run).finally(() => { run.running = null; if (all().includes(site)) notice(); }); }, wait);
+    run.timer = setTimeout(() => { run.timer = null; run.running = upload(site, run).finally(() => { run.running = null; if (run.again) { delete site.tried; delete run.again; } if (all().includes(site)) notice(); }); }, wait);
     run.timer.unref();
   }
   async function upload(site, run) {
@@ -263,6 +263,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
     async drawNow() { const site = saved(); if (site) await uploadNow(site); },
     soon() {
       const site = saved(), run = site && runOf(site);
+      if (site && run.running) run.again = true;
       if (!site || run.running) return notice();
       clearTimeout(run.timer);
       run.timer = null;

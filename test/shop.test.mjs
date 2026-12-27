@@ -131,10 +131,12 @@ describe("the shop", { concurrency: 4 }, () => {
     assert.ok((await shop.page("/shop/")).text.includes(DETAILS.returns), "the seller's details are on the page");
     const painted = async (colour) => { const { text } = await shop.page("/shop/"), stroke = await shop.page("/shop/stroke.svg"); return [text.includes(`--red:${colour}`), stroke.text.includes(colour)].every(Boolean); };
     assert.deepEqual(await said(await call(rowan.site, "shop-colour", { colour: "red;}" })), [400, "Choose a colour"]);
+    cloud.clearing = 3000;
     await rowan.do("shop-colour", { colour: "#1f6f54" });
     await until(() => painted("#1f6f54"), "the shop wears the seller's colour", 30);
     await rowan.do("shop-colour", { colour: null });
     await until(() => painted("#d81f4a"), "the shop is red again", 30);
+    cloud.clearing = 0;
     assert.deepEqual((await shop.stock()).items, { [a4.id]: { amount: 2500, left: 4 }, [a3.id]: { amount: 4000, left: 10 }, [mug.id]: { amount: 1200, left: 5 } });
 
     await rowan.stop();
