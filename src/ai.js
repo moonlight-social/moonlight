@@ -22,8 +22,8 @@ export function checked(schema, args) {
     if (![rule.type].flat().some((kind) => isKind[kind](value))) stop(`\`${name}\` should be ${[rule.type].flat().join(" or ")}`);
     if (rule.enum && !rule.enum.includes(value)) stop(`\`${name}\` should be one of: ${rule.enum.filter(Boolean).join(", ")}`);
     if ((rule.minimum !== undefined && value < rule.minimum) || (rule.maximum !== undefined && value > rule.maximum)) stop(`\`${name}\` should be from ${rule.minimum} to ${rule.maximum}`);
-    if (rule.items && (value.length > rule.maxItems || !value.every((one) => typeof one === "string"))) stop(`\`${name}\` holds up to ${rule.maxItems} names`);
-    given[name] = Array.isArray(value) ? value.map(bare) : typeof value === "string" && !["file", "photo", "background"].includes(name) ? bare(value) : value;
+    if (rule.items && (value.length > rule.maxItems || (rule.items.type === "string" && !value.every((one) => typeof one === "string")))) stop(`\`${name}\` holds up to ${rule.maxItems} ${rule.items.type === "string" ? "names" : "of these"}`);
+    given[name] = Array.isArray(value) ? value.map((one) => (rule.items.type === "object" ? checked(rule.items, one) : bare(one))) : typeof value === "string" && !["file", "photo", "background"].includes(name) ? bare(value) : value;
   }
   return given;
 }
@@ -45,7 +45,7 @@ function markCarried(path) {
 
 export const nodeNow = () => (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).map((folder) => join(folder, process.platform === "win32" ? "node.exe" : "node")).find((path) => { try { return realpathSync(path) === realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
 
-export function startAi({ folder, home = folder, port, data, limits = {}, save, show, look, run, adopt, followers, bytesOf, hasRoom, tidyName, downloads, refuse }) {
+export function startAi({ folder, home = folder, port, data, limits = {}, save, show, look, run, adopt, followers, bytesOf, hasRoom, tidyName, downloads, shop, refuse }) {
   const kept = { on: false, free: false, out: [], ...data.ai }, asked = new Map(), waiters = new Set(), staged = join(folder, "asked"), file = join(folder, "ai.json"), lasts = limits.approvalLasts ?? LASTS;
   kept.salt ??= randomBytes(16).toString("base64url");
   data.ai = kept;
@@ -66,7 +66,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     stir();
   }
   const stir = () => { for (const wake of waiters) wake(); waiters.clear(); };
-  const lens = (v = look()) => lensOn({ v, data, salt: kept.salt, out: kept.out });
+  const lens = (v = look()) => lensOn({ v, data, shop, salt: kept.salt, out: kept.out });
   const waiting = () => [...asked.values()].filter((one) => one.state === "waiting");
   const dropFile = (one) => { if (one.file) rmSync(dirname(one.file.path), { recursive: true, force: true }); };
   function end(one, state, more = {}) {
@@ -118,7 +118,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
       if (body === "$picture") { await run(action, given.picture, "image/jpeg"); continue; }
       const ask = structuredClone(body), fill = () => (media ??= one.file.picture ? given.media : adopt(one.file));
       if (ask.media === "$file") ask.media = fill();
-      if (ask.media?.[0] === "$file") ask.media = [fill()];
+      if (Array.isArray(ask.media)) ask.media = ask.media.map((one) => (one === "$file" ? fill() : one));
       if (given.preview && action === "post-create" && ask.price) ask.preview = given.preview;
       const { type, bytes } = await run(action, Buffer.from(JSON.stringify(ask)));
       const answer = type === "application/json" ? JSON.parse(bytes) : {};
@@ -181,6 +181,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     read_conversation: (args) => lens().conversation(args),
     search: (args) => lens().search(args),
     read_posts: (args) => lens().posts(args),
+    read_shop: (args) => lens().shop(args),
     my_moonlight: () => ({ ...lens().mine(), ai_access: { messages_and_posts_without_asking: kept.free } }),
     approvals,
     withdraw_request: withdraw,

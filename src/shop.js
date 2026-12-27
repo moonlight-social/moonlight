@@ -144,8 +144,9 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       const old = had?.options.find((option) => option.id === one.id), price = tidyPrice({ amount: one.amount, currency }), label = given.length > 1 ? flat(one.label, LABEL) : "";
       if (!price) refuse(400, `Set a price from ${(CURRENCIES[currency] / 100).toFixed(2)} to ${PRICE_MAX / 100}`);
       if (given.length > 1 && !label) refuse(400, "Name each option");
-      if (one.room !== null && !(Number.isInteger(one.room) && one.room >= 0 && one.room <= ROOM_MOST)) refuse(400, "Enter how many are in stock");
-      return { ...old, id: old?.id ?? randomUUID(), label, amount: price.amount, currency, room: one.room };
+      const room = one.room === undefined && old ? old.room : one.room;
+      if (room !== null && !(Number.isInteger(room) && room >= 0 && room <= ROOM_MOST)) refuse(400, "Enter how many are in stock");
+      return { ...old, id: old?.id ?? randomUUID(), label, amount: price.amount, currency, room };
     });
     if (new Set(options.map((option) => option.label.toLowerCase())).size < options.length) refuse(400, "Give each option its own name");
     return { ...had, name, text, delivery, who, media, options };
@@ -629,7 +630,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     end: () => inTurn(async () => { if (!(await end())) refuse(502, "Someone is paying now. Try again in a minute."); }),
     database: () => data.shop?.db ?? null,
     closed() { if (data.shop) for (const mark of ["db", "base", "owner", "key", "address"]) delete data.shop[mark]; },
-    read: { products: () => products, order: (id) => readOrder(id, false), orders: (ask) => store.orders(ask).map(brief), isOn, currency: () => data.pay?.currency ?? data.shop?.currency },
+    read: { products: () => products, order: (id) => readOrder(id, false), orders: (ask) => store.orders(ask).map((order) => ({ ...brief(order), key: order.who })), isOn, currency: () => data.pay?.currency ?? data.shop?.currency },
     view() {
       const shop = data.shop, newest = shop ? store.newest() : 0;
       return {

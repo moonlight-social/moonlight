@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 export class Trouble extends Error {}
 export const stop = (why) => { throw new Trouble(why); };
 
-const ROOM = 18_000, PEOPLE_PAGE = 40, SHORT = 280, POST_SHORT = 700, HOUR = 3_600_000;
+const ROOM = 18_000, PEOPLE_PAGE = 40, SHORT = 280, ORDERS_PAGE = 25, POST_SHORT = 700, HOUR = 3_600_000;
 const two = (n) => String(n).padStart(2, "0");
 export const clock = (at) => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 const low = (text) => String(text ?? "").normalize("NFKC").toLowerCase().trim();
@@ -19,7 +19,7 @@ const handleOf = (p) => (typeof p.username === "string" ? p.username : ""), PROV
 
 const listed = new Map();
 
-export function lensOn({ v, data, salt, out }) {
+export function lensOn({ v, data, shop, salt, out }) {
   const hidden = new Set(out), seenBy = (key) => !hidden.has(key);
   const ref = (kind, ...parts) => `${kind}_${createHash("sha256").update(JSON.stringify([salt, kind, ...parts])).digest("hex").slice(0, 12)}`;
   const persons = v.people.filter((p) => seenBy(p.key)), sites = v.sites.filter((p) => seenBy(p.key)), leftNames = new Set([...v.people, ...v.blocked].filter((p) => !seenBy(p.key)).flatMap((p) => [p.name, nameOf(p)]).filter(Boolean).map(low));
@@ -113,6 +113,27 @@ export function lensOn({ v, data, salt, out }) {
     }
     return { items, ...(next && { before: next }) };
   }
+  const saleOf = (o) => ({ id: o.id, number: o.number, at: clock(o.at), state: o.state, [o.side === "sold" ? "buyer" : "seller"]: o.with, items: o.items.map((line) => ({ product: line.name, count: line.count })), total: priceSaid(o.total, o.currency), ...(o.track && { tracking: o.track }), ...(o.unread && { new: true }) });
+  function order(id) {
+    let met = null;
+    try { met = shop.order(String(id).trim()); } catch {}
+    return met && seenBy(met.key) ? met : stop("No such order");
+  }
+  function orders({ show: side, state = "", words = "", before }) {
+    const [at, id] = String(before ?? "").split("/"), found = [];
+    let from = before === undefined ? null : Number.isSafeInteger(Number(at)) && id ? { at: Number(at), id } : stop("Start again without `before`"), more = true;
+    while (more && found.length < ORDERS_PAGE) {
+      const next = shop.orders({ side, state, query: words.slice(0, 100), before: from });
+      more = next.length > 50;
+      for (const [i, one] of next.slice(0, 50).entries()) {
+        from = { at: one.at, id: one.id };
+        if (seenBy(one.key)) found.push(one);
+        if (found.length === ORDERS_PAGE) { more ||= i < next.length - 1; break; }
+      }
+    }
+    return { orders: found.map(saleOf), ...(more && { before: `${from.at}/${from.id}` }) };
+  }
+  const productOf = (p, currency) => ({ id: p.id, name: p.name, on_sale: p.on, for: p.who, ...worded(true, p.text, POST_SHORT), delivery_time: p.delivery, options: p.options.map((o) => ({ id: o.id, ...(o.label && { label: o.label }), price: priceSaid(o.amount, currency), ...(o.room === null ? { made_to_order: true } : { stock: o.room }), ...(o.gone && { gone_from_stripe: true }) })), ...(p.media.length && { files: p.media.length }) });
   const steady = (list) => list.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.at - a.at || j - i).map(([x]) => x);
 
   const requestOf = (x) => ({ id: x.id, name: x.name, ...(x.one.username && { by_username: true }), ...worded(false, x.one.text, SHORT) });
@@ -127,18 +148,19 @@ export function lensOn({ v, data, salt, out }) {
   };
 
   return {
-    v, data, find, formerOf, findMessage, findPost, commentsOf, commentRef, ref, seenBy, pools, audience,
+    v, data, order, find, formerOf, findMessage, findPost, commentsOf, commentRef, ref, seenBy, pools, audience,
     catchUp({ hours = 24 }, waiting) {
       const since = Date.now() - hours * HOUR, unread = talks().filter((t) => t.one.unread), newer = posts().filter((x) => !x.mine && x.at >= since), comments = v.posts.flatMap((p) => { const x = { p, mine: true, id: ref("s", "me", p.id) }; return commentsOf(x).filter((c) => !c.mine && c.at >= since).map((c) => ({ x, c })); }).sort((a, b) => b.c.at - a.c.at), asking = pools().filter((x) => x.kind === "request");
       let used = 0;
       const room = (list, shape, most) => { const items = []; for (const x of list.slice(0, most)) { const item = shape(x); used += JSON.stringify(item).length; if (items.length && used > ROOM) break; items.push(item); } return items; };
       const talk = room(unread, (t) => ({ with: t.name, id: t.group ? ref("g", t.at) : ref("p", t.at), unread: t.one.unread, latest: t.one.messages.filter((m) => !m.gone).slice(-Math.min(3, t.one.unread)).map((m) => message(t, m)) }), 15);
       const asked = room(asking, requestOf, 15), said = room(comments, ({ x, c }) => ({ post: x.id, about: cut(x.p.title || x.p.text || "A photo or video", 60).text, from: c.name || "Someone", at: clock(c.at), ...worded(false, c.text, SHORT) }), 15), seen = room(newer, (x) => { const made = post(x); return { ...made, ...(made.their_words && worded(false, x.p.text, SHORT)) }; }, 10);
+      const selling = v.shop?.mine ? orders({ show: "sold", state: "paid" }).orders : [];
       const caller = v.call && seenBy(v.call.key) && v.people.find((p) => p.key === v.call.key);
       return {
         now: clock(Date.now()), ...(v.name && { my_name: v.name }), unread: talk, ...(unread.length > talk.length && { more_unread_conversations: unread.length - talk.length }), requests: asked, ...(asking.length > asked.length && { more_requests: asking.length - asked.length }),
         comments_on_my_posts: said, ...(comments.length > said.length && { more_comments: comments.length - said.length }), new_posts: seen, ...(newer.length > seen.length && { more_new_posts: newer.length - seen.length }),
-        ...(caller && { call: `${v.call.state === "in" ? "Ringing now" : "On a call"}: ${nameOf(caller)}` }), waiting_for_approval: waiting, ...(v.state !== "online" && { connection: v.state }), ...(v.trouble && { trouble: v.trouble }), ...(v.update?.next && { update: v.update.next }),
+        ...(caller && { call: `${v.call.state === "in" ? "Ringing now" : "On a call"}: ${nameOf(caller)}` }), ...(selling.length && { orders_to_send: selling }), waiting_for_approval: waiting, ...(v.state !== "online" && { connection: v.state }), ...(v.trouble && { trouble: v.trouble }), ...(v.update?.next && { update: v.update.next }),
       };
     },
     conversation({ with: who, before, limit = 20 }) {
@@ -184,6 +206,15 @@ export function lensOn({ v, data, salt, out }) {
         ...(x.kind !== "page" && { can_see_my_posts: p.mayPhoto === true, shares_posts_with_me: p.shares === true, code_checked: p.checked === true }), ...(p.lastSeen && !p.online && { last_online: clock(p.lastSeen) }), ...(isContact(p) && x.kind === "contact" && { disappearing_messages: fadeSaid(p.fade) }), ...(p.canHelp && { i_help_share_their_posts: p.helps === true }),
         ...(p.tips && { takes_tips: `${priceSaid(p.tips.least, p.tips.currency)} to ${priceSaid(p.tips.most, p.tips.currency)}` }), ...(p.monthly && { subscription_price: `${priceSaid(p.monthly.amount, p.monthly.currency)} a month` }), ...(p.subscription && { i_subscribe: true }), ...(code && { security_code: code }), posts: (p.posts ?? []).length,
       };
+    },
+    shop({ show = "products", order: id, ...more }) {
+      if (id) {
+        const o = order(id), { address: to } = o;
+        return { ...saleOf(o), delivery: { name: o.delivery.name, price: priceSaid(o.delivery.amount, o.currency) }, ...(to && { send_to: { their_words: [to.name, to.line1, to.line2, to.city, to.region, to.postcode, to.country, to.email].filter(Boolean).join("\n") } }), ...(o.sent && { sent: clock(o.sent) }), messages: o.messages.filter((m) => m.text).map((m) => ({ from: m.mine ? "me" : o.with, at: clock(m.at), ...worded(m.mine, m.text, 1000) })) };
+      }
+      if (show !== "products") return orders({ show, ...more });
+      const own = v.shop?.mine;
+      return own ? { open: own.live, ...(own.address && { address: own.address }), currency: own.currency?.toUpperCase() ?? null, ...(own.missing.length && { still_needs: own.missing }), products: own.products.map((p) => productOf(p, own.currency)) } : { open: false, products: [] };
     },
     mine() {
       const on = (value) => (value ? "on" : "off");

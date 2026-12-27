@@ -82,7 +82,7 @@ export function usernamesOn({ steps, h, btn, round, field, ico, avatar, act, cal
   }
   const wayIn = ({ token, account }) => (token ? { token: token.value, account: account?.value } : lent() && { from: lent().id });
   const accountField = (accounts) => field("Cloudflare account", h("select", { name: "account", "data-keep": "cloud-account" }, accounts.map(({ id, name }) => h("option", { value: id, text: name }))));
-  const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
+  const page = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: '[{"key":"page","type":"edit"},{"key":"account_settings","type":"read"},{"key":"d1","type":"edit"}]', accountId: "*", zoneId: "all", name: "Moonlight" })}`;
   const getToken = steps({ title: "Get a Cloudflare token", site: "Cloudflare", page, label: "Get a token", paste: "Paste token", field: "cloud", list: [["Sign in to Cloudflare, or sign up free"], ["Press ", "Continue to summary"], ["Press ", "Create token"], ["Copy the token"], ["Come back here and paste it"]] });
 
   const back = () => { ui.naming = ui.looks = ui.leaving = ui.whichAccount = null; render(); };

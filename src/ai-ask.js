@@ -1,9 +1,9 @@
-import { FADES, PERSON_DOES } from "./ai-tools.js";
+import { FADES, PERSON_DOES, SHOP_DOES } from "./ai-tools.js";
 import { KEPT_MOST } from "./web.js";
 import { handleOf, isMeantAsHandle, looksLike, readHandle, whyNot } from "../public/handle.js";
 import { fadeSaid, isContact, nameOf, priceSaid, stop } from "./ai-read.js";
 
-const PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(account-|pay-|web-|shop-(key|open|web|keep|csv|backup|restore)$|moonlight-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
+const MEDIA_MOST = 4, PEOPLE = ["contact", "following", "follower"], ON = (value) => (value ? "On" : "Off"), COMPUTER = /^(account-|pay-|web-|shop-(key|open|web|keep|csv|backup|restore)$|moonlight-|username-(reserve|give-up)|update-|phone-|call-(start|answer|audio|video|media)$)/;
 export const onlyHere = (action) => COMPUTER.test(action);
 const step = (action, body = {}) => ({ action, body });
 const within = (text, most, what) => (text !== undefined && text.trim().length > most ? stop(`${what} holds up to ${most} characters. This has ${text.trim().length}`) : text?.trim());
@@ -239,6 +239,51 @@ const makers = {
       cancel_update: () => updating("installing", "Cancel update", "update-cancel"),
       restart_to_update: () => updating("restart", "Restart Moonlight", "update-restart"),
     }[setting] ?? (() => stop("No such setting")))();
+  },
+  change_shop({ do: act, product: id, name, description, delivery_time: time, for: who, file: path, options: given = [], order: orderId, tracking }, lens, file) {
+    if (!SHOP_DOES.includes(act)) stop("No such action");
+    if (act === "mark_sent") {
+      const o = lens.order(orderId), track = within(tracking, 200, "Tracking") ?? o.track;
+      if (o.side !== "sold") stop("That's something the person bought");
+      if (!["paid", "sent"].includes(o.state)) stop(`That order is ${o.state}`);
+      if (o.state === "sent" && track === o.track) stop("It's already marked as sent");
+      return { card: { title: o.state === "sent" ? "Change tracking" : "Mark as sent", rows: [["Order", o.number], ["Buyer", o.with], ["Items", o.items.map((line) => `${line.count} × ${line.name}`).join(", ")], ...changed("Tracking", o.track, track)] }, steps: [step("order-sent", { id: o.id, track })], held: [o.state, o.track] };
+    }
+    const own = lens.v.shop?.mine, currency = own?.currency, pay = lens.v.pay;
+    if (!pay) stop("Selling needs the person's Stripe key, which they add in Settings");
+    const p = act === "add_product" ? null : own.products.find((one) => one.id === id) ?? stop("No such product. Use read_shop for its id");
+    if (act === "put_on_sale" || act === "take_off_sale") {
+      const on = act === "put_on_sale";
+      if (p.on === on) stop(on ? "It's already on sale" : "It isn't on sale");
+      return { card: { title: on ? "Put on sale" : "Take off sale", rows: [["Product", p.name], ...(on && !own.live ? [["Shop", "Closed"]] : [])] }, steps: [step("product-on", { id: p.id, on })] };
+    }
+    const named = within(name, 80, "A name") || p?.name || stop("Give a name"), words = within(description, 1000, "A description") ?? p?.text ?? "", delivery = within(time, 60, "A delivery time") || p?.delivery || stop("Give the delivery time"), reach = who ?? p?.who ?? "anyone";
+    if (reach === "subscribers" && !lens.v.canPostToSubscribers) stop("Subscriptions are off. The person turns them on in Settings");
+    if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
+    if (file && p?.media.length >= MEDIA_MOST) stop(`A product holds up to ${MEDIA_MOST} photos or videos`);
+    const stockSaid = (room) => (room === null ? "Made to order" : `${room} in stock`), said = (o) => `${priceSaid(o.amount, currency)}, ${stockSaid(o.room)}`, options = (p?.options ?? []).map((o) => ({ ...o })), rows = [];
+    for (const one of given) {
+      const had = one.id === undefined ? (p && options.length === 1 && given.length === 1 && !one.label ? options[0] : null) : options.find((o) => o.id === one.id) ?? stop("No such option. Use read_shop for its id"), was = had && { ...had };
+      if (one.stock !== undefined && one.made_to_order) stop("An option has stock or is made to order, not both");
+      const next = had ?? { label: "", amount: undefined, room: undefined };
+      if (one.label !== undefined) next.label = one.label.trim();
+      if (one.price !== undefined) next.amount = priced(one.price, pay);
+      if (one.made_to_order) next.room = null; else if (one.stock !== undefined) next.room = one.stock; else if (one.made_to_order === false && next.room === null) stop("Give the stock");
+      if (next.amount === undefined) stop("Give each option a price");
+      if (next.room === undefined) stop("Give each option its stock, or `made_to_order`");
+      if (!had) options.push(next);
+      if (was && was.label !== next.label) rows.push(["Option", next.label, was.label || "None"]);
+      if (!was || said(was) !== said(next)) rows.push([next.label || "Price", said(next), ...(was ? [said(was)] : [])]);
+    }
+    if (!options.length) stop("Give the price and stock in `options`");
+    if (options.length > 1 && options.some((o) => !o.label)) stop("Name each option");
+    const forWhom = { anyone: "Anyone", followers: "Connections and followers", subscribers: "Subscribers" };
+    const card = { text: words, rows: [...(p ? [["Product", p.name], ...changed("Name", p.name, named), ...changed("Delivery", p.delivery, delivery), ...changed("Who can buy", forWhom[p.who], forWhom[reach])] : [["Name", named], ["Delivery", delivery], ["Who can buy", forWhom[reach]]]), ...rows, ...(p || own?.live ? [] : [["Shop", "Closed"]])] };
+    if (!p) return { card: { ...card, title: "Add product" }, steps: [step("product-save", { name: named, text: words, delivery, who: reach, media: file ? ["$file"] : [], options: options.map(({ label, amount, room }) => ({ label, amount, room })) })] };
+    const reworded = named !== p.name || words !== p.text || delivery !== p.delivery || reach !== p.who || Boolean(file), stocked = options.filter((o) => { const old = p.options.find((one) => one.id === o.id); return old && old.room !== o.room; }), repriced = options.some((o) => { const old = p.options.find((one) => one.id === o.id); return !old || old.amount !== o.amount || old.label !== o.label; });
+    if (!reworded && !repriced && !stocked.length) stop("That changes nothing");
+    if (!reworded && !repriced) return { card: { title: "Change stock", rows: [["Product", p.name], ...rows] }, steps: [step("product-stock", { items: stocked.map(({ id: one, room }) => ({ id: one, room })) })] };
+    return { card: { ...card, title: "Change product", ...(words !== p.text && { was: p.text }) }, steps: [step("product-save", { id: p.id, name: named, text: words, delivery, who: reach, media: [...p.media.map((m) => m.id), ...(file ? ["$file"] : [])], options: options.map(({ id: one, label, amount, room }) => ({ ...(one && { id: one }), label, amount, ...((!one || stocked.some((o) => o.id === one)) && { room }) })) })] };
   },
   payment_link({ person, for: what, post, amount, note }, lens) {
     const x = lens.find(person, ["contact", "following"]), { key, one: p } = x, to = face(x);

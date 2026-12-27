@@ -2433,7 +2433,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   for (const g of Object.values(data.groups)) if (!g.members.every((key) => isLinked(data.people[key]))) { g.members = g.members.filter((key) => isLinked(data.people[key])); keepOwed(g); }
   followDoor = await pageDoor({ data, author, flock, flat, stamps, plainFollows, show: () => { save(); show(); } });
   ai = startAi({
-    folder, home, port, data, limits, save, show, adopt, bytesOf: fileAt, hasRoom, tidyName, downloads: pagesIn, look: everything,
+    folder, home, port, data, limits, save, show, adopt, bytesOf: fileAt, hasRoom, tidyName, downloads: pagesIn, look: everything, shop: shop.read,
     run: async (action, body, type) => (action.startsWith("phone-") ? { type: "application/json", bytes: JSON.stringify(await phones(action, body)) } : owner(action, body, type)),
     followers: (query, from) => { const { found, more } = flock.book.find(clip(query, 40), from); return { followers: found.map(asFollower), more }; },
     refuse: (status, message) => { throw new Refusal(status, message); },

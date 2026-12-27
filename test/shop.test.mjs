@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
 import { CHECKOUT_KEY, fakeStripe, KEY } from "./fake-stripe.mjs";
 import { openStore } from "../src/shop-store.js";
 import { call, step, until } from "./help.mjs";
+import { aiApp } from "./mcp-client.mjs";
 
 const PORT = Number(process.env.PORT ?? 17200), DAY = 86_400_000, HOST = "moonlight-rowan.pages.dev", QUICK = { shopMinute: 1000, shopSoon: 300 };
 const DETAILS = { name: "Rowan Prints", address: "1 Made Up Lane", contact: "hello@rowan.example", returns: "Send it back within 14 days" };
@@ -264,5 +265,58 @@ describe("the shop", { concurrency: 4 }, () => {
     await rowan.do("username-give-up", { name: "rowan" });
     assert.equal(Object.keys((await held("rowan-prints").stock()).items).length, 1);
     assert.equal((await held("rowan-prints").pay([{ id: goods(rowan, "Mug").options[0].id, count: 1 }]))[0], 200);
+  });
+
+  test("an AI app reads the shop and asks to change it, and each change waits for approval", { timeout: 180_000 }, async (t) => {
+    const { stripe, cloud, downloads, make } = await town(t, PORT + 50), rowan = await make("Rowan"), shop = web(cloud), ai = await aiApp(t, rowan.folder), card = () => rowan.site.view().ai.requests.find((one) => one.state === "waiting").card;
+    await rowan.do("ai-switch", { on: true });
+    await rowan.do("ai-free", { on: true });
+    assert.deepEqual(await ai.use("read_shop"), { open: false, products: [] });
+    assert.match(await ai.refused("change_shop", { do: "add_product", name: "Print" }), /needs the person's Stripe key/);
+    await opened(rowan);
+    const shown = await ai.use("read_shop"), print = shown.products.find((one) => one.name === "Print"), [a4, a3] = print.options;
+    assert.deepEqual([shown.open, shown.currency, print.on_sale, a4, a3.made_to_order], [true, "GBP", true, { id: a4.id, label: "A4", price: "£25.00", stock: 4 }, true]);
+
+    const stock = await ai.use("change_shop", { do: "change_product", product: print.id, options: [{ id: a4.id, stock: 9 }] });
+    assert.deepEqual([stock.state, rooms(rowan, "Print")[0], card()], ["waiting", 4, { title: "Change stock", rows: [["Product", "Print"], ["A4", "£25.00, 9 in stock", "£25.00, 4 in stock"]] }], "nothing changes until approved");
+    await rowan.do("ai-approve", { id: stock.id });
+    assert.deepEqual([rooms(rowan, "Print")[0], (await shop.stock()).items[a4.id].left], [9, 9]);
+
+    const made = await ai.use("change_shop", { do: "add_product", name: "Tote", delivery_time: "2 days", options: [{ label: "Small", price: 12.5, stock: 3 }, { label: "Large", price: 15, made_to_order: true }] });
+    assert.equal(goods(rowan, "Tote"), undefined);
+    await rowan.do("ai-approve", { id: made.id });
+    const tote = goods(rowan, "Tote");
+    assert.deepEqual([tote.on, tote.options.map(({ label, amount, room }) => [label, amount, room])], [true, [["Small", 1250, 3], ["Large", 1500, null]]]);
+    assert.ok([...stripe.products.values()].some((one) => one.name === "Tote, Small"));
+
+    const dearer = await ai.use("change_shop", { do: "change_product", product: tote.id, description: "Heavy cotton", options: [{ id: tote.options[0].id, price: 13 }] });
+    await rowan.do("ai-approve", { id: dearer.id });
+    assert.deepEqual([goods(rowan, "Tote").text, goods(rowan, "Tote").options.map(({ amount, room }) => [amount, room])], ["Heavy cotton", [[1300, 3], [1500, null]]]);
+    const off = await ai.use("change_shop", { do: "take_off_sale", product: tote.id });
+    await rowan.do("ai-approve", { id: off.id });
+    assert.equal(goods(rowan, "Tote").on, false);
+    const shot = randomBytes(20_000), path = join(downloads, "tote.jpg");
+    shot.writeUIntBE(0xffd8ff, 0, 3);
+    writeFileSync(path, shot);
+    const framed = await ai.use("change_shop", { do: "change_product", product: tote.id, file: path }), { id: photo } = await (await rowan.do("media", shot, "image/jpeg")).json();
+    assert.deepEqual(goods(rowan, "Tote").media, []);
+    await rowan.do("ai-approve", { id: framed.id, media: photo });
+    assert.deepEqual([goods(rowan, "Tote").media.map((m) => m.id), goods(rowan, "Tote").on], [[photo], false]);
+    for (const [args, why] of [[{ do: "change_product", product: tote.id }, /changes nothing/], [{ do: "change_product", product: tote.id, options: [{ label: "Medium", price: 14 }] }, /its stock/], [{ do: "change_product", product: randomUUID() }, /No such product/], [{ do: "add_product", name: "Hat", delivery_time: "2 days" }, /price and stock/], [{ do: "add_product", name: "Hat", delivery_time: "2 days", options: ["12"] }, /Give the tool an object/], [{ do: "change_product", product: tote.id, options: [{ colour: "red" }] }, /no `colour`/], [{ do: "mark_sent", order: randomUUID() }, /No such order/], [{ do: "take_off_sale", product: tote.id }, /isn't on sale/]]) assert.match(await ai.refused("change_shop", args), why);
+
+    await shop.pay([{ id: a4.id, count: 2 }]);
+    stripe.payBasket(stripe.newestBasket(), { name: "Ada Moss", email: "ada@example.com", line1: "9 Web Street", city: "Hull", postal_code: "HU1", country: "GB" });
+    await until(() => mine(rowan).sold === 1, "a sale", 30);
+    const list = await ai.use("read_shop", { show: "sold", state: "paid" }), [order] = list.orders;
+    assert.deepEqual([order.buyer, order.items, order.total, order.state], ["Ada Moss", [{ product: "Print, A4", count: 2 }], "£53.50", "paid"]);
+    assert.equal((await ai.use("catch_up")).orders_to_send.length, 1);
+    assert.doesNotMatch(JSON.stringify(list), /Web Street|HU1|example/, "a list holds no address");
+    assert.match((await ai.use("read_shop", { order: order.id })).send_to.their_words, /9 Web Street\nHull\nHU1/);
+    assert.equal((await orders(rowan))[0].unread, true, "reading here marks nothing read");
+    const sent = await ai.use("change_shop", { do: "mark_sent", order: order.id, tracking: "RM123" }), again = await ai.use("change_shop", { do: "mark_sent", order: order.id });
+    assert.equal((await orders(rowan))[0].state, "paid");
+    await rowan.do("ai-approve", { id: sent.id });
+    assert.deepEqual((await orders(rowan)).map(({ state, track }) => [state, track]), [["sent", "RM123"]]);
+    assert.equal((await ai.use("approvals", { id: again.id })).state, "changed", "a second request about it stops");
   });
 });
