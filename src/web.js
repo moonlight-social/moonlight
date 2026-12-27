@@ -6,7 +6,7 @@ export const KEPT_MOST = 1;
 const GAP = 60_000, GAP_MOST = 60 * 60_000, NAME = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/, TOKEN = /^[A-Za-z0-9_-]{20,300}$/;
 const WAITS = ["away", "pass"], REFUSED = ["token", "permission"];
 
-export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend = () => null, shopUp = () => {} }) {
+export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend = () => null, shopUp = () => {}, shopOpen = () => false }) {
   const cloud = cloudflareAt(base), hashes = new Map(), runs = new WeakMap();
   let joining = false, ending = null, clearing = null, stopped = false;
   const held = () => data.username.held, all = () => [data.web, ...held()].filter((site) => site?.project), saved = () => all()[0];
@@ -237,6 +237,7 @@ export function keepOnline({ data, base, draw, save, show, up, signedByMe, lend 
       const site = held().find((one) => one.name === name);
       if (!site) return;
       if (data.web?.named && held().length === 1) throw new CloudTrouble("refused", "Turn off your public page first");
+      if (site === saved() && shopOpen()) throw new CloudTrouble("refused", "Close your shop first");
       await takeAway(site, forget);
       data.username.held = held().filter((one) => one !== site);
       if (!all().length) hashes.clear();

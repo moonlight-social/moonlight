@@ -47,9 +47,9 @@ export function openStore(folder) {
     dropProduct: (id) => run("delete from product where id = ?", id),
     order: (id) => rowOf(one("select * from orders where id = ?", id)) ?? null,
     dropOrder: (id) => { run("delete from said where about = ?", id); run("delete from orders where id = ?", id); },
-    orders({ side, state = "", query = "", before = Infinity }) {
-      const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`, until = Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER;
-      return all("select * from orders where side = ?1 and at < ?2 and state <> 'unpaid' and ?3 in ('', state) and (?4 = '%%' or body like ?4 escape '\\' or address like ?4 escape '\\' or id like ?4 escape '\\') order by at desc limit ?5", side, until, state, like, PAGE + 1).map(rowOf);
+    orders({ side, state = "", query = "", before = null }) {
+      const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`, { at = Number.MAX_SAFE_INTEGER, id = "" } = before ?? {};
+      return all("select * from orders where side = ?1 and (at, id) < (?2, ?6) and state <> 'unpaid' and ?3 in ('', state) and (?4 = '%%' or body like ?4 escape '\\' or address like ?4 escape '\\' or id like ?4 escape '\\') order by at desc, id desc limit ?5", side, at, state, like, PAGE + 1, id).map(rowOf);
     },
     waiting: (side, most) => all("select * from orders where state = 'unpaid' and side = ? order by at desc limit ?", side, most).map(rowOf),
     unpaidBy: (who) => all("select * from orders where state = 'unpaid' and side = 'sold' and who = ?", who).map(rowOf),

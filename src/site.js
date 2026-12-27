@@ -477,7 +477,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     if (data.rev !== before) save();
     return page;
   }
-  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name), lend: (from) => among?.lend(from), shopUp: (address) => shop.up(address) });
+  const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name), lend: (from) => among?.lend(from), shopUp: (address) => shop.up(address), shopOpen: () => shop.isOpen() });
   const pageNow = () => web.pageAt(), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
   const reading = { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES };
   const reader = startReader({

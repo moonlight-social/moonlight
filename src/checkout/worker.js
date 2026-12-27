@@ -36,13 +36,14 @@ async function outOf(env, lines) {
 async function take(env, id, lines, who) {
   const said = JSON.stringify(lines);
   try {
-    await env.DB.batch([
-      env.DB.prepare(`update item set room = room - line.count from ${LINES} line where line.id = item.id`).bind(said),
-      env.DB.prepare("insert into hold (id, at, items, who) values (?1, ?2, ?3, ?4)").bind(id, Date.now(), said, who),
+    const [, { results }] = await env.DB.batch([
+      env.DB.prepare("insert into hold (id, at, items, who) select ?1, ?2, ?3, ?4 where ?4 is null or (select count(*) from hold where who = ?4) < ?5").bind(id, Date.now(), said, who, UNPAID_MOST),
+      env.DB.prepare("select id from hold where id = ?1").bind(id),
+      env.DB.prepare(`update item set room = room - line.count from ${LINES} line where line.id = item.id and exists (select 1 from hold where hold.id = ?2)`).bind(said, id),
     ]);
-    return true;
+    return results.length ? "held" : "many";
   } catch (e) {
-    if (/CHECK constraint/i.test(String(e?.message))) return false;
+    if (/CHECK constraint/i.test(String(e?.message))) return "out";
     throw e;
   }
 }
@@ -81,11 +82,10 @@ async function pay(env, origin, { id, items, country, web, who = null }) {
   const known = new Set(met.results.filter((one) => !web || one.open).map((one) => one.id)), gone = lines.filter((line) => !known.has(line.id)).map((line) => line.id);
   if (gone.length) refuse(409, "gone", { items: gone });
   if (!rate) refuse(409, "country");
-  if (who && (await env.DB.prepare("select count(*) as held from hold where who = ?1").bind(who).first()).held >= UNPAID_MOST) refuse(429, "many");
-  if (!(await take(env, id, lines, who))) {
-    await tend(env);
-    if (!(await take(env, id, lines, who))) refuse(409, "out", { items: await outOf(env, lines) });
-  }
+  let taken = await take(env, id, lines, who);
+  if (taken !== "held") { await tend(env); taken = await take(env, id, lines, who); }
+  if (taken === "many") refuse(429, "many");
+  if (taken === "out") refuse(409, "out", { items: await outOf(env, lines) });
   const form = {
     mode: "payment", "payment_method_types[0]": "card", expires_at: String(Math.floor(Date.now() / 1000) + LASTS), success_url: `${origin}/shop/paid`,
     "metadata[moonlight]": id, "metadata[via]": web ? "web" : "moonlight", "metadata[country]": country,
@@ -106,7 +106,8 @@ async function pay(env, origin, { id, items, country, web, who = null }) {
     if (status === 200 && typeof answer.url === "string") made = answer;
   } catch {}
   if (!made) { await release(env, { id, items: said }); refuse(502, "stripe"); }
-  await env.DB.prepare("update hold set session = ?2 where id = ?1").bind(id, made.id).run();
+  const kept = await env.DB.prepare("update hold set session = ?2 where id = ?1 returning id").bind(id, made.id).first();
+  if (!kept) { await stripe(env, `checkout/sessions/${encodeURIComponent(made.id)}/expire`, {}).catch(() => {}); refuse(409, "closed"); }
   return { url: made.url, session: made.id };
 }
 
@@ -146,11 +147,18 @@ const OWNER = {
   tend: async (env) => ({ ...(await tend(env)), ...(await OWNER.read(env)) }),
 };
 const digest = async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+function networkOf(from) {
+  if (!from.includes(":")) return from;
+  const mapped = /^(?:0*:)*:?(?:ffff:)(\d+\.\d+\.\d+\.\d+)$/i.exec(from);
+  if (mapped) return mapped[1];
+  const [head, tail] = from.toLowerCase().replace(/%.*$/, "").split("::"), left = head ? head.split(":") : [], right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":");
+}
 async function buyerOf(request, env) {
   const from = request.headers.get("cf-connecting-ip");
   if (!from || !env.OWNER) return null;
-  const at = from.includes(":") ? from.split(":").slice(0, 4).join(":") : from;
-  return [...(await digest(`${env.OWNER} ${at}`))].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [...(await digest(`${env.OWNER} ${networkOf(from)}`))].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function isOwner(request, env) {
   const [given, held] = await Promise.all([digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${env.OWNER}`)]);

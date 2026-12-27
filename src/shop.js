@@ -127,7 +127,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
       if (left >= last) return false;
     }
     await readPaid().catch(() => {});
-    if (data.shop) for (const mark of ["on", "live", "pushed"]) delete data.shop[mark];
+    if (data.shop) for (const mark of ["on", "live", "pushed", "owner"]) delete data.shop[mark];
     return true;
   }
 
@@ -542,7 +542,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     },
     "product-stock": ({ items }) => restock(items),
     "shop-import": ({ ids }) => bringIn(ids),
-    "shop-orders": ({ side, state, query, before }) => { const found = store.orders({ side: side === "bought" ? "bought" : "sold", state: STATES.includes(state) ? state : "", query: clip(query, 100), before }); return { orders: found.slice(0, 50).map(brief), more: found.length > 50 }; },
+    "shop-orders": ({ side, state, query, before }) => { const found = store.orders({ side: side === "bought" ? "bought" : "sold", state: STATES.includes(state) ? state : "", query: clip(query, 100), before: Number.isFinite(before?.at) && isId(before.id) ? { at: before.at, id: before.id } : null }); return { orders: found.slice(0, 50).map(brief), more: found.length > 50 }; },
     "shop-order": ({ id }) => readOrder(id),
     "order-sent": ({ id, track }) => { const order = mineOrder(id); if (!["paid", "sent"].includes(order.state)) refuse(409, `This order is ${order.state}`); turnTo(order, "sent", { track: flat(track, TRACK), sent: order.sent ?? Date.now() }); },
     "order-cancel": async ({ id }) => {
