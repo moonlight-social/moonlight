@@ -456,7 +456,7 @@ A new price is for new subscribers only. Turning subscriptions off stops new one
 
 ## Open a shop
 
-You can sell things you send, such as prints, books and clothes. Anyone with the link to your shop can buy, with or without Moonlight. The money goes to your own Stripe account, and Moonlight takes no share. The shop has been tested with a stand-in for Stripe and Cloudflare, not yet with real accounts.
+You can sell things you send, such as prints, books and clothes. Anyone with the link to your shop can buy, with or without Moonlight. The money goes to your own Stripe account, and Moonlight takes no share. The shop has been tried with a real Cloudflare account and Stripe's test payments, not yet with real money.
 
 You need a Stripe key, as described in "Sell a post". You also need a public page, as described in "Make a public page".
 
@@ -633,7 +633,7 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 
 - Messages, calls, purchases, tips and new subscriptions need both people online.
 - Your computer takes up to 20 requests to connect a day from people who follow you.
-- Tips, subscriptions, shops and public pages have not been tried with a real Stripe or Cloudflare account yet.
+- Tips and subscriptions have not been tried with a real Stripe account yet. Shops have been tried with Stripe's test payments, not real money.
 - Cloudflare holds your username. If you lose your Cloudflare account, the name finds nobody and someone else could take it. Your conversations stay.
 - Someone using a version before 0.9.0 can't look up a username.
 - Moonlight keeps the 50 newest posts from each person, and up to 500 MB of their photos and videos. Posts you bought are kept as well.

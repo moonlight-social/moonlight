@@ -243,7 +243,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 
 ## Limits
 
-- The shop has been tested with a made-up Stripe and a stand-in for Cloudflare, not yet with real accounts or real money.
+- The shop has been tried with a real Cloudflare account and Stripe's test payments, on the web and between two copies of Moonlight on one computer. It has not been tried with real money.
 - Moonlight works out no tax, and makes no refunds. Make them in Stripe, and the order then says Refunded.
 - Someone on 0.13.5 or before sees no shop on Moonlight. They can buy from its web address.
 
@@ -264,7 +264,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - Moonlight can warn that a username changed hands only if this copy met the earlier holder.
 - Cloudflare holds the names. If you lose your Cloudflare account, or Cloudflare closes it or takes the page down, the username finds nobody. Someone else could then take it. Your conversations and follows stay.
 - Someone could register a name before the person it suits. Moonlight can't take a name from anyone.
-- Registering a username has been tested against a stand-in for Cloudflare, not yet with a real account.
+- Usernames have been registered and looked up with a real Cloudflare account. Two usernames in one real account have not been tried.
 - Someone on a version before usernames can't look one up in Search. On 0.8.0 they can still follow its address as a page.
 - A website is confirmed only as a whole, by its home page. A page inside a larger site can't be, such as a profile on Instagram, X, TikTok, YouTube, Facebook or LinkedIn, or a page on Linktree. Put the username there for people to compare.
 - A checked website sees the internet address of the person who pressed Check. A confirmed mark means the two named each other at that moment, and lasts until Moonlight restarts.
@@ -281,7 +281,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - A post holds up to 4 photos or videos, each of up to 50 MB. A story, a message and a post made by an AI app hold one.
 - Someone on 0.11.0 or before who buys a post with several photos or videos gets only the first. The rest arrive once they update and both computers are online.
 - Cloudflare takes files of up to 25 MB, so a post with a larger photo or video can't be Public unless it is paid.
-- The public page has been tested against a stand-in for Cloudflare on one computer, not yet with a real Cloudflare account.
+- The public page has been tried with a real Cloudflare account.
 - Cloudflare's free plan allows 500 builds a month. Its documents don't say whether these uploads count.
 - Paid posts have been tested with Stripe's test payments, not yet with real money.
 - Tips have been tested with a made-up Stripe, not yet with Stripe's test payments or real money.
@@ -300,6 +300,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - An AI app that can also read files or run commands on your computer could read your private link from Moonlight's folder and act without approval. Approval protects you from what others write to you, not from a program with the run of your computer.
 - The AI reads other people's words marked as theirs. A message written to trick it can still mislead what it tells you, so read each card before you approve it.
 - AI access has been tried on a Mac, with Claude Code connecting to it and test programs using the tools. The Moonlight agent has been opened in Claude Code in a terminal there. Neither has been tried on Windows or Linux, or in the Claude desktop app.
+- The Moonlight agent opens only Stripe's and Cloudflare's dashboards in Chrome. A Claude Code hook enforces that, and Claude Code skips the hook when `claude -p` runs in a folder you haven't trusted.
 - Cloudflare's skills are written for people who build software, and some tell an AI to run commands or use a token. The Moonlight agent has no way to run a command. Another AI app that reads them might.
 - An AI app sees photos of up to 700 KB. It gets the name and size of a larger photo, a video or any other file, and can ask to save it in Downloads.
 - You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, by their username, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from Followers or Following. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.

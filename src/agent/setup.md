@@ -48,7 +48,7 @@ Only subscriptions need this link. It isn't a secret.
 A public page, a username and a shop all use this one token.
 
 1. Open https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22page%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Moonlight
-2. Check the list: Cloudflare Pages and D1 at edit, and Account Settings at read.
+2. Check the list: Cloudflare Pages and D1 at edit, and Account Settings at read. Under Account Resources, change "All accounts" to the one account the person wants to use.
 3. Press "Continue to summary" or "Review token", then "Create token".
 4. Tell the person to copy it and paste it into Moonlight, where it asks for a Cloudflare token.
 
