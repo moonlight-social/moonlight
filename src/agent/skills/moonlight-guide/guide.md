@@ -176,7 +176,7 @@ Someone you already follow, or who follows you, shows that beside their name in 
 
 You can react and comment on the posts of a person you follow. You can't message or call them. To do that, open Profile, press Following, then press "Ask to connect" under their name.
 
-To see everyone you follow, open Profile and press Following. People you are connected to are counted in both Following and Followers, and marked "Connected". To stop following a person or a page, press Unfollow under their name, then Unfollow again. Their posts go from your computer, except any you paid for, and their follower count goes down once both computers are online. You can follow them again later. If you pay for a subscription, cancel it first.
+To see everyone you follow, open Profile and press Following. People you are connected to are counted in both Following and Followers, and have a small icon of two people beside their name. A green dot on someone's picture means they are online. To stop following a person or a page, press Unfollow under their name, then Unfollow again. Their posts go from your computer, except any you paid for, and their follower count goes down once both computers are online. You can follow them again later. If you pay for a subscription, cancel it first.
 
 ## Let people follow you
 
@@ -353,7 +353,7 @@ Calls go directly between the two computers. They work on the computer Moonlight
 
 ## Contacts and notes
 
-Contacts lists everyone you are connected to. The people you follow and your followers are on your Profile, under Following and Followers. Press a person's name to see their profile and posts. Press the Message button to open the conversation.
+Contacts lists everyone you are connected to. A green dot on someone's picture means they are online. The people you follow and your followers are on your Profile, under Following and Followers. Press a person's name to see their profile and posts. Press the Message button to open the conversation.
 
 Press Note beside a person to write up to 1,000 characters about them. Only you see the note, and it stays on your computer.
 

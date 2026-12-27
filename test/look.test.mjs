@@ -59,7 +59,7 @@ const lookAtFollowers = async () => {
   (await labelled("Settings")).click();
   const seen = { count: (await find(() => document.querySelector(".count"), "the number of followers")).textContent, settingsFit: fits() };
   (await inNav("Messages")).click();
-  const listed = () => ({ title: document.querySelector(".main h1").textContent, names: [...document.querySelectorAll(".contact strong")].map((x) => x.textContent), connected: [...document.querySelectorAll(".contact")].filter((x) => x.querySelector(".ties")?.textContent === "Connected").map((x) => x.querySelector("strong").textContent), fits: fits() });
+  const listed = () => ({ title: document.querySelector(".main h1").textContent, names: [...document.querySelectorAll(".contact strong")].map((x) => x.textContent), connected: [...document.querySelectorAll(".contact")].filter((x) => x.querySelector("[aria-label=Connected]")).map((x) => x.querySelector("strong").textContent), fits: fits() });
   (await labelled("Contacts")).click();
   await find(() => document.querySelector(".contact"), "the contacts");
   seen.lists = [listed()];
@@ -68,6 +68,8 @@ const lookAtFollowers = async () => {
   seen.lists.push(listed());
   (await find(() => document.querySelector(".seg [aria-pressed=false]"), "Following")).click();
   seen.lists.push(listed());
+  (await labelled("Back to Profile")).click();
+  seen.back = document.querySelector(".main h1").textContent;
   return seen;
 };
 
@@ -83,7 +85,7 @@ test("contacts, followers and following each have a list, and a connection is in
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtFollowers);
   step(`on the page: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen, { count: "2 followers", settingsFit: true, lists: [{ title: "Contacts", names: ["Finn"], connected: [], fits: true }, { title: "Followers", names: ["Finn", "Mirren"], connected: ["Finn"], fits: true }, { title: "Following", names: ["Finn", "Isla"], connected: ["Finn"], fits: true }] });
+  assert.deepEqual(seen, { count: "2 followers", settingsFit: true, back: "Profile", lists: [{ title: "Contacts", names: ["Finn"], connected: [], fits: true }, { title: "Followers", names: ["Finn", "Mirren"], connected: ["Finn"], fits: true }, { title: "Following", names: ["Finn", "Isla"], connected: ["Finn"], fits: true }] });
 });
 
 const lookAtLogo = async () => {

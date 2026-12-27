@@ -120,7 +120,7 @@ function faceOf(p) {
 }
 function avatar(p, small, open) {
   const n = [...(p.tone ?? p.key)].reduce((a, c) => a + c.charCodeAt(0), 0), src = faceOf(p);
-  return h("span", { class: `av ${small ? "s" : ""}`, onclick: open, title: open ? "Open contact" : undefined, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", p.page ? null : h("i", { class: p.online ? "on" : "" }));
+  return h("span", { class: `av ${small ? "s" : ""}`, onclick: open, title: open ? "Open contact" : undefined, style: `background:${COLOURS[n % COLOURS.length]}` }, src ? h("img", { src, alt: "" }) : p.name ? p.name[0].toUpperCase() : "?", p.online && !p.page ? h("i", { role: "img", "aria-label": "Online", title: "Online" }) : null);
 }
 const copy = async (text) => {
   try { await navigator.clipboard.writeText(text); ui.copied = text; setTimeout(() => { if (ui.copied === text) { ui.copied = null; render(); } }, 2500); } catch { ui.note = "Couldn't copy"; }
@@ -132,6 +132,7 @@ const steps = stepsOn({ h, btn, round });
 const names = usernamesOn({ steps, h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go: (...at) => go(...at), render: () => render(), ui, state: () => s, lenders: () => accounts.lenders() });
 const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
 const isLinked = (p) => !p.follower && !p.following, byName = (a, b) => nameOf(a).localeCompare(nameOf(b)), linked = () => s.people.filter(isLinked).sort(byName);
+const linkedMark = () => h("span", { class: "sure", role: "img", "aria-label": "Connected", title: "Connected" }, ico("group", 16));
 const followMark = (p) => (p.helps ? [" ", h("span", { class: "tiny soft kind", text: "Supporting" })] : []);
 const supporterMark = (one) => (one.supporter ? h("span", { class: "sure", role: "img", "aria-label": "Supporter", title: "Supporter" }, ico("heart", 14)) : null);
 const many = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
@@ -340,7 +341,7 @@ const leaving = (p) => {
   const stay = () => { ui.leaving = null; render(); };
   return ui.leaving === p.key ? [btn("Unfollow", async () => { ui.leaving = null; await act("unfollow", { key: p.key }); }, "red"), btn("Keep", stay)] : btn("Unfollow", () => { ui.leaving = p.key; render(); });
 };
-const ties = (p, here) => (isLinked(p) ? h("div", { class: "ties" }, said("Connected")) : h("div", { class: "ties" }, p.following && here === "followers" ? said("Following") : p.followsYou && here === "following" ? said("Follows you") : null, backing(p), leaving(p), ui.leaving === p.key ? null : asking(p)));
+const ties = (p, here) => (isLinked(p) ? null : h("div", { class: "ties" }, p.following && here === "followers" ? said("Following") : p.followsYou && here === "following" ? said("Follows you") : null, backing(p), leaving(p), ui.leaving === p.key ? null : asking(p)));
 function chat() {
   const g = group();
   if (g) return groupChat(g);
@@ -964,7 +965,7 @@ async function writeTo(p) {
 function contactRow(p, here) {
   const text = h("textarea", { "data-keep": `memo-${p.key}`, rows: 3, maxLength: 1000, "aria-label": "Note", placeholder: "Add a note", value: p.note ?? "" });
   return h("div", { class: route.key === p.key ? "contact here" : "contact" }, h("div", { class: "plain" },
-    h("button", { type: "button", class: "who grow", "aria-label": [p.follower ? nameOf(p) : `${nameOf(p)}'s posts`, p.checked && "Code checked", p.supporter && "Supporter", p.follower ? "Follower" : p.helps ? "Supporting" : p.following && "Following"].filter(Boolean).join(", "), onclick: () => (p.follower ? writeTo(p) : go("theirs", p.key)) }, avatar(p), nameLine(p.name, p.text, [checkedMark(p), supporterMark(p), ...followMark(p)])),
+    h("button", { type: "button", class: "who grow", "aria-label": [p.follower ? nameOf(p) : `${nameOf(p)}'s posts`, p.checked && "Code checked", p.supporter && "Supporter", p.follower ? "Follower" : p.helps ? "Supporting" : p.following ? "Following" : here && "Connected", p.online && "Online"].filter(Boolean).join(", "), onclick: () => (p.follower ? writeTo(p) : go("theirs", p.key)) }, avatar(p), nameLine(p.name, p.text, [here && isLinked(p) ? linkedMark() : null, checkedMark(p), supporterMark(p), ...followMark(p)])),
     round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), isLinked(p) ? round("messages", "Message", () => writeTo(p)) : round("more", "More", () => writeTo(p))),
     here ? ties(p, here) : null,
     ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
@@ -977,10 +978,11 @@ function contacts() {
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => contactRow(p)))
       : [h("p", { class: "small soft", text: "No connections yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
 }
+const upTo = () => h("button", { type: "button", class: "up", "aria-label": "Back to Profile", onclick: () => go("profile") }, ico("back", 18), "Profile");
 const followTabs = () => h("div", { class: "seg", role: "group", "aria-label": "Following and followers" }, tallies().map(([name, label, count]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: `${name === "followers" ? "Followers" : label} ${count.toLocaleString()}`, onclick: () => go(name) })));
 function following() {
   const people = iFollow();
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Following" }), followTabs(), note(),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, upTo(), h("h1", { text: "Following" }), followTabs(), note(),
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => contactRow(p, "following"))) : null,
     pagesNow.list(s.sites),
     people.length || s.sites.length ? null : [h("p", { class: "small soft", text: "You follow no one yet" }), h("div", { class: "acts" }, btn("Search", () => go("find"), "red"))]));
@@ -990,7 +992,7 @@ function followers() {
   const wanted = (ui.crowd?.query ?? "").trim().toLowerCase(), close = linked().filter((p) => `${nameOf(p)} ${p.name}`.toLowerCase().includes(wanted));
   const shownNow = [...close, ...(ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => (p.follower || p.followsYou) && !s.newest.some((one) => one.key === p.key))])];
   const search = h("input", { type: "search", "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
-  return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Followers" }), followTabs(), note(),
+  return h("div", { class: "main" }, h("div", { class: "pad" }, upTo(), h("h1", { text: "Followers" }), followTabs(), note(),
     s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
       h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
     followerCount() ? h("section", { class: "sec followers", style: "gap:8px" }, s.followers > s.newest.length ? search : null,
@@ -1014,20 +1016,20 @@ const whole = (() => {
 function find() {
   const word = h("input", { type: "text", "data-keep": "topic", maxLength: 300, placeholder: "Topic or @username", "aria-label": "Topic or username", required: true });
   const add = async (e) => { e.preventDefault(); const text = word.value.trim(); if (!text) return; word.value = ""; if (!(isMeantAsHandle(text) ? await act("topic-add", { word: text }) : isWebAddress(text) ? await pagesNow.follow(text) : await start(() => act("topic-add", { word: text })))) { const live = document.querySelector("[data-keep=topic]"); if (live) live.value = text; } };
-  const who = (o, acts) => h("button", { type: "button", class: "who grow", "aria-haspopup": "dialog", onclick: () => whole.open(o, acts) }, nameLine(o.name, o.text));
+  const who = (o, acts) => h("button", { type: "button", class: "who grow", "aria-haspopup": "dialog", onclick: () => whole.open(o, acts) }, o.key ? avatar(o) : null, nameLine(o.name, o.text, o.bond === "connected" ? linkedMark() : null));
   const code = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => "0123456789abcdefghjkmnpqrstvwxyz"[byte & 31]).join("").replace(/(.{4})(?=.)/g, "$1-");
   const state = (text) => h("span", { class: "small soft", text });
   const choices = (o) => (o.asked ? state(o.following ? "Following…" : "Asked, waiting") : h("span", { class: "acts" }, o.open ? btn("Follow", () => act("follow", { pub: o.pub })) : null, btn("Ask to connect", () => act("ask", { pub: o.pub }), "red")));
-  const BONDS = { following: "Following", connected: "Connected", follower: "Follower" };
+  const BONDS = { following: "Following", follower: "Follower" }, known = (o) => ({ ...(s.people.find((p) => p.key === o.key) ?? s.newest.find((p) => p.key === o.key)), ...o });
   const bonded = (o) => {
     if (!o.key) return null;
     const p = s.people.find((one) => one.key === o.key) ?? { key: o.key, follower: true };
-    return h("span", { class: "acts bond" }, state(BONDS[o.bond]), p.follower ? [backing(p), asking(p)] : btn("Open", () => (p.following ? go("theirs", p.key) : writeTo(p))));
+    return h("span", { class: "acts bond" }, BONDS[o.bond] ? state(BONDS[o.bond]) : null, p.follower ? [backing(p), asking(p)] : btn("Open", () => (p.following ? go("theirs", p.key) : writeTo(p))));
   };
   const answers = (o) => [btn("Accept", () => (o.key ? act("connect", { key: o.key }) : act("accept", { pub: o.pub })), "red"), btn("Decline", () => (o.key ? act("connect-decline", { key: o.key }) : act("decline", { pub: o.pub })))];
   const row = (acts) => (o) => h("div", { class: "plain" }, who(o, acts), acts(o));
   const topic = (t) => {
-    const here = (o) => o.word === t.word, found = [...s.seen.filter(here).map(row(choices)), ...s.met.filter(here).map(row(bonded))];
+    const here = (o) => o.word === t.word, found = [...s.seen.filter(here).map(row(choices)), ...s.met.filter(here).map(known).map(row(bonded))];
     return h("section", { class: "topic" },
       h("div", { class: "trow" }, h("span", { class: t.on ? "radar" : "radar off", "aria-hidden": "true", style: `--at:-${Date.now() % 2600}ms` }, h("i"), h("i")), h("span", { class: "grow any" }, names.kindMark("topic", "Topic"), h("strong", { text: t.word })),
         t.on ? round("pause", "Pause", () => act("topic", { word: t.word, on: false })) : round("play", "Search", () => start(() => act("topic", { word: t.word, on: true }))),
