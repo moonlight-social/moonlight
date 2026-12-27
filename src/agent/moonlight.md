@@ -10,7 +10,7 @@ hooks:
           shell: SHELL
           command: GUARD
   PostToolUse:
-    - matcher: "mcp__claude-in-chrome__(navigate|browser_batch)"
+    - matcher: "mcp__claude-in-chrome__.*"
       hooks:
         - type: command
           shell: SHELL

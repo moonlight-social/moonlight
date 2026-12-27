@@ -11,7 +11,7 @@ export const rulePath = (path) => `//${path.replaceAll("\\", "/").replace(/^([a-
 
 export function guardLine(node, script, platform = process.platform) {
   if (platform !== "win32") return { shell: "bash", command: `${[node, script].map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ")} || exit 2` };
-  return { shell: "powershell", command: `$input | & ${[node, script].map((word) => `'${word.replaceAll("'", "''")}'`).join(" ")}; if ($LASTEXITCODE -ne 0) { exit 2 }` };
+  return { shell: "powershell", command: `[Console]::InputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::In.ReadToEnd() | & ${[node, script].map((word) => `'${word.replaceAll("'", "''")}'`).join(" ")}; if ($LASTEXITCODE -ne 0) { exit 2 }` };
 }
 
 export function makeAgentFolder({ root, folder, account = folder }) {

@@ -76,7 +76,7 @@ test("starting Moonlight makes its folder open as the agent, and keeps what the 
 
 test("the guard's line refuses when it can't start", () => {
   assert.deepEqual(guardLine("/opt/node", "/Users/rowan/it's/guard.mjs", "darwin"), { shell: "bash", command: "'/opt/node' '/Users/rowan/it'\\''s/guard.mjs' || exit 2" });
-  assert.deepEqual(guardLine("C:\\node.exe", "C:\\it's\\guard.mjs", "win32"), { shell: "powershell", command: "$input | & 'C:\\node.exe' 'C:\\it''s\\guard.mjs'; if ($LASTEXITCODE -ne 0) { exit 2 }" });
+  assert.deepEqual(guardLine("C:\\node.exe", "C:\\it's\\guard.mjs", "win32"), { shell: "powershell", command: "[Console]::InputEncoding = $OutputEncoding = New-Object System.Text.UTF8Encoding $false; [Console]::In.ReadToEnd() | & 'C:\\node.exe' 'C:\\it''s\\guard.mjs'; if ($LASTEXITCODE -ne 0) { exit 2 }" });
 });
 
 test("a Windows folder is written the way Claude Code reads one", () => {
@@ -84,17 +84,26 @@ test("a Windows folder is written the way Claude Code reads one", () => {
   assert.equal(rulePath("/Users/rowan/my [moon]"), "//Users/rowan/my \\[moon\\]");
 });
 
-test("in Chrome the agent works only where it opened Stripe or Cloudflare itself", async () => {
-  const say = (session, event, tool, input) => new Promise((done) => { const child = spawn(process.execPath, [join(PROJECT, "src", "chrome-guard.mjs")], { stdio: ["pipe", "ignore", "pipe"] }); child.stderr.resume(); child.once("exit", done); child.stdin.end(JSON.stringify({ session_id: session, hook_event_name: event, tool_name: `mcp__claude-in-chrome__${tool}`, tool_input: input })); });
+test("in Chrome the agent works only where it opened Stripe or Cloudflare itself", async (t) => {
+  const at = mkdtempSync(join(tmpdir(), "moonlight-test-"));
+  t.after(() => rmSync(at, { recursive: true }));
+  mkdirSync(join(at, "src"));
+  cpSync(join(PROJECT, "src", "chrome-guard.mjs"), join(at, "src", "chrome-guard.mjs"));
+  const say = (session, event, tool, input, answer) => new Promise((done) => { const child = spawn(process.execPath, [join(at, "src", "chrome-guard.mjs")], { stdio: ["pipe", "ignore", "pipe"] }); child.stderr.resume(); child.once("exit", done); child.stdin.end(JSON.stringify({ session_id: session, hook_event_name: event, tool_name: `mcp__claude-in-chrome__${tool}`, tool_input: input, tool_response: answer })); });
   const me = randomUUID(), guard = (tool, input) => say(me, "PreToolUse", tool, input), look = { action: "screenshot", tabId: 7 }, visit = (url, tabId = 7) => ({ url, tabId });
-  for (const url of ["https://dashboard.stripe.com/apikeys", "https://dash.cloudflare.com/", "dash.cloudflare.com"]) assert.equal(await guard("navigate", visit(url)), 0, url);
-  for (const url of ["http://localhost:8871/", "localhost:8871", "http://127.0.0.1:8871/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.example.com/", "https://dashboard.stripe.com@example.com/", "https://rowan@dashboard.stripe.com/", "https://dashboard.stripe.com:8871/", "javascript:alert(1)", "back", "forward", "", undefined]) assert.deepEqual([await guard("navigate", visit(url)), await guard("browser_batch", { actions: [{ name: "navigate", input: visit(url) }] })], [2, 2], String(url));
+  for (const url of ["https://dashboard.stripe.com/apikeys", "https://dash.cloudflare.com", "https://dash.cloudflare.com/"]) assert.equal(await guard("navigate", visit(url)), 0, url);
+  for (const url of ["http://localhost:8871/", "localhost:8871", "http://127.0.0.1:8871/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.example.com/", "https://dashboard.stripe.com@example.com/", "https://rowan@dashboard.stripe.com/", "https://dashboard.stripe.com:8871/", "https://dashboard.stripe.com\\@example.com/", "https://dashboard.stripe.com?.example.com/", "https://dashboärd.stripe.com/", "dash.cloudflare.com", "javascript:alert(1)", "back", "forward", "", undefined]) assert.deepEqual([await guard("navigate", visit(url)), await guard("browser_batch", { actions: [{ name: "navigate", input: visit(url) }] })], [2, 2], String(url));
   for (const [tool, input] of [["navigate", { url: "https://dash.cloudflare.com/" }], ["navigate", { ...visit("https://dash.cloudflare.com/"), newTab: true }], ["javascript_tool", { text: "1", tabId: 7 }], ["get_page_text", { tabId: 7 }], ["browser_batch", {}]]) assert.equal(await guard(tool, input), 2, tool);
   assert.equal(await guard("computer", look), 2, "a tab that was already open");
   assert.equal(await guard("browser_batch", { actions: [{ name: "navigate", input: visit("https://dash.cloudflare.com/") }, { name: "computer", input: look }] }), 0, "opened, then used");
   assert.equal(await guard("computer", look), 2, "asking to open a page isn't opening it");
   assert.equal(await say(me, "PostToolUse", "navigate", visit("https://dash.cloudflare.com/")), 0);
   assert.deepEqual([await guard("computer", look), await guard("read_page", { tabId: 7 }), await guard("computer", { ...look, tabId: 8 }), await guard("computer", { action: "screenshot" }), await say(randomUUID(), "PreToolUse", "computer", look)], [0, 0, 2, 2, 2]);
+  const shows = (url) => [{ type: "text", text: `Clicked\n  • tabId 7: "Moonlight" ("${url}")\n  • tabId 8: "Mail" ("https://mail.example.com/")` }];
+  assert.equal(await say(me, "PostToolUse", "computer", look, shows("https://dash.cloudflare.com/profile")), 0);
+  assert.equal(await guard("computer", look), 0, "still on Cloudflare");
+  assert.equal(await say(me, "PostToolUse", "computer", look, shows("http://localhost:8871/")), 0);
+  assert.equal(await guard("computer", look), 2, "the tab has gone somewhere else");
   assert.equal(await say(undefined, "PreToolUse", "tabs_context_mcp", {}), 2);
 });
 
