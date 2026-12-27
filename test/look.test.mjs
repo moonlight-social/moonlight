@@ -59,19 +59,19 @@ const lookAtFollowers = async () => {
   (await labelled("Settings")).click();
   const seen = { count: (await find(() => document.querySelector(".count"), "the number of followers")).textContent, settingsFit: fits() };
   (await inNav("Messages")).click();
-  const listed = () => ({ title: document.querySelector(".main h1").textContent, names: [...document.querySelectorAll(".contact strong")].map((x) => x.textContent), fits: fits() });
+  const listed = () => ({ title: document.querySelector(".main h1").textContent, names: [...document.querySelectorAll(".contact strong")].map((x) => x.textContent), connected: [...document.querySelectorAll(".contact")].filter((x) => x.querySelector(".ties")?.textContent === "Connected").map((x) => x.querySelector("strong").textContent), fits: fits() });
   (await labelled("Contacts")).click();
   await find(() => document.querySelector(".contact"), "the contacts");
   seen.lists = [listed()];
   (await inNav("Profile")).click();
-  (await find(() => [...document.querySelectorAll(".tally button")].find((b) => b.textContent === "1 Follower"), "the count on the profile")).click();
+  (await find(() => [...document.querySelectorAll(".tally button")].find((b) => b.textContent === "2 Followers"), "the count on the profile")).click();
   seen.lists.push(listed());
   (await find(() => document.querySelector(".seg [aria-pressed=false]"), "Following")).click();
   seen.lists.push(listed());
   return seen;
 };
 
-test("Settings shows how many people follow, and contacts, followers and following each have a list", { timeout: 270_000 }, async (t) => {
+test("contacts, followers and following each have a list, and a connection is in all three", { timeout: 270_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), port = Number(process.env.PORT ?? 8925) + 1;
   const person = (name, more) => ({ name, text: "", mayPhoto: true, messages: [], ...more });
   writeFileSync(join(folder, "data.json"), JSON.stringify({
@@ -83,7 +83,7 @@ test("Settings shows how many people follow, and contacts, followers and followi
   const open = await openBrowser(t, 390, 844);
   const seen = await open(`${a.url}/#key=${a.key}`, lookAtFollowers);
   step(`on the page: ${JSON.stringify(seen)}`);
-  assert.deepEqual(seen, { count: "1 follower", settingsFit: true, lists: [{ title: "Contacts", names: ["Finn"], fits: true }, { title: "Followers", names: ["Mirren"], fits: true }, { title: "Following", names: ["Isla"], fits: true }] });
+  assert.deepEqual(seen, { count: "2 followers", settingsFit: true, lists: [{ title: "Contacts", names: ["Finn"], connected: [], fits: true }, { title: "Followers", names: ["Finn", "Mirren"], connected: ["Finn"], fits: true }, { title: "Following", names: ["Finn", "Isla"], connected: ["Finn"], fits: true }] });
 });
 
 const lookAtLogo = async () => {

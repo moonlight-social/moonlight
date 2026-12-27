@@ -131,7 +131,7 @@ const start = async (run) => { if (s.hidden) await call("hide", { on: false }); 
 const steps = stepsOn({ h, btn, round });
 const names = usernamesOn({ steps, h, btn, round, field, ico, avatar, act, call, copy, copyKey, start, go: (...at) => go(...at), render: () => render(), ui, state: () => s, lenders: () => accounts.lenders() });
 const checkedMark = (p) => (p.checked ? h("span", { class: "sure", role: "img", "aria-label": "Code checked", title: "Code checked" }, ico("tick", 16)) : null);
-const isLinked = (p) => !p.follower && !p.following;
+const isLinked = (p) => !p.follower && !p.following, byName = (a, b) => nameOf(a).localeCompare(nameOf(b)), linked = () => s.people.filter(isLinked).sort(byName);
 const followMark = (p) => (p.helps ? [" ", h("span", { class: "tiny soft kind", text: "Supporting" })] : []);
 const supporterMark = (one) => (one.supporter ? h("span", { class: "sure", role: "img", "aria-label": "Supporter", title: "Supporter" }, ico("heart", 14)) : null);
 const many = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
@@ -340,7 +340,7 @@ const leaving = (p) => {
   const stay = () => { ui.leaving = null; render(); };
   return ui.leaving === p.key ? [btn("Unfollow", async () => { ui.leaving = null; await act("unfollow", { key: p.key }); }, "red"), btn("Keep", stay)] : btn("Unfollow", () => { ui.leaving = p.key; render(); });
 };
-const ties = (p, here) => h("div", { class: "ties" }, p.following && here === "followers" ? said("Following") : p.followsYou && here === "following" ? said("Follows you") : null, backing(p), leaving(p), ui.leaving === p.key ? null : asking(p));
+const ties = (p, here) => (isLinked(p) ? h("div", { class: "ties" }, said("Connected")) : h("div", { class: "ties" }, p.following && here === "followers" ? said("Following") : p.followsYou && here === "following" ? said("Follows you") : null, backing(p), leaving(p), ui.leaving === p.key ? null : asking(p)));
 function chat() {
   const g = group();
   if (g) return groupChat(g);
@@ -402,7 +402,8 @@ const myTop = () => {
   const face = s.hasPhoto && ui.mine?.startsWith("blob:") ? h("img", { class: "face", src: ui.mine, alt: "Your photo" }) : null;
   return h("div", { class: face ? "top has" : "top" }, s.hasCover && ui.back?.startsWith("blob:") ? h("img", { class: "backdrop", src: ui.back, alt: "" }) : scene(""), face);
 };
-const tallies = () => [["following", "Following", s.people.filter((p) => p.following && !p.left).length + s.sites.length], ["followers", s.followers === 1 ? "Follower" : "Followers", s.followers]];
+const iFollow = () => s.people.filter((p) => isLinked(p) || (p.following && !p.left)).sort(byName), followerCount = () => s.followers + linked().length;
+const tallies = () => [["following", "Following", iFollow().length + s.sites.length], ["followers", followerCount() === 1 ? "Follower" : "Followers", followerCount()]];
 const about = (...acts) => h("div", { class: "in" },
   h("div", {}, h("h2", { text: s.name || "About you" }), s.page.title ? h("p", { class: "small soft", style: "margin-top:4px", text: s.page.title }) : null),
   s.page.text ? h("p", { class: "body", text: s.page.text }) : h("p", { class: "small soft", text: "Add a title and a short description of yourself" }),
@@ -970,7 +971,7 @@ function contactRow(p, here) {
       : p.note ? h("p", { class: "small memo", text: p.note }) : null);
 }
 function contacts() {
-  const people = s.people.filter(isLinked).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const people = linked();
   return h("div", { class: "main" }, h("div", { class: "pad" },
     h("div", { class: "head" }, h("h1", { text: "Contacts" }), people.length ? btn("New group", () => go("newgroup")) : null), note(),
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => contactRow(p)))
@@ -978,7 +979,7 @@ function contacts() {
 }
 const followTabs = () => h("div", { class: "seg", role: "group", "aria-label": "Following and followers" }, tallies().map(([name, label, count]) => h("button", { type: "button", "aria-pressed": String(route.name === name), text: `${name === "followers" ? "Followers" : label} ${count.toLocaleString()}`, onclick: () => go(name) })));
 function following() {
-  const people = s.people.filter((p) => p.following && !p.left).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const people = iFollow();
   return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Following" }), followTabs(), note(),
     people.length ? h("section", { class: "sec", style: "gap:8px" }, people.map((p) => contactRow(p, "following"))) : null,
     pagesNow.list(s.sites),
@@ -986,12 +987,13 @@ function following() {
 }
 function followers() {
   const noted = new Map(s.people.map((p) => [p.key, p])), full = (p) => noted.get(p.key) ?? p, more = ui.crowd ? ui.crowd.more : s.followers > s.newest.length;
-  const shownNow = ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => (p.follower || p.followsYou) && !s.newest.some((one) => one.key === p.key))];
+  const wanted = (ui.crowd?.query ?? "").trim().toLowerCase(), close = linked().filter((p) => `${nameOf(p)} ${p.name}`.toLowerCase().includes(wanted));
+  const shownNow = [...close, ...(ui.crowd ? ui.crowd.list : [...s.newest, ...s.people.filter((p) => (p.follower || p.followsYou) && !s.newest.some((one) => one.key === p.key))])];
   const search = h("input", { type: "search", "data-keep": "followers", placeholder: "Search", "aria-label": "Search followers", value: ui.crowd?.query ?? "", oninput: (e) => { const query = e.target.value; if (query.trim()) moreFollowers(query); else { ui.crowd = null; render(); } } });
   return h("div", { class: "main" }, h("div", { class: "pad" }, h("h1", { text: "Followers" }), followTabs(), note(),
     s.supporters.length ? h("section", { class: "sec supporters" }, h("h2", { text: many(s.supporters.length, "supporter") }),
       h("div", {}, s.supporters.slice(0, 50).map((one) => h("button", { type: "button", class: "plain", onclick: () => writeTo({ ...one, follower: true }) }, avatar({ ...full(one), online: one.here }), h("span", { class: "grow" }, h("strong", { text: nameOf(one) })), h("span", { class: "small soft", text: `Online ${Math.round(one.online * 100)}%` }))))) : null,
-    s.followers ? h("section", { class: "sec followers", style: "gap:8px" }, s.followers > s.newest.length ? search : null,
+    followerCount() ? h("section", { class: "sec followers", style: "gap:8px" }, s.followers > s.newest.length ? search : null,
       shownNow.length ? shownNow.map((p) => contactRow(full(p), "followers")) : h("p", { class: "small soft", text: "Nothing matches" }),
       more ? h("div", { class: "acts" }, btn("Show more", () => moreFollowers(ui.crowd?.query ?? "", (ui.crowd?.list ?? s.newest).length))) : null)
       : h("p", { class: "small soft", text: "No followers yet" })));
@@ -1141,7 +1143,7 @@ function settings() {
     h("div", { class: "cols" }, sec("Username", names.setting()), sec("Your devices", phone),
     sec("Blocked people", s.blocked.map((p) => h("div", {}, two(p.name || "Someone", p.at ? `Blocked ${dayOf(p.at)}` : "Blocked"), btn("Unblock", () => act("unblock", { key: p.key })))), s.blocked.map(subscribe.ending)),
     sec("Your posts", h("label", {}, two("Let anyone follow you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
-      s.openFollow || s.followers ? h("div", { class: "count" }, two(many(s.followers, "follower"))) : null,
+      s.openFollow || s.followers ? h("div", { class: "count" }, two(many(followerCount(), "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),

@@ -176,7 +176,7 @@ Someone you already follow, or who follows you, shows that beside their name in 
 
 You can react and comment on the posts of a person you follow. You can't message or call them. To do that, open Profile, press Following, then press "Ask to connect" under their name.
 
-To see everyone you follow, open Profile and press Following. To stop following a person or a page, press Unfollow under their name, then Unfollow again. Their posts go from your computer, except any you paid for, and their follower count goes down once both computers are online. You can follow them again later. If you pay for a subscription, cancel it first.
+To see everyone you follow, open Profile and press Following. People you are connected to are counted in both Following and Followers, and marked "Connected". To stop following a person or a page, press Unfollow under their name, then Unfollow again. Their posts go from your computer, except any you paid for, and their follower count goes down once both computers are online. You can follow them again later. If you pay for a subscription, cancel it first.
 
 ## Let people follow you
 

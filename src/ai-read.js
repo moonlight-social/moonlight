@@ -168,9 +168,10 @@ export function lensOn({ v, data, salt, out }) {
         const { followers: met, more } = followers(words ?? "", from);
         for (const p of met) { listed.delete(p.key); listed.set(p.key, p); }
         while (listed.size > 2000) listed.delete(listed.keys().next().value);
-        return { people: met.filter((p) => seenBy(p.key)).map((p) => summary({ kind: "follower", id: ref("p", p.key), name: nameOf(p), one: p })), total: v.followers, ...(more && { before: String(from + met.length) }) };
+        const linked = pools().filter((x) => x.kind === "contact"), close = from ? [] : linked.filter((x) => !wanted || low(`${x.name} ${x.username}`).includes(wanted)).sort((a, b) => a.name.localeCompare(b.name));
+        return { people: [...close.map(summary), ...met.filter((p) => seenBy(p.key)).map((p) => summary({ kind: "follower", id: ref("p", p.key), name: nameOf(p), one: p }))], total: v.followers + linked.length, ...(more && { before: String(from + met.length) }) };
       }
-      const kinds = { contacts: ["contact"], groups: ["group"], following: ["following", "page"], requests: ["request"], found: ["found"], blocked: ["blocked"] }[list] ?? stop("No such list");
+      const kinds = { contacts: ["contact"], groups: ["group"], following: ["following", "page", "contact"], requests: ["request"], found: ["found"], blocked: ["blocked"] }[list] ?? stop("No such list");
       const all = pools().filter((x) => kinds.includes(x.kind) && (!wanted || low(`${x.name} ${x.username} ${x.one.word ?? ""}`).includes(wanted)));
       if (["contacts", "groups", "following", "blocked"].includes(list)) all.sort((a, b) => a.name.localeCompare(b.name));
       return { people: all.slice(from, from + PEOPLE_PAGE).map(summary), total: all.length, ...(all.length > from + PEOPLE_PAGE && { before: String(from + PEOPLE_PAGE) }), ...(list === "found" && { searching: v.topics.filter((t) => t.on).map((t) => t.word) }) };
@@ -189,7 +190,7 @@ export function lensOn({ v, data, salt, out }) {
       return {
         name: v.name, title: v.page.title, description: v.page.text, photo: v.hasPhoto, background: v.hasCover, ...(v.username.handle && { username: v.username.handle, username_state: v.username.trouble ?? v.username.state, ...(v.username.kept.length && { old_usernames: v.username.kept.map((one) => `@${one.name}`) }), ...(v.username.site && { username_website: v.username.site }) }), topics: v.topics.map((t) => ({ topic: t.word, searching: t.on })), time: clock(Date.now()), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         connection: v.state, ...(v.trouble && { trouble: v.trouble }), stay_visible: on(v.broadcast), hidden: on(v.hidden), let_anyone_follow: on(v.openFollow), requests_by_username: on(v.username.on),
-        counts: { contacts: persons.filter(isContact).length, groups: groups.length, followers: v.followers, supporters: v.supporters.length, posts: v.posts.length },
+        counts: { contacts: persons.filter(isContact).length, groups: groups.length, following: persons.filter((p) => !p.follower && !p.left).length + sites.length, followers: v.followers + persons.filter(isContact).length, supporters: v.supporters.length, posts: v.posts.length },
         public_page: v.web ? { address: v.web.address, state: v.web.trouble ?? v.web.state } : "off", payments: v.pay ? { stripe: v.pay.test ? "added, test mode" : "added", currency: v.pay.currency.toUpperCase(), tips: on(v.tips), subscriptions: v.monthly?.on ? `${priceSaid(v.monthly.amount, v.pay.currency)} a month` : "off", ...(v.subscribers && { subscribers: v.subscribers.length ?? v.subscribers }), ...(v.pay.trouble && { trouble: v.pay.trouble }) } : "no Stripe key",
         sharing: { places: v.sharing.places, upload_gb_a_day: v.sharing.upload, storage_gb: v.sharing.disk }, other_devices: { switch: on(v.phonesOn), devices: v.phones.map((p) => ({ id: ref("d", p.id), added: clock(p.at) })) }, ...(v.update && { update: { state: v.update.state, version: v.update.version, ...(v.update.next && { next: v.update.next }) } }),
       };
