@@ -8,7 +8,7 @@ import { b64, derive, newFileKey, shared, unb64, unseal } from "./seal.js";
 
 const VISITS_MAX = 100, VISITS_WAIT = 400, VISIT_EVERY = 30_000, VISITS_A_SECOND = 10, VISIT_SLOWEST = 3_600_000, VISIT_LONGEST = 5 * 60_000, VISIT_QUIET = 1_500, VISIT_IDLE = 15_000, VISIT_AGAIN = 3_000;
 const PROVE_WITHIN = 10_000, WELCOME_WITHIN = 60_000, TURN = 10 * 60_000, MINUTE = 60_000, WRITE_AFTER = 300, DEAL_AFTER = 500, PAYING = 5_000, PAYING_FOR = 15 * 60_000, SPENT_SAVE = 10_000, FEEDS_MAX = 5, NAMED = 5;
-export const PLACES = { least: 10, most: 500, first: 50 }, UPLOAD = { least: 0.1, most: 1000, first: 2 }, DISK = { least: 0.1, most: 1000, first: 5 }, GB = 1_000_000_000;
+export const PLACES = { least: 10, most: 500, first: 50 }, UPLOAD = { least: 0.1, most: 1000, first: 2 }, DISK = { least: 0.1, most: 1000, first: 5 }, KEPT = { least: 0.1, most: 1000, first: 5 }, GB = 1_000_000_000;
 const isHex = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const isPub = (value) => typeof value === "string" && value.length === 43 && b64(unb64(value)) === value;
 const isPostId = (value) => typeof value === "string" && value.length <= 64;
@@ -29,7 +29,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
   data.feeds ??= {};
   data.watched ??= {};
   data.passed ??= { day: today(), bytes: 0 };
-  data.sharing = { places: PLACES.first, upload: UPLOAD.first, disk: DISK.first, ...data.sharing };
+  data.sharing = { places: PLACES.first, upload: UPLOAD.first, disk: DISK.first, kept: KEPT.first, ...data.sharing };
   const book = followerBook(join(folder, "followers.json")), old = new Set(), lately = new Map(), served = new Map(), linked = new Set();
   const secret = unb64(data.me.secret), door = pairOfKeys(await derive(secret, "visits")), sender = pairOfKeys(await derive(secret, "feed")), myVisits = b64(door.publicKey);
   const visitorPair = async (key) => pairOfKeys(await derive(await shared(data.me, key), "visitor"));
@@ -246,7 +246,7 @@ export async function startFlock({ folder, data, limits, save, show, site }) {
     const before = data.people[key];
     if (!before?.visits || before.left) return;
     const got = (before.posts ?? []).filter((post) => post.bought && !post.locked && post.media.every((m) => m.have)).map((post) => post.id).slice(0, 200);
-    const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have));
+    const lacks = followed.lacks(key) || (before.posts ?? []).some((post) => post.media.some((m) => !m.have && (!m.press || m.asked)));
     const told = await site.callSite(key, { ask: "feed", peer: followed.peer(), helps: before.helps === true, lacks, got }), person = data.people[key];
     if (!told.ok || !Array.isArray(told.feeds) || !person?.visits) return;
     const feeds = told.feeds.slice(0, FEEDS_MAX).filter((feed) => feed && typeof feed.name === "string" && isHex(feed.key) && isHex(feed.secret) && isClaimed(key, feed)).map(({ name, key: at, secret: opens, by, proof, empty }) => ({ name: name.slice(0, 40), key: at, secret: opens, by, proof, ...(empty === true && { empty }) }));

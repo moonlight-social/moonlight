@@ -278,7 +278,8 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - A follow from the page needs the address the page opens at. An address that only redirects, such as one with `www.` in front, is refused.
 - A change reaches someone who only follows the page at their next read, up to about 40 minutes later. A page that has gone is read once more before its posts go.
 - Followers get posts from the page only once both copies have a version of Moonlight that has this. Older versions keep working beside it, and don't read the page.
-- A post holds up to 4 photos or videos, each of up to 50 MB. A story, a message and a post made by an AI app hold one.
+- A post holds up to 4 photos or videos. A photo can be up to 50 MB, and an MP4 video any size the disk has room for. A video of over 50 MB comes to a reader only when they press Download. It can't go in a story or a shop, and a free post that holds one can't be public or shared on. Someone on 0.14.0 or before doesn't see it.
+- A story, a message and a post made by an AI app hold one.
 - Someone on 0.11.0 or before who buys a post with several photos or videos gets only the first. The rest arrive once they update and both computers are online.
 - Cloudflare takes files of up to 25 MB, so a post with a larger photo or video can't be Public unless it is paid.
 - The public page has been tried with a real Cloudflare account.
@@ -304,7 +305,9 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - Cloudflare's skills are written for people who build software, and some tell an AI to run commands or use a token. The Moonlight agent has no way to run a command. Another AI app that reads them might.
 - An AI app sees photos of up to 700 KB. It gets the name and size of a larger photo, a video or any other file, and can ask to save it in Downloads.
 - You get posts from your connections, unless they untick you, and from people you follow. A person can be followed only while "Let anyone follow you" is ticked in their Settings. You find them by searching the same topic, by their username, or by their page's address. Only connections can message each other. A follower and the person they follow can each ask the other to connect, from Followers or Following. Once accepted, the follow becomes a connection. Up to 20 such requests a day are taken. Messages from before stay readable.
-- Moonlight keeps each person's 50 newest posts, and up to 500 MB of their photos and videos, besides the posts you bought.
+- Moonlight keeps each person's 50 newest posts. Up to 500 MB of one person's photos and videos arrive by themselves, and the rest wait for Download.
+- "Other people's posts, GB" in Settings limits the photos and videos kept from everyone's posts, stories, shops, public pages and shared posts. It starts at 5 GB. When it is full, the oldest are removed first and wait for Download. Posts you bought or shared on don't count towards it, nor do messages or the storage for helping share.
+- A large video from someone you follow needs up to twice its size on the disk while it downloads.
 - Moonlight keeps up to 500 unread messages from one person. A later one waits on the sender's computer. It goes once some are read, when the two next connect or the sender writes again.
 - Up to 100 requests to connect wait for an answer on each topic. A later one takes the place of a request whose sender has been away for a week. If no sender has been away that long, it is taken once there is room. A sender is away while you search that topic and they are not found on it.
 - A follower is counted only once their computer has proved its lasting key. Settings shows how many there are.

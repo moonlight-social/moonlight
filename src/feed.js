@@ -9,7 +9,7 @@ import sodium from "sodium-universal";
 import { opening, seal, SEALED_MORE, sealing } from "./seal.js";
 
 const LIST_WITHIN = 20_000, LOOK_AGAIN = 5_000, LOOK_SLOWEST = 60_000, REDIAL = 5_000, REDIALS = 5, SHORT_AFTER = 10_000, NEWEST = 500, READERS = 256, NOT_HERE = 1;
-const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, FILE_MOST = 50_000_000 + SEALED_MORE, ENTRIES_MOST = 500, NOTES_MOST = 150, LIST_MOST = 200_000_000, OFFSET_MOST = 2 ** 31;
+const PIECE = 65_536, PADDING = 8, SEALS = 2, NOTE_MOST = 1_000_000, ENTRIES_MOST = 500, NOTES_MOST = 150, LIST_MOST = 200_000_000, OFFSET_MOST = 2 ** 31, COMPACT_AFTER = 50_000_000, CLEAR_AGAIN = 200;
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const storeIn = (folder) => { mkdirSync(folder, { recursive: true, mode: 0o700 }); chmodSync(folder, 0o700); return new Corestore(folder); };
 const oneAtATime = () => { let last = Promise.resolve(); return (work) => (last = last.catch(() => {}).then(work)); };
@@ -27,7 +27,7 @@ export function isClaimed(who, { key, by, proof }) {
 function isSound(path, blob) {
   if (!blob || ![blob.byteOffset, blob.blockOffset, blob.blockLength, blob.byteLength].every((n) => Number.isSafeInteger(n) && n >= 0)) return false;
   const fewest = Math.ceil(blob.byteLength / PIECE);
-  return blob.blockOffset < OFFSET_MOST && blob.byteLength > 0 && blob.byteLength <= (path.endsWith(".json") ? NOTE_MOST : FILE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
+  return blob.blockOffset < OFFSET_MOST && blob.byteLength > 0 && (!path.endsWith(".json") || blob.byteLength <= NOTE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
 }
 async function listed(drive, opts, most = Infinity) {
   const found = new Map();
@@ -84,9 +84,11 @@ export function ownFeeds({ folder, who, held, save }) {
         if (had.get(path)?.metadata === mark) continue;
         await drive.put(path, Buffer.from(JSON.stringify({ ...seen, ...(key && { sealed: (await seal(Buffer.from(key, "base64url"), secret)).toString("base64") }) })), { metadata: mark });
       }
-      for (const path of had.keys()) if (!notes.has(path) && !files.has(path)) await drive.del(path);
+      let cleared = 0;
+      for (const [path, { blob }] of had) if (!notes.has(path) && !files.has(path)) { await drive.del(path); cleared += blob?.byteLength ?? 0; }
       feed.ranges = rangesOf(await listed(drive));
       await clearOutside(core, feed.ranges);
+      if (cleared > COMPACT_AFTER) await core.compact().catch(() => {});
     }),
     renew: (name) => inTurn(async () => { if (Object.hasOwn(held, name)) await startAgain(name); }),
     async pick(name) {
@@ -239,6 +241,22 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     clearTimeout(line?.timer);
     line?.socket?.destroy();
   }
+  function clearSoon(feed) {
+    if (feed.clearing || feed.closed || feed.bringing || !feed.unwanted?.size) return;
+    if (feed.core.peers.some((peer) => peer.inflight)) { clearTimeout(feed.clearLater); feed.clearLater = setTimeout(clearSoon, CLEAR_AGAIN, feed).unref(); return; }
+    feed.clearing = clearNow(feed).catch(() => {}).finally(() => { feed.clearing = null; clearSoon(feed); });
+  }
+  async function clearNow(feed) {
+    const blobs = [...feed.unwanted.values()];
+    feed.unwanted.clear();
+    for (const blob of blobs) {
+      await feed.core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength);
+      feed.cleared = (feed.cleared ?? 0) + blob.byteLength;
+    }
+    if (feed.cleared < COMPACT_AFTER) return;
+    feed.cleared = 0;
+    await feed.core.compact();
+  }
   const of = (who) => [...feeds.values()].filter((feed) => feed.who === who);
   function settle() {
     if (!swarm) return;
@@ -269,16 +287,19 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     async bring(who, id, size, to, key, signal) {
       const feed = of(who).find((one) => one.entries.has(`/media/${id}`)), { blob } = feed.entries.get(`/media/${id}`);
       if (blob.byteLength !== size + (key ? SEALED_MORE : 0)) throw new Error("another size");
+      feed.unwanted?.delete(id);
       feed.bringing = (feed.bringing ?? 0) + 1;
-      feed.asked = Date.now();
-      try { await pipeline([feed.drive.blobs.createReadStream(blob), ...(key ? [opening(key, blob.byteLength)] : []), createWriteStream(to, { mode: 0o600 })], { signal }); }
-      finally { feed.bringing--; }
+      try {
+        await feed.clearing;
+        feed.asked = Date.now();
+        await pipeline([feed.drive.blobs.createReadStream(blob), ...(key ? [opening(key, blob.byteLength)] : []), createWriteStream(to, { mode: 0o600 })], { signal });
+      } finally { feed.bringing--; clearSoon(feed); }
     },
-    async letGo(who, id) {
+    letGo(who, id) {
       const feed = of(who).find((one) => one.entries.has(`/media/${id}`));
       if (!feed || feed.helps) return;
-      const { blob } = feed.entries.get(`/media/${id}`);
-      await feed.core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength).catch(() => {});
+      (feed.unwanted ??= new Map()).set(id, feed.entries.get(`/media/${id}`).blob);
+      clearSoon(feed);
     },
     async block(who, name, index) {
       const feed = of(who).find((one) => one.name === name);

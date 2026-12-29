@@ -248,6 +248,6 @@ describe("several accounts", { concurrency: 3 }, () => {
     assert.deepEqual([now.key, page.state.name, page.state.posts.map((post) => post.text), page.state.accounts.length, existsSync(join(folder, "accounts"))], [before.key, "Rowan", ["Low tide"], 1, false]);
     await now.stop();
     const after = JSON.parse(readFileSync(join(folder, "data.json")));
-    assert.deepEqual([after.me, after.ownerKey, after.posts, Object.keys(after).sort()], [kept.me, kept.ownerKey, kept.posts, [...Object.keys(kept), "followersRead", "parted"].sort()]);
+    assert.deepEqual([after.me, after.ownerKey, after.posts, Object.keys(after).sort()], [kept.me, kept.ownerKey, kept.posts, [...Object.keys(kept), "followersRead", "parted", "pressed"].sort()]);
   });
 });

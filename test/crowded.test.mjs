@@ -103,5 +103,5 @@ test("a follower ticks Help share, and Settings changes what is shared", { timeo
   step(`on the page: ${JSON.stringify(seen)}`);
   assert.deepEqual(seen, { before: false, unticked: "", words: ["Help share", "Mirren's followers can see your internet address"], off: false, places: "120", after: true });
   await until(() => a.view().sharing.upload === 3, "Settings keeps the day's upload", 15);
-  assert.deepEqual([a.view().people[0].helps, a.view().sharing], [true, { places: 120, upload: 3, disk: 5 }]);
+  assert.deepEqual([a.view().people[0].helps, a.view().sharing], [true, { places: 120, upload: 3, disk: 5, kept: 5 }]);
 });

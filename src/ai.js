@@ -97,7 +97,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     try { copyFileSync(from, path, constants.COPYFILE_FICLONE); chmodSync(path, 0o600); } catch { rmSync(dirname(path), { recursive: true, force: true }); stop("Moonlight can't read that file"); }
     const { size } = statSync(path), type = size < 16 ? "application/octet-stream" : typeOf(path, name), alone = type !== "application/octet-stream" && size <= ALONE_MOST;
-    return { path, name, folder: bare(dirname(from)), size, type: alone ? type : "application/octet-stream", alone, picture: alone && type.startsWith("image/"), video: alone && type.startsWith("video/"), details: !alone && OPEN_ENDED.test(name) };
+    return { path, name, folder: bare(dirname(from)), size, type: alone ? type : "application/octet-stream", alone, large: type === "video/mp4" && !alone, picture: alone && type.startsWith("image/"), video: alone && type.startsWith("video/"), details: !alone && OPEN_ENDED.test(name) };
   }
 
   const same = (one, now) => JSON.stringify([one.made.card, one.made.steps, one.made.held]) === JSON.stringify([now.card, now.steps, now.held]);
@@ -116,7 +116,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     for (const { action, body } of one.made.steps) {
       if (action === "save-file") { results.saved_in = keepFile(body); continue; }
       if (body === "$picture") { await run(action, given.picture, "image/jpeg"); continue; }
-      const ask = structuredClone(body), fill = () => (media ??= one.file.picture ? given.media : adopt(one.file));
+      const ask = structuredClone(body), fill = () => (media ??= one.file.picture ? given.media : adopt(one.file.large && action === "post-create" ? { ...one.file, type: "video/mp4" } : one.file));
       if (ask.media === "$file") ask.media = fill();
       if (Array.isArray(ask.media)) ask.media = ask.media.map((one) => (one === "$file" ? fill() : one));
       if (given.preview && action === "post-create" && ask.price) ask.preview = given.preview;

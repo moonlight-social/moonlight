@@ -12,7 +12,7 @@ export const SETUP = readFileSync(new URL("agent/setup.md", import.meta.url), "u
 
 export const PERSON_DOES = ["ask_to_connect", "accept_request", "decline_request", "follow", "unfollow", "block", "unblock", "let_see_posts", "stop_seeing_posts", "disappearing_messages", "private_note", "help_share", "stop_helping", "checked_code", "unchecked_code", "mark_read", "call", "hang_up"];
 export const GROUP_DOES = ["create", "rename", "add_people", "remove_people", "set_picture", "remove_picture", "leave", "delete", "mark_read"];
-export const SETTINGS = ["stay_visible", "hidden", "let_anyone_follow", "requests_by_username", "tips", "subscriptions", "public_page", "save_public_page", "username", "give_up_username", "username_website", "share_places", "share_upload_gb", "share_storage_gb", "other_devices", "remove_device", "install_update", "cancel_update", "restart_to_update"];
+export const SETTINGS = ["stay_visible", "hidden", "let_anyone_follow", "requests_by_username", "tips", "subscriptions", "public_page", "save_public_page", "username", "give_up_username", "username_website", "share_places", "share_upload_gb", "share_storage_gb", "others_storage_gb", "other_devices", "remove_device", "install_update", "cancel_update", "restart_to_update"];
 export const SHOP_DOES = ["add_product", "change_product", "put_on_sale", "take_off_sale", "mark_sent"];
 export const FADES = { off: 0, "5_minutes": 300_000, "1_day": 86_400_000, "7_days": 604_800_000 };
 

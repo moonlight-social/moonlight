@@ -7,19 +7,10 @@ import { join } from "node:path";
 import { startSite } from "../src/site.js";
 import { newKeys } from "../src/seal.js";
 import { joinHolepunch } from "../src/holepunch.js";
-import { call, lineTo, ok, openPage, step, until } from "./help.mjs";
+import { call, mp4 as film, lineTo, ok, openPage, step, until } from "./help.mjs";
 
 const FILE = "application/octet-stream", sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const box = (type, ...parts) => { const body = Buffer.concat(parts), head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(type, 4, "latin1"); return Buffer.concat([head, body]); };
-const u32 = (...values) => { const bytes = Buffer.alloc(values.length * 4); values.forEach((value, i) => bytes.writeUInt32BE(value, i * 4)); return bytes; };
 const known = (name) => ({ name, text: "", mayPhoto: true, shares: true, messages: [] });
-
-function film(size, stray) {
-  const picture = randomBytes(size), entry = box("avc1", Buffer.alloc(78), box("avcC", Buffer.from("made-up")));
-  const made = (at) => Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100)), box("trak", box("tkhd", Buffer.alloc(84)), box("mdia", box("mdhd", Buffer.alloc(24)), box("hdlr", u32(0, 0), Buffer.from("vide"), Buffer.alloc(13)), box("minf", box("vmhd", Buffer.alloc(12)), box("stbl", box("stsd", u32(0, 1), entry), box("stts", u32(0, 1, 1, 1)), box("stsc", u32(0, 1, 1, 1, 1)), box("stsz", u32(0, size, 1)), box("stco", u32(0, 1, at))))))), box("mdat", picture, stray)]);
-  const whole = made(0), at = whole.length - picture.length - stray.length;
-  return { bytes: made(at), picture, at };
-}
 
 async function pair(t, base, limits = [{}, {}]) {
   const folders = [0, 1].map(() => mkdtempSync(join(tmpdir(), "moonlight-test-"))), [me, them] = [await newKeys(), await newKeys()];
@@ -89,7 +80,7 @@ test("any file of any size is sent, and is fetched only when the other person as
   assert.equal(readdirSync(join(folders[0], "media")).length, 3);
 });
 
-test("a video of over 50 MB loses its hidden details, and only a message can carry it", { timeout: 300_000 }, async (t) => {
+test("a video of over 50 MB loses its hidden details, and a story can't hold it", { timeout: 300_000 }, async (t) => {
   const { a, b, A, B, send, save } = await pair(t, 2), place = Buffer.from("made-up dashcam record +51.4700"), { bytes, picture, at } = film(55_000_000, place);
   const id = await send(bytes, "drive.mp4", "video/mp4");
   await until(() => B().messages.length === 1, "it is announced");
@@ -101,7 +92,7 @@ test("a video of over 50 MB loses its hidden details, and only a message can car
   assert.ok(!got.includes("+51.4700"), "without the place it was recorded");
   assert.equal(sum(got.subarray(at, at + picture.length)), sum(picture), "and with its picture untouched");
   const second = await (await ok(a, "media", bytes, "video/mp4")).json();
-  assert.equal((await call(a, "post-create", { text: "", media: [second.id] })).status, 400, "a post can't hold it");
+  assert.equal((await call(a, "story-create", { text: "", media: second.id })).status, 400, "a story can't hold it");
   assert.equal((await call(a, "media", randomBytes(50_000_001), "image/jpeg")).status, 413, "and a photo keeps its limit");
   assert.equal((await call(a, "media", Buffer.alloc(0), FILE)).status, 400, "an empty file is refused");
 });

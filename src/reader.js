@@ -10,7 +10,7 @@ import { isAuthor, isHex, tagOf } from "./signed.js";
 const EVERY = 30 * 60_000, SETTLES = 45_000, CARRIED = 6, HELD_MOST = 200_000_000, SITES_MOST = 200, LOST_AFTER = 2, AT_ONCE = 4, ASK_FIRST = 3000, ASK_SLOWEST = 5 * 60_000, FILE_TRIES = 3;
 const SAYS = { gone: "There's no Moonlight page there", lost: "There's no page at that address", away: "That page didn't answer. Try again.", moved: "There's no Moonlight page there", large: "That page can't be read", near: "That isn't a web address" };
 
-export function startReader({ folder, data, limits, from, author, tools, flock, save, show, isHere, isUp, keptFile, hasRoom, tidyName, signed, stamps, refuse, followNow }) {
+export function startReader({ folder, data, limits, from, author, tools, flock, save, show, makeRoom, isHere, isUp, keptFile, hasRoom, tidyName, signed, stamps, refuse, followNow }) {
   const { pageEvery = EVERY, pageSettles = SETTLES } = limits, get = pageGetter(from), dir = join(folder, "pages"), reading = new Map(), tags = new Map(), due = new Map(), asks = new Map(), stop = new AbortController();
   data.sites ??= {};
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -47,12 +47,13 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     };
     mkdirSync(home(site), { recursive: true, mode: 0o700 });
     if (site.photo && !site.photo.have) { const { photo } = site; if (await take(photo.path, "photo", { most: PHOTO_MOST, hash: photo.hash }) && site.photo === photo) { photo.have = true; save(); show(); } }
+    if (makeRoom()) { save(); show(); }
     for (const m of site.posts.flatMap((post) => post.media)) {
-      if (m.size > PAGE_FILE_MAX || (room -= m.size) < 0) continue;
+      if (m.size > PAGE_FILE_MAX || (room -= m.size) < 0 || m.press) continue;
       if (m.have || theirs(site, m) || (m.tries ?? 0) >= FILE_TRIES || !hasRoom(m.size)) continue;
       const holds = () => still(site) && site.posts.some((post) => post.media.includes(m));
       if (!holds()) return;
-      if (await take(m.path, m.id, { most: m.size, exactly: m.size, hash: m.hash }) && holds()) m.have = true; else m.tries = (m.tries ?? 0) + 1;
+      if (await take(m.path, m.id, { most: m.size, exactly: m.size, hash: m.hash }) && holds()) { if (m.press) rmSync(fileOf(site, m.id), { force: true }); else m.have = true; } else m.tries = (m.tries ?? 0) + 1;
       save(); show();
     }
   }
@@ -62,7 +63,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     delete site.off; delete site.lost;
     if (list.rev === site.rev && site.posts) return;
     const had = new Map((site.posts ?? []).flatMap((post) => post.media).map((m) => [`${m.id} ${m.hash}`, m]));
-    for (const m of list.posts.flatMap((post) => post.media)) if (had.get(`${m.id} ${m.hash}`)?.have) m.have = true;
+    for (const m of list.posts.flatMap((post) => post.media)) for (const mark of ["have", "press"]) if (had.get(`${m.id} ${m.hash}`)?.[mark]) m[mark] = true;
     if (list.photo && site.photo?.have && site.photo.hash === list.photo.hash) list.photo.have = true;
     Object.assign(site, list);
     clean(site);
@@ -199,6 +200,18 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     const same = Object.keys(data.people).find((key) => tagFor(key) === site.who), had = new Set((data.people[same]?.posts ?? []).map((post) => post.id));
     return (listOf(site)?.posts ?? []).filter((post) => !had.has(post.id)).map(asPost);
   }
+  const again = (site) => { if (!still(site) || !site.posts) return; if (reading.has(site.by)) due.set(site.by, Date.now()); else reading.set(site.by, bring(site, site.address).catch(() => {}).finally(() => reading.delete(site.by))); };
+  function filesOf(site) {
+    let room = HELD_MOST;
+    return (site.posts ?? []).flatMap((post) => post.media.map((m) => ({ m, at: Math.min(post.at, Date.now()) }))).filter(({ m }) => m.size <= PAGE_FILE_MAX && (room -= m.size) >= 0 && (m.have || !theirs(site, m))).map(({ m, at }) => ({
+      id: m.id, size: m.size, at: data.pressed[m.id] ?? at, have: m.have === true, press: m.press === true, group: `page ${site.by}`, again: () => again(site),
+      rest(press) {
+        if (!press) return void delete m.press;
+        m.press = true;
+        if (m.have) { delete m.have; rmSync(fileOf(site, m.id), { force: true }); }
+      },
+    }));
+  }
   const mediaIn = (site, id) => site?.posts?.flatMap((post) => post.media).find((m) => m.id === id && m.have);
 
   for (const site of Object.values(data.sites)) if (site.key && !data.people[site.key]) delete site.key;
@@ -209,6 +222,9 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     view: () => Object.values(data.sites).filter((site) => site.chosen && !isContact(site.key)).map((site) => ({
       key: site.by, page: site.address, name: site.name || handleOf(ownName(site)), handle: handleOf(ownName(site)), text: site.text ?? "", faceId: faceIdOf(site), posts: withoutTheirs(site), off: site.off === true, asking: Boolean(site.door), messages: [], online: false,
     })),
+    files: () => Object.values(data.sites).flatMap(filesOf),
+    keeping: () => Object.values(data.sites).flatMap((site) => site.posts ?? []).flatMap((post) => post.media).reduce((sum, m) => sum + (m.have ? m.size : 0), 0),
+    waiting(key, id) { const m = siteOf(key)?.posts?.flatMap((post) => post.media).find((one) => one.id === id && !one.have); return m && { size: m.size }; },
     file(key, id) { const site = siteOf(key), m = mediaIn(site, id); return m && { type: m.type, bytes: readFileSync(fileOf(site, id)) }; },
     faceId: (key) => faceIdOf(siteOf(key)),
     face(key) { const site = siteOf(key); return site?.photo?.have ? { type: site.photo.type, bytes: readFileSync(join(home(site), "photo")) } : null; },
