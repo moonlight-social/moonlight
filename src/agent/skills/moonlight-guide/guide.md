@@ -205,11 +205,24 @@ A post holds text, up to 4 photos or videos, or both. The people it is for see i
 7. Tick "Allow sharing" if other people may share it with their own followers.
 8. Press Share.
 
-Each photo or video can be up to 50 MB. A photo must be a JPEG, PNG or WebP, and a video must be an MP4. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
+A photo can be up to 50 MB, and must be a JPEG, PNG or WebP. A video must be an MP4, and can be any size your disk has room for. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
+
+A video of up to 50 MB reaches other people by itself. A larger one shows its size, and each person presses Download to get it. They can press Cancel while it comes. If the connection drops, the download carries on later. A free post with a video that large can't be Public or shared on.
 
 To change the text or who it is for later, press the Edit button on the post. The post then shows "Edited". To remove it, press the Delete button, then Delete again. Other people's copies are deleted the next time your computers reach each other.
 
 "All posts" on Home shows everyone's posts, newest first. "Your posts" shows only yours. Use the search box to find a post by its words or by a person's name. It marks what matches in each post.
+
+## Choose how much space other people's posts take
+
+Moonlight keeps copies of other people's posts on your computer, so you can see them while those people are offline. You decide how much space their photos and videos may take.
+
+1. Open Settings and find Storage.
+2. In "Other people's posts, GB", type a number from 0.1 to 1,000. It starts at 5.
+
+The line under it shows how much is used now. When the space is full, the oldest photos and videos are removed first. The post stays, and you can press Download to get one again. If you lower the number, Moonlight removes the oldest ones at once.
+
+This covers posts, stories, shop pictures, public pages you follow and posts people share with you. Posts you bought or shared on yourself are kept on top of it, and so are your messages.
 
 ## Choose who sees your posts
 
@@ -636,7 +649,9 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 - Tips and subscriptions have not been tried with a real Stripe account yet. Shops have been tried with Stripe's test payments, not real money.
 - Cloudflare holds your username. If you lose your Cloudflare account, the name finds nobody and someone else could take it. Your conversations stay.
 - Someone using a version before 0.9.0 can't look up a username.
-- Moonlight keeps the 50 newest posts from each person, and up to 500 MB of their photos and videos. Posts you bought are kept as well.
+- Moonlight keeps the 50 newest posts from each person. Up to 500 MB of one person's photos and videos arrive by themselves, and the rest wait for Download. Posts you bought are kept as well.
+- Someone using version 0.14.0 or before doesn't see a video of over 50 MB in a post.
+- While a large video downloads from someone you follow, it needs up to twice its size on your disk.
 - Up to 500 unread messages from one person are kept. Later ones wait on the sender's computer.
 - Moonlight takes no file that would leave less than 500 MB free on your disk.
 - AI access works only on the computer Moonlight runs on. It has been tried on a Mac, and not yet on Windows or Linux.
@@ -670,9 +685,11 @@ A person using version 0.11.0 or earlier who buys a post with several photos or 
 
 **Two people are online but never connect.** Their networks may not allow a direct connection. Try another network on one side, such as home Wi-Fi, or turn off a VPN.
 
-**A photo or video is refused.** A post takes up to 4 JPEG, PNG or WebP photos or MP4 videos, each of up to 50 MB. If Moonlight can't read a video, save it again as an MP4.
+**A photo or video is refused.** A post takes up to 4 JPEG, PNG or WebP photos or MP4 videos. A photo can be up to 50 MB, and so can a photo or video in a story. If Moonlight can't read a video, save it again as an MP4.
 
 **"Not enough space."** Free some disk space. Moonlight always leaves 500 MB free.
+
+**"Larger than your 5 GB limit."** The video is larger than the space you gave other people's posts. Open Settings, find Storage and raise "Other people's posts, GB".
 
 **You can't message or call someone.** You must be connected. If one of you follows the other, open Profile, press Following or Followers, and press "Ask to connect" under their name.
 

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { pairOfKeys } from "../src/holepunch.js";
 import { derive, shared } from "../src/seal.js";
 
@@ -95,4 +95,14 @@ export async function lineTo(net, mine, theirPub, reply = () => [{ ok: true }]) 
     closes: () => closes,
     ask: (value, id = randomUUID()) => new Promise((answered) => { waiting.set(id, answered); socket.write(pack({ ...value, type: "call", id })); }),
   };
+}
+
+const box = (type, ...parts) => { const body = Buffer.concat(parts), head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(type, 4, "latin1"); return Buffer.concat([head, body]); };
+const u32 = (...values) => { const bytes = Buffer.alloc(values.length * 4); values.forEach((value, i) => bytes.writeUInt32BE(value, i * 4)); return bytes; };
+
+export function mp4(size, stray) {
+  const picture = randomBytes(size), entry = box("avc1", Buffer.alloc(78), box("avcC", Buffer.from("made-up")));
+  const made = (at) => Buffer.concat([box("ftyp", Buffer.from("isom0000isom")), box("moov", box("mvhd", Buffer.alloc(100)), box("trak", box("tkhd", Buffer.alloc(84)), box("mdia", box("mdhd", Buffer.alloc(24)), box("hdlr", u32(0, 0), Buffer.from("vide"), Buffer.alloc(13)), box("minf", box("vmhd", Buffer.alloc(12)), box("stbl", box("stsd", u32(0, 1), entry), box("stts", u32(0, 1, 1, 1)), box("stsc", u32(0, 1, 1, 1, 1)), box("stsz", u32(0, size, 1)), box("stco", u32(0, 1, at))))))), box("mdat", picture, stray)]);
+  const whole = made(0), at = whole.length - picture.length - stray.length;
+  return { bytes: made(at), picture, at };
 }

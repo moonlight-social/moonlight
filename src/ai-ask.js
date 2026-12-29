@@ -48,7 +48,7 @@ const makers = {
   publish_post({ text, for: reach = "connections_and_followers", price, title, allow_sharing: share, story }, { v }, file) {
     const words = within(text, story ? 500 : 5000, story ? "A story" : "A post") ?? "", media = file ? "$file" : undefined;
     if (!words && !file) stop("Give the words, a photo or a video");
-    if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
+    if (file && !file.alone && (story || !file.large)) stop(`Use a JPEG, PNG or WebP photo, or an MP4 video${story ? ", of up to 50 MB" : ""}`);
     if (story) {
       if (price !== undefined || title !== undefined || reach !== "connections_and_followers" || share) stop("A story goes to connections and followers. It has no price, title or sharing");
       return { card: { title: "Publish story", text: words, rows: [["For", "Connections and followers"], ["Lasts", "24 hours"]] }, steps: [step("story-create", { text: words, media })], free: !file };
@@ -232,6 +232,7 @@ const makers = {
       username_website: () => (v.username.name ? act("Change setting", "username-save", { site: String(value ?? ""), shown: v.username.shown }, [["Website", String(value ?? "") || "None", v.username.site || "None"]]) : stop("They have no username")),
       share_places: () => limit("Direct sharing", "places"),
       share_upload_gb: () => limit("Upload a day", "upload", " GB"),
+      others_storage_gb: () => limit("Space for others' posts", "kept", " GB"),
       share_storage_gb: () => limit("Storage", "disk", " GB"),
       other_devices: () => flip("Other devices", v.phonesOn, "phone-switch"),
       remove_device: () => { const one = v.phones.find((p) => lens.ref("d", p.id) === value) ?? stop("Give a device id from my_moonlight as `value`"); return act("Remove device", "phone-remove", { id: one.id }, [["Added", new Date(one.at).toLocaleString()]], { danger: true }); },
@@ -305,6 +306,8 @@ const makers = {
   open_file(args, lens) {
     const m = lens.file(args), rows = [["File", m.name ?? (m.type.startsWith("video/") ? "Video" : "Photo")], ["From", m.from === "me" ? "You" : m.from]];
     if (m.have) return { card: { title: "Save to Downloads", rows }, steps: [step("save-file", { at: m.at, name: m.name ?? null, type: m.type })] };
+    if (!m.message && m.asked) stop("It's downloading");
+    if (!m.message && m.press) return { card: { title: "Get file from them", rows }, steps: [step("post-get", { ...m.at })] };
     if (!m.message) stop("It hasn't arrived yet. Try again when they're online");
     return { card: { title: "Get file from them", rows }, steps: [step("file-get", { key: m.key, id: m.message.id })] };
   },

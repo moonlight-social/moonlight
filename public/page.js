@@ -533,16 +533,26 @@ const storyRow = () => h("div", { class: "stories" },
   h("button", { type: "button", onclick: () => openMaker(null, true) }, h("span", { class: "halo add" }, ico("plus", 24)), h("span", { class: "tiny one", text: "Add story" })),
   s.stories.length ? h("button", { type: "button", onclick: () => openStories() }, h("span", { class: "halo" }, avatar({ key: "me", name: s.name })), h("span", { class: "tiny one", text: "Your story" })) : null,
   tellers().map((p) => h("button", { type: "button", "aria-label": `${nameOf(p)}'s story${newStory(p) ? ", new" : ""}`, onclick: () => openStories(p) }, h("span", { class: `halo ${newStory(p) ? "new" : ""}` }, avatar(p)), h("span", { class: "tiny one", text: nameOf(p) }))));
-const blobs = new Map();
+const blobs = new Map(), lent = new Map();
+const isLarge = (type, size) => type === "video/mp4" && size > FILE_MAX;
+function awaited(key, m, video) {
+  const p = s.people.find((one) => one.key === key), coming = m.asked && (p?.online || p?.canHelp), at = m.shared ? { shared: m.id } : { key, id: m.id };
+  const told = coming ? shareOf(m.id, m.size) : m.asked ? `Downloads when ${nameOf(p ?? {})} is online` : m.trouble ?? sizeOf(m.size);
+  return h("div", { class: "media wait press", "data-getting": m.asked ? m.id : undefined, style: `--share:${m.asked ? s.getting[m.id] ?? 0 : 0}` }, ico(video ? "video" : "photo", 28), h("small", { "data-size": coming ? String(m.size) : undefined, text: told }), m.asked ? h("div", { class: "got", "aria-hidden": "true" }, h("i")) : null,
+    m.asked ? round("close", "Cancel", () => act("post-stop", at), "bare") : round("down", "Download", () => act("post-get", at), "bare"));
+}
 function mediaOf(key, m, said) {
-  const id = `${said ? "said " : ""}${key ?? ""}/${m.id}`, video = m.type.startsWith("video/");
+  const id = `${said ? "said " : ""}${key ?? ""}/${m.id}`, video = m.type.startsWith("video/"), large = isLarge(m.type, m.size);
   if (m.gone) return h("div", { class: "media wait", text: "Unavailable" });
+  if (key && !m.have && (m.press || m.asked)) return awaited(key, m, video);
   if (key && !m.have) return h("div", { class: "media wait", text: video ? "Fetching the video…" : "Fetching the photo…" });
   const url = blobs.get(id);
-  if (url) return video ? h("video", { class: "media", src: url, controls: true, preload: "metadata", playsInline: true }) : h("img", { class: "media", src: url, alt: "Photo" });
+  const again = () => { if (large && Date.now() - lent.get(id) > 10_000) { blobs.delete(id); ui.loaded++; render(); } };
+  if (url) return video ? h("video", { class: "media", src: url, controls: true, preload: "metadata", playsInline: true, onerror: again }) : h("img", { class: "media", src: url, alt: "Photo" });
   if (url === undefined) {
     blobs.set(id, "");
-    call("media-get", m.shared ? { shared: m.id } : { key, id: m.id, ...(said && { said: true }) }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) blobs.set(id, URL.createObjectURL(b)); ui.loaded++; render(); });
+    lent.set(id, Date.now());
+    call(large ? "media-link" : "media-get", m.shared ? { shared: m.id } : { key, id: m.id, ...(said && { said: true }) }).then(async (r) => (!r.ok ? null : large ? (await r.json()).url : URL.createObjectURL(await r.blob()))).then((from) => { if (from) blobs.set(id, from); ui.loaded++; render(); });
   }
   return h("div", { class: "media wait" });
 }
@@ -581,7 +591,7 @@ function rewrite(p) {
   const text = h("textarea", { "data-keep": `rewrite ${p.id}`, rows: Math.min(12, Math.max(3, p.text.split("\n").length)), maxLength: 5000, "aria-label": "Post text", value: p.text }), title = p.price ? h("input", { type: "text", "data-keep": `retitle ${p.id}`, maxLength: 80, value: p.title }) : null;
   const sharing = ui.sharing?.id === p.id ? ui.sharing.on : p.sharing, done = () => { ui.rewriting = ui.reaching = ui.sharing = null; render(); }, open = ui.reaching ?? p.public === true;
   return h("form", { class: "rewrite", onsubmit: async (e) => { e.preventDefault(); if (await act("post-edit", { id: p.id, text: text.value, title: title?.value, ...(!p.subscribers && { public: open, share: sharing }) })) done(); } },
-    title ? field("Title", title) : null, text, p.subscribers ? null : audience(open ? FOR_ALL : FOR_KNOWN, (now) => { ui.reaching = now === FOR_ALL; render(); }), p.subscribers ? null : passing.tick(sharing, (on) => { ui.sharing = { id: p.id, on }; render(); }), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
+    title ? field("Title", title) : null, text, p.subscribers ? null : audience(open ? FOR_ALL : FOR_KNOWN, (now) => { ui.reaching = now === FOR_ALL; render(); }), p.subscribers ? null : passing.tick(sharing, (on) => { ui.sharing = { id: p.id, on }; render(); }, !p.price && p.media.some((m) => isLarge(m.type, m.size))), h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", done)));
 }
 const lit = (text) => {
   const q = ui.query.trim();
@@ -683,7 +693,7 @@ async function take(files, clean) {
   if (!given.length || m.taking || (most === 1 && m.items.length)) return;
   Object.assign(m, { taking: true, note: given.length > most - m.items.length ? `Up to ${most} per post` : "" });
   for (const file of given.slice(0, most - m.items.length)) {
-    const one = !m.to && file.size > FILE_MAX ? "Over the 50MB limit" : await opened(file, clean);
+    const one = !m.to && file.size > FILE_MAX && (m.story || !isLarge(kindOf(file), file.size)) ? "Over the 50MB limit" : await opened(file, clean);
     if (make !== m) { made.forEach(letGo); if (one.url) letGo(one); return; }
     if (typeof one !== "string") made.push(one); else if (m.to) { m.taking = false; return sendAsIs(file); } else m.note = one;
   }
@@ -804,16 +814,17 @@ async function share() {
     }
     media.push(one.sent);
   }
-  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(first && { name: first.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(!m.subscribers && { share: m.sharing ?? s.allowShare }), ...(m.public && { public: true }), ...(m.subscribers && { subscribers: true }), ...(price !== undefined && { price, title: m.title, preview }) });
+  const r = m.to ? await call("message", { key: m.to, text: m.text, media: media[0], ...(first && { name: first.file.name }), ...(m.once && canOnce(m) && { once: true }), ...(m.re && { re: m.re }) }) : m.story ? await call("story-create", { text: m.text, media: media[0] }) : await call("post-create", { text: m.text, media, ...(!m.subscribers && !isLong(m) && { share: m.sharing ?? s.allowShare }), ...(m.public && { public: true }), ...(m.subscribers && { subscribers: true }), ...(price !== undefined && { price, title: m.title, preview }) });
   if (make !== m) return;
   if (!r.ok) { for (const one of m.items) one.sent = null; return failed(r); }
   if (m.re) ui.writing = null;
   closeMaker(true);
   last = ""; render();
 }
+const isLong = (m) => !m.paywall && m.items.some((one) => isLarge(kindOf(one.file), one.file.size));
 const canOnce = (m) => { const one = onShow(m); return Boolean(m.to && one?.out && !one.asIs && one.out.size <= FILE_MAX); };
 const onceKey = (m) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.once === true, disabled: m.busy, onchange: (e) => { m.once = e.target.checked; } }), "View once");
-const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { if (story && m.items.length > 1) { m.note = "A story holds one"; return drawMaker(); } m.story = story; m.note = ""; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
+const placing = (m) => h("div", { class: "seg", role: "group", "aria-label": "Share as" }, [[false, "Post"], [true, "24-hour story"]].map(([story, label]) => h("button", { type: "button", disabled: m.busy, "aria-pressed": String(m.story === story), text: label, onclick: () => { if (story && m.items.length > 1) { m.note = "A story holds one"; return drawMaker(); } if (story && m.items.some((one) => one.file.size > FILE_MAX)) { m.note = "Over the 50MB limit for stories"; return drawMaker(); } m.story = story; m.note = ""; if (story) m.text = m.text.slice(0, 500); drawMaker(); } })));
 const PUBLIC_MAX = 25 * 1024 * 1024;
 const FOR_KNOWN = "known", FOR_ALL = "public", FOR_PAID = "subscribers";
 const audience = (now, choose, off, paid) => h("div", { class: "audience" }, h("div", { class: "seg", role: "group", "aria-label": "Audience" }, [[FOR_KNOWN, "Connections and followers"], [FOR_ALL, "Public"], ...(paid ? [[FOR_PAID, "Subscribers"]] : [])].map(([who, label]) => h("button", { type: "button", disabled: off, "aria-pressed": String(now === who), text: label, onclick: () => choose(who) }))));
@@ -868,7 +879,7 @@ function drawMaker(focus) {
       ico(to ? "clip" : "photo", 56), h("p", { text: `${HERE ? "Drag" : "Choose"} ${to ? "a file" : wanted ? "photos or videos" : "a photo or video"}${HERE ? " here" : ""}` }),
       h("div", { class: "acts" }, file(HERE ? "Choose from this computer" : "Choose from this device", "red"),
         CAMERA ? h("button", { type: "button", class: "btn", onclick: startCamera }, ico("camera", 18), "Use the camera") : HERE ? null : [file("Take a photo", "", { accept: "image/*", capture: "environment", multiple: false }), file("Record a video", "", { accept: "video/*", capture: "environment", multiple: false })]),
-      to ? null : h("p", { class: "tiny soft", text: wanted ? `Up to ${POST_MOST}, 50MB each` : "Upload limit 50MB" }),
+      to ? null : h("p", { class: "tiny soft", text: wanted ? `Up to ${POST_MOST}, photos up to 50MB` : "Upload limit 50MB" }),
       to || one ? null : h("button", { type: "button", class: "link", text: m.story ? "Text only" : "Post text only", onclick: () => { Object.assign(m, { step: "text", note: "" }); drawMaker(); } }));
   } else if (m.step === "camera") {
     const view = h("video", { class: "live", autoplay: true, muted: true, playsInline: true }), time = h("span", { class: "small", role: "timer" });
@@ -898,7 +909,7 @@ function drawMaker(focus) {
     bar = [back(() => { if (one?.asIs) drop(); m.items.forEach(unframe); Object.assign(m, { step: m.items.length ? "frame" : "pick", note: "" }); drawMaker(); }), title, go(to ? (m.busy ? "Sending…" : "Send") : m.busy ? "Sharing…" : "Share", share)];
     body = h("div", { class: `write ${one && !one.asIs ? "" : "solo"}` }, one?.asIs ? h("div", { class: "file" }, fileIcon(one.file.type, one.file.name), h("div", { class: "grow" }, h("strong", { text: one.file.name }), h("small", { text: sizeOf(one.file.size) }), hidesPlace(one.file) ? h("small", { text: "Keeps hidden details, such as location" }) : null)) : several ? h("div", { class: "stage many" }, h("div", { class: `shots n${m.items.length}` }, m.items.map((x) => (x.video ? h("video", { class: "media", src: x.outUrl, controls: true, playsInline: true }) : h("img", { class: "media", src: x.outUrl, alt: "Your photo" }))))) : one ? h("div", { class: "stage" }, one.video ? h("video", { src: one.outUrl, controls: true, playsInline: true }) : h("img", { src: one.outUrl, alt: "Your photo" })) : null,
       h("div", { class: "cap" }, h("div", { class: "who" }, avatar({ key: "me", name: s.name }, true), h("strong", { text: s.name || "You" })),
-        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : one ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : one ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : [...reaching(m), ...(m.subscribers ? [] : [pricing(m), passing.tick(m.sharing ?? s.allowShare, (on) => { m.sharing = on; }, m.busy)])]].flat()));
+        h("textarea", { rows: 6, maxLength: max, "data-first": "1", placeholder: to ? "Add a message" : one ? "Write a caption" : m.story ? "Write a story" : "Write a post", "aria-label": to ? "Message" : one ? "Caption" : "Post text", value: m.text, disabled: m.busy, oninput: (e) => { m.text = e.target.value; count.textContent = counted(); } }), count, to ? (canOnce(m) ? onceKey(m) : null) : [placing(m), m.story ? null : [...reaching(m), ...(m.subscribers ? [] : [pricing(m), passing.tick(!isLong(m) && (m.sharing ?? s.allowShare), (on) => { m.sharing = on; }, m.busy || isLong(m))])]].flat()));
   }
   maker.replaceChildren(h("header", {}, bar[0], h("h2", { text: bar[1] }), bar[2] ?? h("span")), h("div", { class: "mbody" },
     m.leaving && !m.busy ? h("div", { class: "ask" }, h("span", { class: "grow", text: "Discard?" }), btn("Discard", () => closeMaker(true), "red"), btn("Keep", () => { m.leaving = false; drawMaker(); })) : null,
@@ -1137,6 +1148,7 @@ function settings() {
     sec("Your posts", h("label", {}, two("Let anyone follow you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(followerCount(), "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
+    sec("Storage", [amount("kept", "Other people's posts, GB", `${sizeOf(s.keeping)} used`, 0.1, 1000, "any")]),
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
     sec("Payments", paid, subscribe.running(ui.unpaying), s.pay ? h("label", {}, two("Tips"), h("input", { type: "checkbox", checked: s.tips, onchange: (e) => act("tips", { on: e.target.checked }) })) : null, subscribe.setting(), shop.row()),
