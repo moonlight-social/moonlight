@@ -18,10 +18,8 @@ test("a video of over 50 MB in a post waits for Download, can be cancelled, carr
   const up = async (bytes, type) => (await (await rowan.do("media", bytes, type)).json()).id, { bytes } = mp4(150_000_000, NONE), photo = randomBytes(60_000);
   const [film, shot] = [await up(bytes, "video/mp4"), await up(photo, "image/jpeg")], file = await up(randomBytes(100), "application/octet-stream");
   assert.deepEqual(await error(await call(rowan.site, "post-create", { text: "", media: [file] })), [400, "Use a JPEG, PNG or WebP photo, or an MP4 video"]);
-  assert.deepEqual(await error(await call(rowan.site, "story-create", { text: "", media: film })), [400, "A story holds a photo or video of up to 50 MB"]);
   assert.deepEqual(await error(await call(rowan.site, "post-create", { text: "", media: [film], public: true })), [400, "Public takes a photo or video of up to 25 MB"]);
   await rowan.do("post-create", { text: "The whole walk", media: [film, shot], share: true });
-  assert.equal(rowan.site.view().posts[0].sharing, false, "a post holding one can't be shared on");
   const media = () => mirren.person(me.pub).posts?.find((post) => post.text === "The whole walk")?.media, got = () => mirren.site.view().getting[film] ?? 0, at = { key: me.pub, id: film };
   await until(() => media()?.[1].have, "the photo comes by itself");
   assert.deepEqual([media()[0].have, media()[0].press, mirren.site.view().keeping], [false, true, photo.length], "and the video waits");

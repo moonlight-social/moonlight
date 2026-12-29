@@ -93,7 +93,7 @@ test("the post maker takes a set, and Stripe's steps open in a pop-up", { timeou
     press("New post");
     choose(await photo(101), new File(["x"], "notes.txt", { type: "text/plain" }), new File([new Uint8Array(50_000_001)], "big.png", { type: "image/png" }));
     await find(() => set().length === 1);
-    out.large = one(".maker .note").textContent;
+    out.unread = one(".maker .note").textContent;
     one("[aria-label='Add more']").click();
     choose(await photo(102), await photo(103), await photo(104), await photo(105));
     await find(() => set().length === 4 && set().every(Boolean));
@@ -131,7 +131,7 @@ test("the post maker takes a set, and Stripe's steps open in a pop-up", { timeou
     return out;
   });
   assert.deepEqual(seen, {
-    large: "Over the 50MB limit", full: ["Up to 4 per post", [101, 102, 103, 104], 1, null], moved: [[102, 101, 103, 104], 0, "Move left"], keyed: [[101, 102, 103, 104], 1, "Photo 2 of 4"], removed: [[101, 103, 104], true],
+    unread: "That photo can't be opened", full: ["Up to 4 per post", [101, 102, 103, 104], 1, null], moved: [[102, 101, 103, 104], 0, "Move left"], keyed: [[101, 102, 103, 104], 1, "Photo 2 of 4"], removed: [[101, 103, 104], true],
     shown: [[101, 100], [100, 100], [104, 100]], story: "A story holds one",
     key: ["Get a Stripe key", "https://dashboard.stripe.com/apikeys/create?name=Moonlight&permissions%5B%5D=rak_payment_links_write&permissions%5B%5D=rak_checkout_session_read&permissions%5B%5D=rak_product_write&permissions%5B%5D=rak_plan_write&permissions%5B%5D=rak_subscription_read&permissions%5B%5D=rak_charge_read", "_blank", ["Create key"], true, false, "stripe"],
     portal: ["Get the Stripe link", "https://dashboard.stripe.com/test/settings/billing/portal", "_blank", ["Cancel subscription", "Activate link"], true, false, "page"],

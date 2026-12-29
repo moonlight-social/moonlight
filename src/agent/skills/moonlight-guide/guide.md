@@ -205,9 +205,9 @@ A post holds text, up to 4 photos or videos, or both. The people it is for see i
 7. Tick "Allow sharing" if other people may share it with their own followers.
 8. Press Share.
 
-A photo can be up to 50 MB, and must be a JPEG, PNG or WebP. A video must be an MP4, and can be any size your disk has room for. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
+A photo must be a JPEG, PNG or WebP, and a video must be an MP4. Each can be any size your disk has room for. Moonlight removes the camera details and location stored inside a photo or video before it posts it.
 
-A video of up to 50 MB reaches other people by itself. A larger one shows its size, and each person presses Download to get it. They can press Cancel while it comes. If the connection drops, the download carries on later. A free post with a video that large can't be Public or shared on.
+A photo or video of up to 50 MB reaches other people by itself. A larger one shows its size, and each person presses Download to get it. They can press Cancel while it comes. If the connection drops, the download carries on later.
 
 To change the text or who it is for later, press the Edit button on the post. The post then shows "Edited". To remove it, press the Delete button, then Delete again. Other people's copies are deleted the next time your computers reach each other.
 
@@ -229,7 +229,7 @@ This covers posts, stories, shop pictures, public pages you follow and posts peo
 You choose who each post is for when you write it, and you can change it when you edit it.
 
 - **Connections and followers:** everyone you are connected to, and everyone who follows you.
-- **Public:** the same people, and anyone on the web through your public page. In a free post, each photo or video can be up to 25 MB.
+- **Public:** the same people, and anyone on the web through your public page. In a free post, each photo or video can be up to 25 MB, the most Cloudflare takes.
 - **Subscribers:** only people who pay your monthly price. This choice shows once you turn on subscriptions. Nobody else is told the post exists. You can't change a post for subscribers to Public.
 
 You can also stop one person seeing any of your posts:
@@ -324,7 +324,7 @@ Files can be sent only in a conversation with one person, not in a group.
 
 You can send a photo or video that the other person can open only one time.
 
-1. In a conversation, press "Attach a file" and choose a photo or video of up to 50 MB.
+1. In a conversation, press "Attach a file" and choose a photo or video.
 2. Tick "View once", then press Send.
 
 The other person presses "View photo" or "View video" to open it. Both computers then delete it, and you see "Opened". This does not stop a screenshot.
@@ -650,13 +650,13 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 - Cloudflare holds your username. If you lose your Cloudflare account, the name finds nobody and someone else could take it. Your conversations stay.
 - Someone using a version before 0.9.0 can't look up a username.
 - Moonlight keeps the 50 newest posts from each person. Up to 500 MB of one person's photos and videos arrive by themselves, and the rest wait for Download. Posts you bought are kept as well.
-- Someone using version 0.14.0 or before doesn't see a video of over 50 MB in a post.
+- Someone using version 0.14.0 or before doesn't see a photo or video of over 50 MB in a post, story or shop.
 - While a large video downloads from someone you follow, it needs up to twice its size on your disk.
 - Up to 500 unread messages from one person are kept. Later ones wait on the sender's computer.
 - Moonlight takes no file that would leave less than 500 MB free on your disk.
 - AI access works only on the computer Moonlight runs on. It has been tried on a Mac, and not yet on Windows or Linux.
 - A shop holds up to 100 products, and each has up to 20 sizes or colours. A basket holds up to 20 different things.
-- A photo or video in a shop open to anyone can be up to 25 MB.
+- A photo or video in a shop open to anyone can be up to 25 MB, the most Cloudflare takes.
 - Moonlight works out no tax.
 - Someone using version 0.13.5 or earlier sees no shop on Moonlight. They can still buy from its web address.
 - Moonlight can't stop a screenshot, or stop someone running changed software from keeping a copy.
@@ -685,7 +685,7 @@ A person using version 0.11.0 or earlier who buys a post with several photos or 
 
 **Two people are online but never connect.** Their networks may not allow a direct connection. Try another network on one side, such as home Wi-Fi, or turn off a VPN.
 
-**A photo or video is refused.** A post takes up to 4 JPEG, PNG or WebP photos or MP4 videos. A photo can be up to 50 MB, and so can a photo or video in a story. If Moonlight can't read a video, save it again as an MP4.
+**A photo or video is refused.** A post takes up to 4 JPEG, PNG or WebP photos or MP4 videos. If Moonlight can't read a video, save it again as an MP4.
 
 **"Not enough space."** Free some disk space. Moonlight always leaves 500 MB free.
 

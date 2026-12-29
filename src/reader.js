@@ -35,7 +35,6 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
   const theirs = (site, m) => { const path = site.key && keptFile(site.key, m.id); return Boolean(path && existsSync(path) && statSync(path).size === m.size); };
 
   async function bring(site, address) {
-    let room = HELD_MOST;
     const take = async (path, name, limit) => {
       const part = join(home(site), `${name}.part`);
       try {
@@ -49,7 +48,7 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
     if (site.photo && !site.photo.have) { const { photo } = site; if (await take(photo.path, "photo", { most: PHOTO_MOST, hash: photo.hash }) && site.photo === photo) { photo.have = true; save(); show(); } }
     if (makeRoom()) { save(); show(); }
     for (const m of site.posts.flatMap((post) => post.media)) {
-      if (m.size > PAGE_FILE_MAX || (room -= m.size) < 0 || m.press) continue;
+      if (m.size > PAGE_FILE_MAX || m.press) continue;
       if (m.have || theirs(site, m) || (m.tries ?? 0) >= FILE_TRIES || !hasRoom(m.size)) continue;
       const holds = () => still(site) && site.posts.some((post) => post.media.includes(m));
       if (!holds()) return;
@@ -203,8 +202,8 @@ export function startReader({ folder, data, limits, from, author, tools, flock, 
   const again = (site) => { if (!still(site) || !site.posts) return; if (reading.has(site.by)) due.set(site.by, Date.now()); else reading.set(site.by, bring(site, site.address).catch(() => {}).finally(() => reading.delete(site.by))); };
   function filesOf(site) {
     let room = HELD_MOST;
-    return (site.posts ?? []).flatMap((post) => post.media.map((m) => ({ m, at: Math.min(post.at, Date.now()) }))).filter(({ m }) => m.size <= PAGE_FILE_MAX && (room -= m.size) >= 0 && (m.have || !theirs(site, m))).map(({ m, at }) => ({
-      id: m.id, size: m.size, at: data.pressed[m.id] ?? at, have: m.have === true, press: m.press === true, group: `page ${site.by}`, again: () => again(site),
+    return (site.posts ?? []).flatMap((post) => post.media.map((m) => ({ m, at: Math.min(post.at, Date.now()) }))).filter(({ m }) => m.size <= PAGE_FILE_MAX && (m.have || !theirs(site, m))).map(({ m, at }) => ({
+      id: m.id, size: m.size, at: data.pressed[m.id]?.at ?? at, waits: (room -= m.size) < 0 && !data.pressed[m.id], have: m.have === true, press: m.press === true, group: `page ${site.by}`, again: () => again(site),
       rest(press) {
         if (!press) return void delete m.press;
         m.press = true;

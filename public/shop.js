@@ -181,7 +181,7 @@ export function shopOn({ token, steps, h, ico, btn, round, field, two, seek, mon
       for (const one of asked.shots) {
         if (one.id) continue;
         const r = await call("media", one.file, tidyKind(one.file));
-        if (!r.ok) return fail(r.status === 413 ? "Over the 50MB limit" : (await r.json()).error);
+        if (!r.ok) return fail((await r.json()).error);
         one.id = (await r.json()).id;
       }
     } catch { return fail("Moonlight didn't answer"); }

@@ -38,7 +38,7 @@ export function tidyHolds({ holds }, most) {
   return [photos, videos].every((n) => Number.isInteger(n) && n >= 0) && all > 1 && all <= most ? { holds: { photos, videos } } : {};
 }
 
-export function tidySigned({ by, who, id, rev, at, name, gone, price, title, kind, holds, preview, media, edited }, text, { flat, tidyPrice, tidyPreview, mediaTypes, mediaMax, mediaEach, titleMax, kinds }) {
+export function tidySigned({ by, who, id, rev, at, name, gone, price, title, kind, holds, preview, media, edited }, text, { flat, tidyPrice, tidyPreview, mediaTypes, mediaEach, titleMax, kinds }) {
   if (!isId(id)) return null;
   if (gone === true) return text ? null : { by, who, id, rev, gone: true };
   if (!Number.isFinite(at)) return null;
@@ -48,6 +48,6 @@ export function tidySigned({ by, who, id, rev, at, name, gone, price, title, kin
     return cost && called && kinds.includes(kind) && !text && media === undefined ? { ...head, locked: true, price: cost, title: called, kind, ...tidyHolds({ holds }, mediaEach), preview: tidyPreview(preview), text: "", media: [] } : null;
   }
   if (!Array.isArray(media) || media.length > mediaEach || !(text.trim() || media.length)) return null;
-  if (!media.every((m) => m && isHex(m.hash, 64) && mediaTypes.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= mediaMax)) return null;
+  if (!media.every((m) => m && isHex(m.hash, 64) && mediaTypes.includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0)) return null;
   return { ...head, text, media: media.map(({ hash, type, size }) => ({ hash, type, size })), ...(edited === true && { edited: true }) };
 }

@@ -80,7 +80,7 @@ test("any file of any size is sent, and is fetched only when the other person as
   assert.equal(readdirSync(join(folders[0], "media")).length, 3);
 });
 
-test("a video of over 50 MB loses its hidden details, and a story can't hold it", { timeout: 300_000 }, async (t) => {
+test("a video of over 50 MB loses its hidden details, and an empty file is refused", { timeout: 300_000 }, async (t) => {
   const { a, b, A, B, send, save } = await pair(t, 2), place = Buffer.from("made-up dashcam record +51.4700"), { bytes, picture, at } = film(55_000_000, place);
   const id = await send(bytes, "drive.mp4", "video/mp4");
   await until(() => B().messages.length === 1, "it is announced");
@@ -91,9 +91,6 @@ test("a video of over 50 MB loses its hidden details, and a story can't hold it"
   assert.equal(got.length, bytes.length);
   assert.ok(!got.includes("+51.4700"), "without the place it was recorded");
   assert.equal(sum(got.subarray(at, at + picture.length)), sum(picture), "and with its picture untouched");
-  const second = await (await ok(a, "media", bytes, "video/mp4")).json();
-  assert.equal((await call(a, "story-create", { text: "", media: second.id })).status, 400, "a story can't hold it");
-  assert.equal((await call(a, "media", randomBytes(50_000_001), "image/jpeg")).status, 413, "and a photo keeps its limit");
   assert.equal((await call(a, "media", Buffer.alloc(0), FILE)).status, 400, "an empty file is refused");
 });
 

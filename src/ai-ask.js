@@ -30,7 +30,7 @@ const makers = {
       return { card: { title: "Send to group", to: face(x), text: words, quote, rows: [["People", x.one.names.map((name) => name || "Someone").join(", ")]] }, steps: [step("group-message", { group: x.key, text: words, re: met?.m.id })], free: !x.doubt };
     }
     if (!isContact(x.one)) stop(`${x.name} isn't connected yet. Ask to connect first`);
-    if (once && !(file?.alone)) stop("View once is for a photo or video of up to 50 MB");
+    if (once && !(file?.alone)) stop("View once is for a photo or video");
     return {
       card: { title: "Send message", to: face(x), text: words, quote, rows: [...(once ? [["View once", "On"]] : []), ...(x.one.fade ? [["Disappears", `${fadeSaid(x.one.fade)} after being seen`]] : [])] },
       steps: [step("message", { key: x.key, text: words, ...(file && { media: "$file", name: file.name }), ...(once && { once: true }), ...(met && { re: { id: met.m.id, mine: met.m.mine } }) })], free: !file && !x.doubt,
@@ -48,7 +48,7 @@ const makers = {
   publish_post({ text, for: reach = "connections_and_followers", price, title, allow_sharing: share, story }, { v }, file) {
     const words = within(text, story ? 500 : 5000, story ? "A story" : "A post") ?? "", media = file ? "$file" : undefined;
     if (!words && !file) stop("Give the words, a photo or a video");
-    if (file && !file.alone && (story || !file.large)) stop(`Use a JPEG, PNG or WebP photo, or an MP4 video${story ? ", of up to 50 MB" : ""}`);
+    if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video");
     if (story) {
       if (price !== undefined || title !== undefined || reach !== "connections_and_followers" || share) stop("A story goes to connections and followers. It has no price, title or sharing");
       return { card: { title: "Publish story", text: words, rows: [["For", "Connections and followers"], ["Lasts", "24 hours"]] }, steps: [step("story-create", { text: words, media })], free: !file };
@@ -260,7 +260,7 @@ const makers = {
     }
     const named = within(name, 80, "A name") || p?.name || stop("Give a name"), words = within(description, 1000, "A description") ?? p?.text ?? "", delivery = within(time, 60, "A delivery time") || p?.delivery || stop("Give the delivery time"), reach = who ?? p?.who ?? "anyone";
     if (reach === "subscribers" && !lens.v.canPostToSubscribers) stop("Subscriptions are off. The person turns them on in Settings");
-    if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video, of up to 50 MB");
+    if (file && !file.alone) stop("Use a JPEG, PNG or WebP photo, or an MP4 video");
     if (file && p?.media.length >= MEDIA_MOST) stop(`A product holds up to ${MEDIA_MOST} photos or videos`);
     const stockSaid = (room) => (room === null ? "Made to order" : `${room} in stock`), said = (o) => `${priceSaid(o.amount, currency)}, ${stockSaid(o.room)}`, options = (p?.options ?? []).filter((o) => !o.gone).map((o) => ({ ...o })), rows = [];
     for (const one of given) {

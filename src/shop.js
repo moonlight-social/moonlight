@@ -139,7 +139,7 @@ export function startShop({ folder, data, stripe, mediaDir, uploaded, save, show
     if (!delivery) refuse(400, "Say how long delivery takes");
     if (ids.length > mediaEach || new Set(ids).size < ids.length) refuse(400, `A product holds up to ${mediaEach} photos or videos`);
     const media = ids.map((id) => had?.media.find((m) => m.id === id) ?? uploaded.get(id) ?? refuse(400, "Add your photos and videos again"));
-    if (media.some((m) => !tidyMedia(m) || (who === "anyone" && m.size > webMost))) refuse(400, `Each photo or video can be up to ${who === "anyone" ? 25 : 50} MB`);
+    if (media.some((m) => !tidyMedia(m) || (who === "anyone" && m.size > webMost))) refuse(400, "In a shop open to anyone, each photo or video can be up to 25 MB");
     if (!given.length || given.length > OPTIONS) refuse(400, `A product has up to ${OPTIONS} options`);
     const { currency } = data.pay, options = given.map((one) => {
       const old = had?.options.find((option) => option.id === one.id), price = tidyPrice({ amount: one.amount, currency }), label = given.length > 1 ? flat(one.label, LABEL) : "";

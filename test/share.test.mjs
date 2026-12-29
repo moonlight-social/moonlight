@@ -181,16 +181,17 @@ test("a changed, forged or replayed share from a hostile copy is refused, and on
   sends = [...(await Promise.all(Array.from({ length: 6 }, (_, n) => passBy(x, { media: [large()] }, `Large ${n}`)))), ...(await Promise.all(Array.from({ length: 60 }, (_, n) => passBy(x, {}, `Small ${n}`))))];
   await mallory.ask({ ask: "news" });
   await until(() => view().includes("Small 0"), "a flood arrives");
-  assert.deepEqual([view().length, view().filter((text) => text.startsWith("Large")).length], [30, 4], "30 posts, and 180 MB of files");
+  const larges = () => isla.site.view().shared.filter((p) => p.text.startsWith("Large"));
+  assert.deepEqual([view().length, larges().length, larges().filter((p) => p.media[0].press).length], [30, 6, 2], "30 posts, and what is past 200 MB of files waits for Download");
   const small = sends.slice(6, 9).map((one) => JSON.parse(one.said).id);
   larger = await Promise.all(small.map((id, k) => passBy(x, { id, rev: Date.now() + 1000, media: [large()] }, `Grown ${k}`)));
   await until(() => nell.open(), "a second hostile copy is there");
   await nell.ask({ ask: "hello", name: "Nell", shares: true });
   await nell.ask({ ask: "news" });
   await until(() => view().includes("Grown 2"), "and sends newer versions of three small ones, each with a large file");
-  const held = isla.saved().people[m.pub].relayed.flatMap((one) => JSON.parse(one.said).media).reduce((sum, one) => sum + one.size, 0);
-  step(`${held / 1e6} MB from Mallory`);
-  assert.ok(held <= 200_000_000, "which doesn't raise what Mallory may push");
+  const alone = isla.site.view().shared.filter((p) => p.sharers.length === 1 && p.sharers[0] === m.pub).flatMap((p) => p.media).filter((one) => !one.press).reduce((sum, one) => sum + one.size, 0);
+  step(`${alone / 1e6} MB may come from Mallory alone by itself`);
+  assert.ok(alone > 0 && alone <= 200_000_000, "which doesn't raise what comes from Mallory unasked");
 });
 
 test("a post shared by two people shows once, never beside the original, and blocking its author hides it", { timeout: 600_000 }, async (t) => {

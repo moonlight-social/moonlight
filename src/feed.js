@@ -27,7 +27,7 @@ export function isClaimed(who, { key, by, proof }) {
 function isSound(path, blob) {
   if (!blob || ![blob.byteOffset, blob.blockOffset, blob.blockLength, blob.byteLength].every((n) => Number.isSafeInteger(n) && n >= 0)) return false;
   const fewest = Math.ceil(blob.byteLength / PIECE);
-  return blob.blockOffset < OFFSET_MOST && blob.byteLength > 0 && (!path.endsWith(".json") || blob.byteLength <= NOTE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
+  return blob.blockOffset + blob.blockLength < OFFSET_MOST && blob.byteLength < OFFSET_MOST * PIECE && blob.byteLength > 0 && (!path.endsWith(".json") || blob.byteLength <= NOTE_MOST) && blob.blockLength >= fewest && blob.blockLength <= fewest + SEALS;
 }
 async function listed(drive, opts, most = Infinity) {
   const found = new Map();
@@ -250,7 +250,8 @@ export function followedFeeds({ folder, changed, spent, mayPass, diskMax }) {
     const blobs = [...feed.unwanted.values()];
     feed.unwanted.clear();
     for (const blob of blobs) {
-      await feed.core.clear(blob.blockOffset, blob.blockOffset + blob.blockLength);
+      const until = Math.min(blob.blockOffset + blob.blockLength, feed.core.length);
+      if (until > blob.blockOffset) await feed.core.clear(blob.blockOffset, until);
       feed.cleared = (feed.cleared ?? 0) + blob.byteLength;
     }
     if (feed.cleared < COMPACT_AFTER) return;

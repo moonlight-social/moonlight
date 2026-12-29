@@ -53,7 +53,13 @@ test("a phone is let in only with a code or the passphrase, and can be removed",
   assert.equal((await ask("/api/broadcast", { key, body: { on: true } })).status, 200, "a phone can use the site");
   assert.equal(s.view().broadcast, true);
   for (const action of ["phone-code", "phone-switch", "phone-passphrase", "phone-remove", "call-start", "call-answer", "call-audio", "call-video", "call-media", "moonlight-delete", "pay-key", "pay-remove", "update-install", "update-cancel", "update-restart"]) assert.equal((await ask(`/api/${action}`, { key, body: {} })).status, 403, `${action} is for the computer`);
+  const photo = (await (await ok(s, "media", Buffer.from("made-up"), "image/jpeg")).json()).id;
+  await ok(s, "post-create", { text: "", media: [photo] });
+  const { url } = (await ask("/api/media-link", { key, body: { id: photo } })).json(), own = (await (await ok(s, "media-link", { id: photo })).json()).url;
+  assert.notEqual(url, own, "each device has its own play link");
+  assert.equal((await fetch(s.url + url)).status, 200);
   await ok(s, "phone-remove", { id: s.view().phones[0].id });
+  assert.deepEqual([(await fetch(s.url + url)).status, (await fetch(s.url + own)).status], [404, 200], "a removed phone's play link stops working");
   assert.equal(await live.ended, true, "removing a phone closes its page");
   assert.equal((await ask("/api/broadcast", { key, body: { on: false } })).status, 401, "and its key stops working");
 

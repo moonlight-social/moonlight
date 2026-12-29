@@ -39,8 +39,8 @@ const CLOSED = 5_000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX = 1_000_000;
 const MEDIA_TYPES = [...PHOTO_TYPES, "video/mp4", "video/webm"];
-const MEDIA_MAX = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
-const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, ASK_WITHIN = 300_000, AI_ASK = 200_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
+const ALONE_MOST = 50_000_000, MEDIA_EACH = 4, CHUNK = 400_000, POSTS_SENT = 50, POST_TEXT = 5000, KEPT_MAX = 500_000_000, HEAD_MAX = 1_000_000;
+const FILE = "application/octet-stream", FILE_NAME = 120, SPARE = 500_000_000, LINK_LASTS = 60_000, FILM_LASTS = 3_600_000, SEEN = ".seen", ASK_WITHIN = 300_000, AI_ASK = 200_000, IDLE = 120_000, BLOCK = 65_536, BLOCKS = 64;
 const KEEP = {
   top: ["ftyp", "styp", "moov", "moof", "mdat", "sidx", "mfra"], moov: ["mvhd", "trak", "mvex"], trak: ["tkhd", "edts", "mdia"], mdia: ["mdhd", "hdlr", "minf"], minf: ["vmhd", "smhd", "hdlr", "dinf", "stbl"],
   stbl: ["stsd", "stts", "ctts", "cslg", "stsc", "stsz", "stco", "co64", "stss", "sdtp", "sbgp", "sgpd", "saiz", "saio", "subs"], moof: ["mfhd", "traf"], traf: ["tfhd", "tfdt", "trun", "sbgp", "sgpd", "saiz", "saio", "senc", "subs"],
@@ -210,14 +210,13 @@ function untag(bytes) {
   return true;
 }
 const isId = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
-const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isInteger(m.size) && m.size > 0 && m.size <= MEDIA_MAX ? { id: m.id, type: m.type, size: m.size } : null);
+const tidyMedia = (m) => (m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0 ? { id: m.id, type: m.type, size: m.size } : null);
 const tidyName = (value) => {
   const name = flat(value, 1000).toWellFormed().replace(/[\\/:*?"<>|]/g, "_").replace(/^[.\s]+/, ""), end = /\.[^.]{1,15}$/.exec(name)?.[0] ?? "";
   return (name.length > FILE_NAME ? name.slice(0, FILE_NAME - end.length).toWellFormed() + end : name) || "File";
 };
-const isLarge = (m) => m.type === "video/mp4" && m.size > MEDIA_MAX;
-const comesAlone = (m) => MEDIA_TYPES.includes(m.type) && m.size <= MEDIA_MAX;
-const mayShare = (post) => Boolean(post.price) || !post.media.some(isLarge);
+const isLarge = (m) => m.size > ALONE_MOST;
+const comesAlone = (m) => MEDIA_TYPES.includes(m.type) && !isLarge(m);
 const tidyFile = (m) => (m && isId(m.id) && [...MEDIA_TYPES, FILE].includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0 && !comesAlone(m) ? { id: m.id, type: m.type, size: m.size, name: tidyName(m.name) } : null);
 const FADES = [5 * 60_000, 24 * 3_600_000, 7 * 24 * 3_600_000], RECEIPTS = 100, SWEEP = 5000;
 const STORY_LASTS = 24 * 3_600_000, STORIES_MAX = 20, STORY_TEXT = 500, STORIES_BYTES = 200_000_000;
@@ -240,7 +239,7 @@ const tidyPost = (post) => {
   if (!post || !isId(post.id) || !Number.isFinite(post.at) || !Array.isArray(post.media ?? [])) return null;
   const price = tidyPrice(post.price), title = flat(post.title, TITLE);
   if (post.locked === true) return price && title && KINDS.includes(post.kind) ? { id: post.id, ...tidyRev(post), at: Math.min(post.at, Date.now()), locked: true, price, title, kind: post.kind, ...tidyHolds(post, MEDIA_EACH), preview: tidyPreview(post.preview), ...(post.public === true && { public: true }), text: "", media: [], likes: {}, liked: null, comments: [] } : null;
-  const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0 && (m.size <= MEDIA_MAX || isLarge(m))).map(({ id, type, size }) => ({ id, type, size }));
+  const media = (post.media ?? []).slice(0, MEDIA_EACH).filter((m) => m && isId(m.id) && MEDIA_TYPES.includes(m.type) && Number.isSafeInteger(m.size) && m.size > 0).map(({ id, type, size }) => ({ id, type, size }));
   const text = clip(post.text, POST_TEXT), comments = (Array.isArray(post.comments) ? post.comments : []).slice(0, COMMENTS_MAX).filter((c) => c && isId(c.id) && Number.isFinite(c.at) && flat(c.text, COMMENT_TEXT))
     .map((c) => ({ id: c.id, name: flat(c.name, 40), text: flat(c.text, COMMENT_TEXT), at: Math.min(c.at, Date.now()), mine: c.mine === true, ...(c.supporter === true && { supporter: true }), ...tidyLikes(c) }));
   return text || media.length ? { id: post.id, ...tidyRev(post), at: Math.min(post.at, Date.now()), text, media, ...(post.edited === true && { edited: true }), ...(post.public === true && { public: true }), ...(price && title && { price, title }), ...(post.subscribers === true && { subscribers: true }), ...tidyLikes(post), comments } : null;
@@ -363,13 +362,12 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   const uploaded = new Map(), links = new Map(), films = new Map(), shares = new Map();
   const hasRoom = (size) => { const { bavail, bsize } = statfsSync(folder); return bavail * bsize > size + spare; };
   async function takeFile(request) {
-    const type = request.headers["content-type"], most = type === FILE || type === "video/mp4" ? Infinity : MEDIA_MAX, length = Number(request.headers["content-length"] ?? 0), id = randomUUID(), path = join(mediaDir, id);
+    const type = request.headers["content-type"], length = Number(request.headers["content-length"] ?? 0), id = randomUUID(), path = join(mediaDir, id);
     if (type !== FILE && !MEDIA_TYPES.includes(type)) throw new Refusal(400, "Choose a JPEG, PNG or WebP photo, or an MP4 video");
-    if (length > most) throw new Refusal(413, "Too large");
     if (!hasRoom(length)) throw new Refusal(507, "Not enough space");
     let size = 0;
     try {
-      await pipeline(request, async function* (parts) { for await (const part of parts) { size += part.length; if (size > most) throw new Refusal(413, "Too large"); yield part; } }, createWriteStream(path, { mode: 0o600 }));
+      await pipeline(request, async function* (parts) { for await (const part of parts) { size += part.length; yield part; } }, createWriteStream(path, { mode: 0o600 }));
       if (!size) throw new Refusal(400, "That file is empty");
       if (!playable(path, type, size)) throw new Refusal(400, "Moonlight can't read that video. Save it again as an MP4, then try again.");
     } catch (e) { rmSync(path, { force: true }); throw e.code === "ENOSPC" ? new Refusal(507, "Not enough space") : e; }
@@ -398,12 +396,34 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     const whose = key ? data.people[key] : data, item = [...(whose?.posts ?? []), ...(whose?.stories ?? []), ...(key ? whose?.shop?.products ?? [] : [{ media: shop.media() }])].flatMap((post) => post.media).find((m) => m.id === id && (!key || m.have));
     return item ? { type: item.type, from: join(key ? keptOf(key) : mediaDir, item.id) } : (key && reader.file(key, id)) || gone();
   }
-  function filmLink({ type, from }) {
+  function filmLink({ type, from }, phone, once = false) {
     if (!from) throw new Refusal(404, "No such file");
-    const id = [...films].find(([, film]) => film.path === from)?.[0] ?? randomBytes(24).toString("base64url");
-    films.set(id, { path: from, type });
+    const id = [...films].find(([, film]) => film.path === from && film.phone === phone)?.[0] ?? randomBytes(24).toString("base64url");
+    endFilm(id);
+    films.set(id, { path: from, type, phone, once });
+    keepFilm(id);
     return `/play/${id}`;
   }
+  function keepFilm(id) {
+    const film = films.get(id);
+    clearTimeout(film.timer);
+    film.timer = setTimeout(endFilm, FILM_LASTS, id).unref();
+  }
+  function endFilm(id) {
+    const film = films.get(id);
+    if (!film) return;
+    clearTimeout(film.timer);
+    films.delete(id);
+    if (film.once) rmSync(film.path, { force: true });
+  }
+  function filmFor(id) {
+    const film = films.get(id);
+    if (!film) return null;
+    if (film.phone && !data.phones.some((phone) => phone.id === film.phone)) { endFilm(id); return null; }
+    keepFilm(id);
+    return film;
+  }
+  for (const name of readdirSync(saidDir, { recursive: true })) if (name.endsWith(SEEN)) rmSync(join(saidDir, name), { force: true });
   function saveLink(path, media) {
     const id = randomBytes(24).toString("base64url");
     links.set(id, { path, media });
@@ -490,7 +510,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   }
   const tellPage = () => { helloAll(); flock.write(); }, web = keepOnline({ data, base: cloudflare, draw: drawn, save, show, up: tellPage, signedByMe: (name) => names.signedByMe(name), lend: (from) => among?.lend(from), shopUp: (address) => shop.up(address), shopOpen: () => shop.isOpen() });
   const pageNow = () => web.pageAt(), aboutMe = () => ({ rev: data.rev ?? 0, whole: data.posts.filter((post) => !post.subscribers).length <= POSTS_SENT, signs: author.claim, page: pageNow() });
-  const reading = { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES };
+  const reading = { flat, tidyPrice, tidyPreview, mediaTypes: MEDIA_TYPES, mediaEach: MEDIA_EACH, titleMax: TITLE, kinds: KINDS, photoTypes: PHOTO_TYPES };
   const reader = startReader({
     folder, data, limits, from: pagesFrom, author, stamps, save, show, makeRoom: () => makeRoom(), isHere, hasRoom, flock: () => flock, signed: () => share?.met(), isUp: () => state === "online", keptFile: (key, id) => join(keptOf(key), id), refuse: (status, why) => { throw new Refusal(status, why); },
     tools: reading, followNow: (key, visits, told) => followNow(key, visits, told),
@@ -1358,12 +1378,13 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   }
 
   const heldOf = (person) => [[person?.posts, "post"], [person?.stories, "story"], [person?.shop?.products, "product"]].flatMap(([list, kind]) => (list ?? []).flatMap((post) => post.media.map((m) => ({ m, post, kind }))));
-  const isDue = (m) => !m.have && !m.press && !m.asked;
+  const isDue = (m) => !m.have && !m.press && !m.asked && !isLarge(m);
+  const pressedAt = (m) => (data.pressed[m.id]?.size === m.size ? data.pressed[m.id].at : undefined);
   function theirFiles() {
     return Object.entries(data.people).flatMap(([key, person]) => {
       let room = KEPT_MAX;
       return heldOf(person).map(({ m, post, kind }) => {
-        const pressed = data.pressed[m.id], free = post.bought === true, counted = !free && !pressed && kind !== "story" && !isLarge(m);
+        const pressed = pressedAt(m), free = post.bought === true, counted = !free && !pressed && kind !== "story" && !isLarge(m);
         const waits = !pressed && (isLarge(m) || (counted && (m.size > room || (room -= m.size) < 0)));
         return {
           id: m.id, size: m.size, at: pressed ?? post.at, free, waits, have: m.have, press: m.press === true, group: key, again: () => fetchPosts(key),
@@ -1399,7 +1420,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     const file = own ? { size: own.m.size, free: own.post.bought === true } : hash ? share.waiting(hash) : reader.waiting(key, id);
     if (!file) throw new Refusal(404, "No such file");
     if (on && !file.free && file.size > data.sharing.kept * GB) throw new Refusal(409, `Larger than your ${data.sharing.kept} GB limit`);
-    if (on) data.pressed[at] = Date.now(); else delete data.pressed[at];
+    if (on && hash && !hasRoom(file.size)) throw new Refusal(507, "Not enough space");
+    if (on) data.pressed[at] = { at: Date.now(), size: file.size }; else delete data.pressed[at];
     if (own) {
       delete own.m.trouble;
       if (on) own.m.asked ??= randomUUID();
@@ -1437,11 +1459,14 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     return true;
   }
   async function bringShared(key, m, part, wanted) {
-    const id = sharedFile(m.hash);
-    if (byVisits(data.people[key])) return flock.followed.file(key, id) && fromFeed(key, id, m.size, part, null, new AbortController().signal);
+    const id = sharedFile(m.hash), stop = new AbortController(), told = (got) => { if (!wanted()) stop.abort(); else if (isLarge(m)) showShare({ id: m.hash, size: m.size }, got); };
+    if (byVisits(data.people[key])) return flock.followed.file(key, id) && fromFeed(key, id, m.size, part, null, stop.signal, told);
     if (!isHere(key)) return false;
-    writeFileSync(part, "", { mode: 0o600 });
-    for (let got = 0; got < m.size; ) {
+    let got = existsSync(part) ? statSync(part).size : 0;
+    if (got > m.size) { truncateSync(part); got = 0; }
+    if (!got) writeFileSync(part, "", { mode: 0o600 });
+    while (got < m.size) {
+      told(got);
       const sent = await askSite(key, { ask: "shared", hash: m.hash, from: got });
       if (!wanted() || !sent.ok || sent.bytes.length !== Math.min(CHUNK, m.size - got)) return false;
       appendFileSync(part, sent.bytes); got += sent.bytes.length;
@@ -1490,7 +1515,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       const before = new Map((person.stories ?? []).map((story) => [story.id, story.at])), told = new Set();
       let space = STORIES_BYTES;
       const live = (Array.isArray(stories) ? stories : []).slice(0, STORIES_MAX).map(tidyStory).filter((story) => story && !told.has(story.id) && told.add(story.id)).map((story) => ({ ...story, at: Math.min(story.at, before.get(story.id) ?? Infinity) }))
-        .filter((story) => story.at + storyLasts > Date.now() && story.media.every((m) => !once.has(m.id) && once.add(m.id) && (space -= m.size) >= 0)).sort((a, b) => a.at - b.at);
+        .filter((story) => story.at + storyLasts > Date.now() && story.media.every((m) => !once.has(m.id) && once.add(m.id) && (isLarge(m) || (space -= m.size) >= 0))).sort((a, b) => a.at - b.at);
       const [first] = shops.filter(Boolean), goods = first ? tidyShop({ ...first, products: shops.flatMap((one) => (Array.isArray(one?.products) ? one.products : [])).filter((one) => one?.who !== "subscribers" || reads) }, shopTools) : null;
       for (const product of goods?.products ?? []) product.media = product.media.filter((m) => !once.has(m.id) && once.add(m.id));
       const files = () => [...live, ...now, ...(goods?.products ?? [])].flatMap((post) => post.media);
@@ -1513,6 +1538,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         if (!isDue(m)) continue;
         const part = join(keptOf(key), `${m.id}.part`);
         try {
+          if (!hasRoom(m.size)) continue;
           if (!(await bring(key, m, part, now, stop.signal)) || person.posts !== now || m.press) continue;
           renameSync(part, join(keptOf(key), m.id));
         } finally { rmSync(part, { force: true }); }
@@ -1906,7 +1932,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     return { type: photoType, bytes };
   }
 
-  async function owner(action, body, type) {
+  async function owner(action, body, type, phone) {
     if (action === "photo" || action === "cover") {
       if (!PHOTO_TYPES.includes(type) || !body.length || body.length > PHOTO_MAX) throw new Refusal(400, "Choose a JPEG, PNG or WebP of up to 1 MB");
       writeFileSync(action === "photo" ? photoFile : coverFile, body, { mode: 0o600 });
@@ -1959,23 +1985,26 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       if (action === "once-open") {
         const m = data.people[ask.key]?.messages.find((x) => !x.mine && x.id === ask.id && x.once && !x.opened && x.media?.have);
         if (!m) throw new Refusal(404, "Already opened");
-        const { type } = m.media, bytes = readFileSync(join(saidOf(ask.key), m.media.id));
+        const { type } = m.media, from = join(saidOf(ask.key), m.media.id), large = isLarge(m.media), bytes = large ? null : readFileSync(from);
+        if (large) renameSync(from, from + SEEN);
         dropFile(ask.key, m);
         Object.assign(m, { opened: true, text: "" });
         delete m.media;
         save();
         noteSeen(ask.key, m);
         show();
+        if (large) return { type: "application/json", bytes: JSON.stringify({ url: filmLink({ type, from: from + SEEN }, phone, true) }) };
         return { type, bytes };
       }
-      if (action === "media-link") return { type: "application/json", bytes: JSON.stringify({ url: filmLink(fileAt(ask)) }) };
+      if (action === "media-link") return { type: "application/json", bytes: JSON.stringify({ url: filmLink(fileAt(ask), phone) }) };
+      if (action === "once-close") { const id = clip(ask.url, 100).slice(6); if (films.get(id)?.once) endFilm(id); return { type: "application/json", bytes: '{"ok":true}' }; }
       if (action === "media-get") { const { type, from, bytes } = fileAt(ask); return { type, bytes: bytes ?? readFileSync(from) }; }
       if (action === "post-create") {
         const ids = Array.isArray(ask.media) ? ask.media : [];
         if (ids.length > MEDIA_EACH) throw new Refusal(400, `A post holds up to ${MEDIA_EACH} photos or videos`);
         if (new Set(ids).size < ids.length || !ids.every((id) => uploaded.has(id))) throw new Refusal(400, "Add your photos and videos again");
         const media = ids.map((id) => uploaded.get(id)), text = clip(ask.text, POST_TEXT);
-        if (!media.every((m) => comesAlone(m) || isLarge(m))) throw new Refusal(400, "Use a JPEG, PNG or WebP photo, or an MP4 video");
+        if (!media.every((m) => MEDIA_TYPES.includes(m.type))) throw new Refusal(400, "Use a JPEG, PNG or WebP photo, or an MP4 video");
         if (media.some(isLarge) && !hasRoom(media.reduce((sum, m) => sum + m.size, 0))) throw new Refusal(507, "Not enough space");
         if (!text && !media.length) throw new Refusal(400, "Write something or add a photo or video");
         const asked = ask.price !== undefined && ask.price !== null, title = flat(ask.title, TITLE), price = asked && data.pay ? tidyPrice({ amount: ask.price, currency: data.pay.currency }) : null;
@@ -1988,13 +2017,14 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         if (ask.public === true && tooLarge({ price, media })) throw new Refusal(400, "Public takes a photo or video of up to 25 MB");
         for (const m of media) uploaded.delete(m.id);
         const post = { id: randomUUID(), rev: newest({ subscribers: ask.subscribers === true }), at: Date.now(), text, media, ...(ask.subscribers === true && { subscribers: true }), ...(price && { price, title, preview: media.length ? tidyPreview(ask.preview) : null }), ...(ask.public === true && { public: true }) };
-        if (ask.share === true && mayShare(post)) await share.allow(post, true);
+        if (ask.share === true) await share.allow(post, true);
         if (ask.share !== undefined && !post.subscribers) share.choose(ask.share === true);
         data.posts.unshift(post);
         tellNews();
       } else if (action === "story-create") {
         const media = uploaded.get(ask.media), text = clip(ask.text, STORY_TEXT);
-        if (media && !comesAlone(media)) throw new Refusal(400, "A story holds a photo or video of up to 50 MB");
+        if (media && !MEDIA_TYPES.includes(media.type)) throw new Refusal(400, "Use a JPEG, PNG or WebP photo, or an MP4 video");
+        if (media && isLarge(media) && !hasRoom(media.size)) throw new Refusal(507, "Not enough space");
         if (!text && !media) throw new Refusal(400, "Write something or add a photo or video");
         if (data.stories.length >= STORIES_MAX) throw new Refusal(400, `Up to ${STORIES_MAX} stories at a time`);
         if (media) uploaded.delete(media.id);
@@ -2018,7 +2048,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         if (moved || worded) post.rev = newest(post);
         if (moved) { if (ask.public) post.public = true; else delete post.public; }
         if (worded) Object.assign(post, { text, edited: true, ...(post.price && { title }) });
-        if ((await share.allow(post, mayShare(post) && (ask.share === undefined ? share.isLive(post) : ask.share === true))) || moved || worded) tellNews();
+        if ((await share.allow(post, ask.share === undefined ? share.isLive(post) : ask.share === true)) || moved || worded) tellNews();
       } else if (action === "post-delete") {
         const post = data.posts.find((x) => x.id === ask.id);
         if (!post) throw new Refusal(404, "That post has gone");
@@ -2314,7 +2344,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         else if (action === "message") {
           const text = clip(ask.text, 2000), media = uploaded.get(ask.media);
           if (!text && !media) throw new Refusal(400, "Write a message");
-          if (ask.once === true && !(media && comesAlone(media))) throw new Refusal(400, "View once is for a photo or video of up to 50 MB");
+          if (ask.once === true && !(media && MEDIA_TYPES.includes(media.type))) throw new Refusal(400, "View once is for a photo or video");
           if (media) { uploaded.delete(media.id); if (!comesAlone(media)) media.name = tidyName(ask.name); }
           person.messages.push({ mine: true, id: randomUUID(), text, at: Date.now(), waiting: true, tried: false, ...(media && { media }), ...(person.fading?.after && { fade: person.fading.after }), ...(ask.once === true && { once: true, kind: kindOf({ media: [media] }) }), ...(person.stories?.some((story) => story.id === ask.story) && { story: true }), ...(isMessageId(ask.re?.id) && { re: { id: ask.re.id, mine: ask.re.mine === true } }) });
           deliver(ask.key);
@@ -2476,7 +2506,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         return void (await pipeline(createReadStream(link.path), response).catch(() => {}));
       }
       if (request.method === "GET" && request.url.startsWith("/play/")) {
-        const film = films.get(request.url.slice(6));
+        const film = filmFor(request.url.slice(6));
         if (!film || !existsSync(film.path)) return json(404, { error: "Nothing here" });
         const { size } = statSync(film.path), part = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? ""), start = part ? Number(part[1]) : 0, end = part?.[2] ? Math.min(Number(part[2]), size - 1) : size - 1;
         const head = { "content-type": film.type, "accept-ranges": "bytes", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" };
@@ -2536,7 +2566,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         request.setTimeout(idle, () => request.destroy());
         try { return json(200, await takeFile(request)); } finally { request.setTimeout(0); }
       }
-      const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, PHOTO_MAX), request.headers["content-type"]);
+      const action = request.url.slice(5), { type, bytes } = await owner(action, await read(request, PHOTO_MAX), request.headers["content-type"], phone);
       response.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(bytes);
     } catch (e) { if (!response.headersSent) json(e.status ?? 400, { error: e.status ? e.message : "That didn't work", ...e.more }); }
   }
@@ -2550,7 +2580,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   share = await startShares({
     folder, data, author, newest, save, show, makeRoom, isHere, askThem: callSite, bringFile: bringShared, hasRoom, tell: () => tellNews(), refetch: (key) => fetchPosts(key),
     keptFile: (key, id) => join(keptOf(key), id), ownFile: (id) => join(mediaDir, id), refuse: (status, message) => { throw new Refusal(status, message); },
-    tools: { flat, isId, tidyPrice, tidyPreview, kindOf, mediaTypes: MEDIA_TYPES, mediaMax: MEDIA_MAX, mediaEach: MEDIA_EACH, titleMax: TITLE, textMax: POST_TEXT, kinds: KINDS },
+    tools: { flat, isId, tidyPrice, tidyPreview, kindOf, mediaTypes: MEDIA_TYPES, aloneMost: ALONE_MOST, mediaEach: MEDIA_EACH, titleMax: TITLE, textMax: POST_TEXT, kinds: KINDS },
   });
   names = await startNames({ data, seen, author, web, websites, from: pagesFrom, limits, tools: {
     save, show, hurry, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached: (key) => flock.reached(key), onlineNow: () => online, isLinked, reading,

@@ -83,12 +83,12 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     for (let at = dirname(path); ; at = dirname(at)) { if (isSame(statSync(at, { bigint: true }), top)) return true; if (at === dirname(at)) break; }
     return about.nlink > 1 && readdirSync(home, { recursive: true }).some((name) => { try { return isSame(statSync(join(home, name), { bigint: true }), self); } catch { return false; } });
   }
-  function stage(given, id) {
+  function stage(given, id, asIs) {
     if (typeof given !== "string" || !given.trim()) stop("Give the full path of a file on this computer");
-    const asIs = given.startsWith("~/") ? join(homedir(), given.slice(2)) : given;
-    if (!isAbsolute(asIs)) stop("Give the file's full path");
+    const at = given.startsWith("~/") ? join(homedir(), given.slice(2)) : given;
+    if (!isAbsolute(at)) stop("Give the file's full path");
     let from, about;
-    try { from = realpathSync(asIs); about = statSync(from); } catch { stop("There's no such file, or Moonlight can't read it"); }
+    try { from = realpathSync(at); about = statSync(from); } catch { stop("There's no such file, or Moonlight can't read it"); }
     if (isOurs(from, about)) stop("Moonlight's own files can't be sent");
     if (!about.isFile()) stop("That isn't a file");
     if (!about.size) stop("That file is empty");
@@ -96,8 +96,8 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     const path = join(staged, id, "file"), name = tidyName(basename(from));
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     try { copyFileSync(from, path, constants.COPYFILE_FICLONE); chmodSync(path, 0o600); } catch { rmSync(dirname(path), { recursive: true, force: true }); stop("Moonlight can't read that file"); }
-    const { size } = statSync(path), type = size < 16 ? "application/octet-stream" : typeOf(path, name), alone = type !== "application/octet-stream" && size <= ALONE_MOST;
-    return { path, name, folder: bare(dirname(from)), size, type: alone ? type : "application/octet-stream", alone, large: type === "video/mp4" && !alone, picture: alone && type.startsWith("image/"), video: alone && type.startsWith("video/"), details: !alone && OPEN_ENDED.test(name) };
+    const { size } = statSync(path), type = size < 16 ? "application/octet-stream" : typeOf(path, name), small = size <= ALONE_MOST, alone = type !== "application/octet-stream" && (small || !asIs);
+    return { path, name, folder: bare(dirname(from)), size, type: alone ? type : "application/octet-stream", alone, picture: alone && type.startsWith("image/"), video: alone && small && type.startsWith("video/"), details: !alone && OPEN_ENDED.test(name) };
   }
 
   const same = (one, now) => JSON.stringify([one.made.card, one.made.steps, one.made.held]) === JSON.stringify([now.card, now.steps, now.held]);
@@ -116,7 +116,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     for (const { action, body } of one.made.steps) {
       if (action === "save-file") { results.saved_in = keepFile(body); continue; }
       if (body === "$picture") { await run(action, given.picture, "image/jpeg"); continue; }
-      const ask = structuredClone(body), fill = () => (media ??= one.file.picture ? given.media : adopt(one.file.large && action === "post-create" ? { ...one.file, type: "video/mp4" } : one.file));
+      const ask = structuredClone(body), fill = () => (media ??= one.file.picture ? given.media : adopt(one.file));
       if (ask.media === "$file") ask.media = fill();
       if (Array.isArray(ask.media)) ask.media = ask.media.map((one) => (one === "$file" ? fill() : one));
       if (given.preview && action === "post-create" && ask.price) ask.preview = given.preview;
@@ -141,7 +141,7 @@ export function startAi({ folder, home = folder, port, data, limits = {}, save, 
     const again = waiting().find((one) => one.tool === tool && JSON.stringify(one.args) === JSON.stringify(args));
     if (again) return told(again);
     if (waiting().length >= WAITING_MOST) stop("Twenty requests are already waiting for the person");
-    const id = `a_${randomBytes(6).toString("hex")}`, given = takesFile(tool, args), staging = given === undefined ? null : stage(given, id);
+    const id = `a_${randomBytes(6).toString("hex")}`, given = takesFile(tool, args), staging = given === undefined ? null : stage(given, id, tool === "send_message" && args.view_once !== true);
     let made;
     try { made = plan(tool, args, lens(), staging); } catch (e) { if (staging) dropFile({ file: staging }); throw e; }
     const one = { id, tool, args, made, file: staging, state: "waiting", at: Date.now(), until: Date.now() + lasts };
