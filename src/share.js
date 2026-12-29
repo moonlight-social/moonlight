@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, createReadStream, existsSync, linkSync, mkdirSync, readdirSync, rmSync, renameSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, linkSync, mkdirSync, readdirSync, rmSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { holdsOf, isHex, openSigned, tagOf, tidySigned } from "./signed.js";
 
@@ -15,7 +15,9 @@ export async function startShares({ folder, data, author, newest, tools, save, s
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   data.passing = { last: false, mine: [], gone: [], barred: {}, ...data.passing };
   const passing = data.passing, known = new WeakMap(), tags = new Map(), fileOf = (hash) => join(dir, hash);
-  const held = new Set(readdirSync(dir).filter((name) => isHex(name, 64))), loading = new Set(), over = new Set();
+  const held = new Map(readdirSync(dir).filter((name) => isHex(name, 64)).map((name) => [name, statSync(fileOf(name)).size])), loading = new Set(), over = new Set();
+  const sized = ({ hash, size }) => `${hash} ${size}`, isPressed = ({ hash, size }) => data.pressed[hash]?.size === size;
+  const partOf = (key, m) => `${fileOf(m.hash)}.${createHash("sha256").update(`${key} ${m.size}`).digest("hex").slice(0, 16)}.part`;
   let seen = null;
   const tag = (key) => { if (!tags.has(key)) tags.set(key, tagOf(key)); return tags.get(key); };
   const stale = () => { seen = null; };
@@ -184,8 +186,8 @@ export async function startShares({ folder, data, author, newest, tools, save, s
   const bringing = new Set(), again = new Set(), retries = new Map(), wrong = new Map();
   const onTheirPage = ({ by, id }) => { const site = data.sites?.[by]; return Boolean(site && !site.off && site.posts?.some((post) => post.id === id)); };
   const originalOf = (told) => { const key = horizon().signers.get(told.by); return key && data.people[key]?.posts?.some((post) => post.id === told.id) ? key : onTheirPage(told) ? told.by : null; };
-  const missing = (key) => (data.people[key]?.relayed ?? []).map(facts).filter((told) => !isHidden(told) && !originalOf(told)).flatMap((told) => told.media).filter((m) => !held.has(m.hash) && !over.has(m.hash) && (wrong.get(`${key} ${m.hash}`) ?? 0) < WRONG_MAX).sort((a, b) => a.size - b.size);
-  const isAsked = (m) => data.pressed[m.hash]?.size === m.size && !held.has(m.hash) && !over.has(m.hash);
+  const missing = (key) => (data.people[key]?.relayed ?? []).map(facts).filter((told) => !isHidden(told) && !originalOf(told)).flatMap((told) => told.media).filter((m) => !held.has(m.hash) && !over.has(sized(m)) && (m.size <= tools.aloneMost || isPressed(m)) && (wrong.get(`${key} ${sized(m)}`) ?? 0) < WRONG_MAX).sort((a, b) => a.size - b.size);
+  const isAsked = (m) => isPressed(m) && !held.has(m.hash) && !over.has(sized(m));
   async function bring(key) {
     clearTimeout(retries.get(key));
     if (bringing.has(key)) return void again.add(key);
@@ -194,16 +196,15 @@ export async function startShares({ folder, data, author, newest, tools, save, s
       if (makeRoom()) { save(); show(); }
       for (const m of missing(key)) {
         if (held.has(m.hash) || loading.has(m.hash) || !hasRoom(m.size)) continue;
-        const part = `${fileOf(m.hash)}.part`;
-        const tried = wrong.get(`${key} ${m.hash}`) ?? 0;
+        const part = partOf(key, m), theirs = `${key} ${sized(m)}`, tried = wrong.get(theirs) ?? 0;
         loading.add(m.hash);
         try {
-          if (!(await bringFile(key, m, part, () => missing(key).some((one) => one.hash === m.hash)))) continue;
-          if ((await sumOf(part)) !== m.hash) { wrong.set(`${key} ${m.hash}`, (wrong.get(`${key} ${m.hash}`) ?? 0) + 1); continue; }
-          if (over.has(m.hash)) continue;
+          if (!(await bringFile(key, m, part, () => missing(key).some((one) => sized(one) === sized(m))))) continue;
+          if ((await sumOf(part)) !== m.hash) { wrong.set(theirs, tried + 1); continue; }
+          if (over.has(sized(m))) continue;
           renameSync(part, fileOf(m.hash));
-          held.add(m.hash);
-        } catch {} finally { loading.delete(m.hash); if (!isAsked(m) || (wrong.get(`${key} ${m.hash}`) ?? 0) > tried) rmSync(part, { force: true }); }
+          held.set(m.hash, m.size);
+        } catch {} finally { loading.delete(m.hash); if (!isAsked(m) || (wrong.get(theirs) ?? 0) > tried) rmSync(part, { force: true }); }
         show();
       }
       clean();
@@ -212,7 +213,8 @@ export async function startShares({ folder, data, author, newest, tools, save, s
   }
   function clean() {
     const wanted = new Set([...passing.mine, ...Object.values(data.people).flatMap((person) => person.relayed ?? [])].flatMap((one) => facts(one).media).map((m) => m.hash));
-    for (const name of readdirSync(dir)) if (!wanted.has(name) && !(name.endsWith(".part") && (loading.has(name.slice(0, -5)) || (data.pressed[name.slice(0, -5)] && !over.has(name.slice(0, -5)))))) { rmSync(fileOf(name), { force: true }); held.delete(name); }
+    const isKept = (hash) => !held.has(hash) && (loading.has(hash) || (data.pressed[hash] && !over.has(sized({ hash, size: data.pressed[hash].size }))));
+    for (const name of readdirSync(dir)) if (!wanted.has(name) && !(name.endsWith(".part") && isKept(name.slice(0, 64)))) { rmSync(fileOf(name), { force: true }); held.delete(name); }
   }
 
   function dropFrom(key) {
@@ -246,7 +248,7 @@ export async function startShares({ folder, data, author, newest, tools, save, s
         if (!path || !existsSync(path) || (await sumOf(path)) !== m.hash) refuse(409, "Still arriving. Try again soon.");
         if (!data.people[key]?.posts?.some((one) => one.id === post && one.pass?.sign === pass.sign)) refuse(409, "Sharing is off for this post");
         try { linkSync(path, fileOf(m.hash)); } catch (e) { if (e.code !== "EEXIST") copyFileSync(path, fileOf(m.hash)); }
-        held.add(m.hash);
+        held.set(m.hash, statSync(fileOf(m.hash)).size);
       }
     } else {
       const [best] = copiesOf(`${by}:${id}`);
@@ -284,7 +286,7 @@ export async function startShares({ folder, data, author, newest, tools, save, s
   const liveNow = () => passing.mine.map(({ said, text, sign: by, at, hops }) => ({ said, text, sign: by, at, hops }));
   function shown(told, more) {
     const { by, id, at, name, media, rev: _, who: __, ...rest } = told, key = horizon().signers.get(by) ?? null;
-    return { by, id, key, name: key ? data.people[key]?.name ?? name : name, ...rest, at: Math.min(at, Date.now()), media: media.map(({ hash, type, size }) => ({ id: hash, type, size, have: held.has(hash), ...(over.has(hash) ? { press: true } : size > tools.aloneMost && isAsked({ hash, size }) && { asked: true }) })), original: originalOf(told), ...more };
+    return { by, id, key, name: key ? data.people[key]?.name ?? name : name, ...rest, at: Math.min(at, Date.now()), media: media.map(({ hash, type, size }) => ({ id: hash, type, size, have: held.has(hash), ...(over.has(sized({ hash, size })) ? { press: true } : size > tools.aloneMost && isAsked({ hash, size }) && { asked: true }) })), original: originalOf(told), ...more };
   }
   function view() {
     const all = new Map(), add = (one, sharer) => {
@@ -306,34 +308,35 @@ export async function startShares({ folder, data, author, newest, tools, save, s
       let room = ALONE_EACH;
       for (const one of person.relayed ?? []) {
         const told = facts(one), shows = !isHidden(told) && !originalOf(told);
-        for (const { hash, size } of told.media) {
+        for (const { hash, size: said } of told.media) {
+          const size = held.get(hash) ?? said, at = sized({ hash, size });
           if (mine.has(hash) || !(held.has(hash) || shows)) continue;
           const waits = size > tools.aloneMost || (room -= size) < 0;
-          all.set(hash, { size, at: Math.max(one.at, all.get(hash)?.at ?? 0), waits: waits && (all.get(hash)?.waits ?? true) });
+          all.set(at, { hash, size, at: Math.max(one.at, all.get(at)?.at ?? 0), waits: waits && (all.get(at)?.waits ?? true) });
         }
       }
     }
-    for (const hash of over) if (!all.has(hash)) over.delete(hash);
-    return [...all].map(([hash, { size, at, waits }]) => ({
-      id: hash, size, at: data.pressed[hash]?.at ?? at, waits: waits && !data.pressed[hash] && !held.has(hash), have: held.has(hash), press: over.has(hash), group: "shared", again: bringAll,
+    for (const at of over) if (!all.has(at)) over.delete(at);
+    return [...all].map(([place, { hash, size, at, waits }]) => ({
+      id: hash, size, at: isPressed({ hash, size }) ? data.pressed[hash].at : at, waits: waits && !isPressed({ hash, size }) && !held.has(hash), have: held.has(hash), press: over.has(place), group: "shared", again: bringAll,
       rest(press) {
-        if (!press) return void over.delete(hash);
-        over.add(hash);
-        if (size > tools.aloneMost) delete data.pressed[hash];
+        if (!press) return void over.delete(place);
+        over.add(place);
+        if (size > tools.aloneMost && isPressed({ hash, size })) delete data.pressed[hash];
         if (held.delete(hash)) rmSync(fileOf(hash), { force: true });
       },
     }));
   }
   function keeping() {
-    const mine = passed(), sizes = new Map(Object.values(data.people).flatMap((person) => person.relayed ?? []).flatMap((one) => facts(one).media).filter((m) => held.has(m.hash) && !mine.has(m.hash)).map((m) => [m.hash, m.size]));
-    return [...sizes.values()].reduce((sum, size) => sum + size, 0);
+    const mine = passed(), theirs = new Set(Object.values(data.people).flatMap((person) => person.relayed ?? []).flatMap((one) => facts(one).media).map((m) => m.hash));
+    return [...held].filter(([hash]) => theirs.has(hash) && !mine.has(hash)).reduce((sum, [, size]) => sum + size, 0);
   }
   function bringAll() { for (const [key, person] of Object.entries(data.people)) if (person.relayed?.length && missing(key).length) bring(key); }
 
   clean();
   return {
     files, keeping, bringAll,
-    waiting(hash) { const file = files().find((one) => one.id === hash && !one.have); return file && { size: file.size }; },
+    waiting(hash, size) { const file = files().find((one) => one.id === hash && one.size === size && !one.have); return file && { size: file.size }; },
     allow, deleted, isLive, states, take, fromPosts, marked, check, dropFrom, passOn, undo, bar, view,
     last: () => passing.last,
     choose: (on) => { passing.last = on; },

@@ -1415,9 +1415,9 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     for (const again of due.values()) setImmediate(again);
     return any;
   }
-  function pressFor({ key, id, shared: hash }, on) {
+  function pressFor({ key, id, shared: hash, size }, on) {
     const own = hash ? null : heldOf(data.people[key]).find(({ m }) => m.id === id && !m.have), at = hash ?? id;
-    const file = own ? { size: own.m.size, free: own.post.bought === true } : hash ? share.waiting(hash) : reader.waiting(key, id);
+    const file = own ? { size: own.m.size, free: own.post.bought === true } : hash ? share.waiting(hash, size) : reader.waiting(key, id);
     if (!file) throw new Refusal(404, "No such file");
     if (on && !file.free && file.size > data.sharing.kept * GB) throw new Refusal(409, `Larger than your ${data.sharing.kept} GB limit`);
     if (on && hash && !hasRoom(file.size)) throw new Refusal(507, "Not enough space");

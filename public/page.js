@@ -544,7 +544,7 @@ const storyRow = () => h("div", { class: "stories" },
 const blobs = new Map(), lent = new Map();
 const isLarge = (size) => size > ALONE_MOST;
 function awaited(key, m, video) {
-  const p = s.people.find((one) => one.key === key), coming = m.asked && (m.shared ? s.getting[m.id] !== undefined : p?.online || p?.canHelp), at = m.shared ? { shared: m.id } : { key, id: m.id };
+  const p = s.people.find((one) => one.key === key), coming = m.asked && (m.shared ? s.getting[m.id] !== undefined : p?.online || p?.canHelp), at = m.shared ? { shared: m.id, size: m.size } : { key, id: m.id };
   const told = coming ? shareOf(m.id, m.size) : m.asked && p ? `Downloads when ${nameOf(p)} is online` : m.trouble ?? sizeOf(m.size);
   return h("div", { class: "media wait press", "data-getting": m.asked ? m.id : undefined, style: `--share:${m.asked ? s.getting[m.id] ?? 0 : 0}` }, ico(video ? "video" : "photo", 28), h("small", { "data-size": coming ? String(m.size) : undefined, text: told }), m.asked ? h("div", { class: "got", "aria-hidden": "true" }, h("i")) : null,
     m.asked ? round("close", "Cancel", () => act("post-stop", at), "bare") : round("down", "Download", () => act("post-get", at), "bare"));

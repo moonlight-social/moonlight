@@ -194,6 +194,51 @@ test("a changed, forged or replayed share from a hostile copy is refused, and on
   assert.ok(alone > 0 && alone <= 200_000_000, "which doesn't raise what comes from Mallory unasked");
 });
 
+test("a hostile copy can't start a large download nobody asked for, nor spoil one that somebody did", { timeout: 200_000 }, async (t) => {
+  const make = await crowd(t, PORT + 40), [m, n, i, x] = await keysFor(4), net = await joinHolepunch();
+  const isla = await make("Isla", { me: i, ...knows(["Mallory", m], ["Nell", n]) }), real = film(60_000_000), junk = film(60_000_000), froms = { mallory: [], nell: [] }, sends = { mallory: [], nell: [] };
+  let most = Infinity;
+  const copy = (who, me, bytes) => lineTo(net, me, i.pub, (value) => {
+    if (value.ask === "posts") return [{ ok: true, posts: [], shares: sends[who] }];
+    if (value.ask !== "shared") return [{ ok: true }];
+    froms[who].push(value.from);
+    return [{ ok: true }, who === "mallory" && value.from >= most ? Buffer.alloc(0) : bytes.subarray(value.from, value.from + 400_000)];
+  });
+  const [mallory, nell] = await Promise.all([copy("mallory", m, junk), copy("nell", n, real)]);
+  t.after(async () => { await Promise.all([mallory.stop(), nell.stop()]); await net.stop(); });
+  await until(() => mallory.open() && nell.open(), "both hostile and honest copies are there");
+  await Promise.all([mallory.ask({ ask: "hello", name: "Mallory", shares: true }), nell.ask({ ask: "hello", name: "Nell", shares: true })]);
+  const view = () => isla.site.view().shared, one = (text) => view().find((p) => p.text === text), hash = hashOf(real);
+  const says = (size, text) => passBy(x, { media: [{ hash, type: "video/webm", size }] }, text);
+
+  sends.mallory = [await says(1000, "Said to be small"), await says(60_000_000, "Said to be large")];
+  await mallory.ask({ ask: "news" });
+  await until(() => one("Said to be large") && froms.mallory.length, "Mallory gives one file two sizes", 30);
+  await new Promise((done) => setTimeout(done, 3000));
+  step(`furthest byte asked of Mallory: ${Math.max(...froms.mallory)}`);
+  assert.equal(Math.max(...froms.mallory), 0, "only the small one is asked for");
+  assert.equal(one("Said to be large").media[0].press, true, "the large one waits for Download");
+
+  const sound = await says(60_000_000, "The real one");
+  sends.mallory = [sound];
+  await mallory.ask({ ask: "news" });
+  await until(() => one("The real one")?.media[0].press && view().length === 1, "a sound post arrives through Mallory", 30);
+  most = 4_000_000;
+  await isla.do("post-get", { shared: hash, size: 60_000_000 });
+  await until(() => froms.mallory.includes(most), "she sends the start of another file, then stops");
+  sends.nell = [sound];
+  await nell.ask({ ask: "news" });
+  await until(() => one("The real one").media[0].have, "Nell's copy finishes it", 90);
+  step(`Nell was first asked from byte ${froms.nell[0]}, ${froms.nell.length} times`);
+  assert.equal(froms.nell[0], 0, "nothing of Mallory's is kept in it");
+  assert.equal(froms.nell.length, 150, "and she sends it once");
+  assert.equal(hashOf(readFileSync(join(isla.folder, "shared", hash))), hash);
+  assert.deepEqual(readdirSync(join(isla.folder, "shared")), [hash], "and no part is left behind");
+  await isla.stop();
+  await isla.start();
+  assert.equal(one("The real one").media[0].have, true, "it is still there after a restart");
+});
+
 test("a post shared by two people shows once, never beside the original, and blocking its author hides it", { timeout: 600_000 }, async (t) => {
   const make = await crowd(t, PORT + 30), [r, m, a, i, f] = await keysFor(5);
   const [rowan, mirren, ailsa, isla, finn] = await Promise.all([

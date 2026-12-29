@@ -236,7 +236,7 @@ export function lensOn({ v, data, shop, salt, out }) {
       const x = findPost(id), m = x.p.media?.[number - 1];
       if (x.p.locked) stop("That post hasn't been bought");
       if (!m) stop("That post holds no such file");
-      return { ...m, have: x.mine || m.have !== false, from: x.mine ? "me" : nameOf(x.who ?? x.p), at: x.passed ? { shared: m.id } : { ...(x.who && { key: x.who.key }), id: m.id }, key: x.who?.key };
+      return { ...m, have: x.mine || m.have !== false, from: x.mine ? "me" : nameOf(x.who ?? x.p), at: x.passed ? { shared: m.id, size: m.size } : { ...(x.who && { key: x.who.key }), id: m.id }, key: x.who?.key };
     },
   };
 }
