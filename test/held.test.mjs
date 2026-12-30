@@ -17,7 +17,7 @@ test("a message reaches someone while its sender is offline, and the receipt com
   await Ann.say("Ben", "Meet at six by the harbour");
   await until(() => Ann.messages("Ben")[0].held && holders.filter((one) => one.waits("Ben").length).length >= 2, "two people hold it");
   assert.equal(Ann.messages("Ben")[0].waiting, true);
-  const carrier = holders.find((one) => one.waits("Ben").length), sealed = readFileSync(join(carrier.folder, "held", "in", carrier.waits("Ben")[0].id));
+  const carrier = holders.find((one) => one.waits("Ben").length), inside = join(carrier.folder, "held", "in"), sealed = readFileSync(join(inside, readdirSync(inside)[0]));
   for (const secret of ["Meet at six", "Ann", Ann.key, Buffer.from(Ann.key, "base64url")]) assert.ok(carrier.files().every((file) => !file.includes(secret)), "a holder can read neither the words nor the sender");
   await Ann.stop();
   await Ben.start();
@@ -54,4 +54,5 @@ test("an edit and a deletion made before collection both count", { timeout: 240_
   step(JSON.stringify(Ben.messages("Ann")));
   assert.deepEqual(Ben.messages("Ann").filter((m) => !m.gone).map((m) => m.text).sort(), ["Bring two loaves", "See you"]);
   assert.ok(!JSON.stringify(Ben.view()).includes("Never mind"));
+  assert.ok(Ben.files().every((file) => !file.includes("Bring two loaves")), "no second copy of the words stays with the keys");
 });

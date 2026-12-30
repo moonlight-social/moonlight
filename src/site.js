@@ -1218,7 +1218,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       if (newest?.gone) reply = { ok: true };
       else if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
       else if (!had && !(media && person.messages.some((m) => !m.mine && m.media?.id === media.id))) {
-        person.messages.push({ mine: false, id: call.id, text: newest ? newest.text : media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(newest && { edited: true }), ...(media && { media }), ...(fade && { fade }), ...(once && { once, kind: kindOf({ media: [media] }) }), ...(call.story === true && { story: true }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
+        person.messages.push({ mine: false, id: call.id, text: newest?.text !== undefined ? newest.text : media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(newest?.text !== undefined && { edited: true }), ...(media && { media }), ...(fade && { fade }), ...(once && { once, kind: kindOf({ media: [media] }) }), ...(call.story === true && { story: true }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
+        mailbox.applied(key, call.id);
         save(); show();
         if (media) fetchSaid(key);
         reply = { ok: true };
@@ -1239,7 +1240,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       reply = { ok: true };
     } else if (call.ask === "revise" && isMessageId(call.message)) {
       const m = person.messages.find((x) => !x.mine && x.id === call.message), text = clip(call.text, 2000);
-      if (Number.isSafeInteger(call.at) && !mailbox.changed(key, call.message, call.at, call.gone === true ? { gone: true } : { text })) return { ok: true };
+      if (Number.isSafeInteger(call.at) && !mailbox.changed(key, call.message, call.at, call.gone === true ? { gone: true } : { text }, Boolean(m))) return { ok: true };
       if (m && !m.gone && !m.tip && (call.gone === true || (isLinked(person) && !m.once && (text || m.media)))) {
         if (call.gone === true) dropFile(key, m);
         change(m, call.gone === true ? null : text);

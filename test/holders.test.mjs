@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { firstFrame } from "../src/flock.js";
 import { joinHolepunch, pairOfKeys } from "../src/holepunch.js";
 import { unb64 } from "../src/seal.js";
@@ -34,14 +36,22 @@ test("a holder takes only sealed messages that carry a ticket still in force", {
   assert.equal(await leave(randomBytes(32).toString("base64url"), good), false);
   assert.equal(await leave(ann, Buffer.from("plain words")), false);
   assert.equal(await leave(ann, wrong), true);
+  const inside = join(Hal.folder, "held", "in"), only = readdirSync(inside);
+  assert.equal(await leave(ann, await sealTo({ mine, theirPub: Ben.key, single: Ann.file("Ben").theirs.at(-2), value: null })), true);
+  rmSync(join(inside, only[0]));
+  const file = join(Ben.folder, "data.json"), kept = JSON.parse(readFileSync(file));
+  kept.people[Cat.key].messages = Array.from({ length: 500 }, (_, i) => ({ mine: false, id: `unread ${i}`, text: `Note ${i}`, at: Date.now() }));
+  writeFileSync(file, JSON.stringify(kept));
+  assert.equal(await leave(cat, await sealTo({ mine: { pub: Cat.key, secret: Cat.secret }, theirPub: Ben.key, single: Cat.file("Ben").theirs.at(-1), value: { call: { id: "one more", ask: "message", text: "Over the limit" } } })), true);
+  assert.equal(await leave(ann, await sealTo({ mine, theirPub: Ben.key, single: Ann.file("Ben").theirs.at(-3), value: { call: { id: "behind", ask: "message", text: "Behind the others" } } })), true);
   await Ben.start();
-  await until(() => !Hal.waits("Ben").length, "Ben throws the changed one away");
-  assert.equal(Ben.messages("Ann").length, 0);
+  await until(() => Hal.waits("Ben").length === 1, "only the one from someone with 500 unread stays");
+  assert.deepEqual(Ben.messages("Ann").map((m) => m.text), ["Behind the others"]);
   await until(() => Ben.with("Cat").online && Ben.with("Hal").online, "Ben is back");
   await ok(Ben.at, "block", { key: Cat.key });
   await until(async () => (await leave(cat, good)) === false, "a blocked person's ticket ends");
   assert.equal(await leave(ann, good), true);
-  await until(() => Ben.messages("Ann").length === 1, "Ann's still works");
+  await until(() => Ben.messages("Ann").length === 2, "Ann's still works");
 });
 
 test("one person can leave 100 with a holder, and the rest wait with the sender", { timeout: 300_000 }, async (t) => {

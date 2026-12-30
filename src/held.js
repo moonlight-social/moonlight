@@ -33,7 +33,7 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
   }
   const personOf = (key) => { if (!people.has(key)) people.set(key, { key, mine: {}, theirs: [], holders: [], tickets: {}, changes: {}, owes: [], able: false, willing: false }); return people.get(key); };
   const saveOne = (one) => write(personFile(one.key), JSON.stringify(one));
-  const inFile = (id) => join(inDir, id), outFile = (id) => join(outDir, hash(id));
+  const inFile = (key, id) => join(inDir, hash(`${key} ${id}`)), outFile = (id) => join(outDir, hash(id));
   const willing = () => data.holds !== false;
   const ask = (key, value) => site.callSite(key, value);
   const quietly = (work) => void work.catch(() => {});
@@ -49,7 +49,7 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
   }
   function spend(one, single) { delete one.mine[single]; owners.delete(single); }
   function holdersFor(one) {
-    return Object.entries(state.holders).filter(([key]) => key !== one.key).map(([key, { door }]) => ({ door, ticket: (one.tickets[key] ??= randomBytes(32).toString("base64url")) }));
+    return Object.entries(state.holders).filter(([key, { told }]) => one.tickets[key] && told.includes(hash(one.tickets[key]))).map(([key, { door }]) => ({ door, ticket: one.tickets[key] }));
   }
   function learn(one, { keys, holders, holds }) {
     one.able = true;
@@ -87,7 +87,7 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     let changed = false;
     for (const key of wanted) {
       if (Object.keys(state.holders).length >= HOLDERS + (daily ? HOLDERS : 0)) break;
-      if (await askToHold(key)) changed = true;
+      await askToHold(key);
     }
     for (const key of Object.keys(state.holders).sort((a, b) => rank(b) - rank(a)).slice(HOLDERS)) { dropHolder(key); if (site.isHere(key)) quietly(ask(key, { ask: "held-unwanted" })); changed = true; }
     if (changed) tellHolders();
@@ -100,8 +100,10 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     const tickets = ticketsAt(key), reply = await ask(key, { ask: "held-for", tickets }).catch(() => null);
     if (!reply) return false;
     if (reply.ok !== true || !isKey(reply.door)) { const had = Boolean(state.holders[key]); dropHolder(key); personOf(key).willing = false; saveOne(personOf(key)); if (had) tellHolders(); return false; }
-    state.holders[key] = { door: reply.door, told: hash(tickets.join()) };
+    const before = state.holders[key]?.told ?? [];
+    state.holders[key] = { door: reply.door, told: tickets };
     save();
+    tellHolders([...people.values()].filter((one) => one.tickets[key] && tickets.includes(hash(one.tickets[key])) && !before.includes(hash(one.tickets[key]))));
     return true;
   }
   function dropHolder(key) {
@@ -111,16 +113,16 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     save();
   }
   async function tellTickets() {
-    for (const [key, one] of Object.entries(state.holders)) if (site.isHere(key) && one.told !== hash(ticketsAt(key).join())) await askToHold(key);
+    for (const [key, one] of Object.entries(state.holders)) if (site.isHere(key) && one.told.join() !== ticketsAt(key).join()) await askToHold(key);
   }
-  function tellHolders() {
-    for (const one of people.values()) if (one.able && site.isHere(one.key) && site.isLinked(one.key)) { const holders = holdersFor(one); saveOne(one); quietly(ask(one.key, { ask: "held-by", holders })); }
+  function tellHolders(list = people.values()) {
+    for (const one of list) if (one.able && site.isHere(one.key) && site.isLinked(one.key)) { const holders = holdersFor(one); saveOne(one); quietly(ask(one.key, { ask: "held-by", holders })); }
   }
 
   const waitsAll = () => Object.values(state.holds).flatMap((one) => one.waits);
   function dropWaits(key, test) {
     const one = state.holds[key];
-    for (const wait of one.waits.filter(test)) rmSync(inFile(wait.id), { force: true });
+    for (const wait of one.waits.filter(test)) rmSync(inFile(key, wait.id), { force: true });
     one.waits = one.waits.filter((wait) => !test(wait));
   }
   function endHold(key) {
@@ -162,7 +164,7 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     const id = hash(bytes);
     if (one.waits.some((wait) => wait.id === id)) return true;
     if (one.waits.length >= ALL || one.waits.filter((wait) => wait.from === from).length >= EACH || waitsAll().reduce((sum, wait) => sum + wait.size, bytes.length) > space) return false;
-    writeFileSync(inFile(id), bytes, { mode: 0o600 });
+    writeFileSync(inFile(key, id), bytes, { mode: 0o600 });
     one.waits.push({ id, from, at: now(), size: bytes.length });
     save();
     return true;
@@ -172,10 +174,11 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     if (collecting.has(key)) return;
     collecting.add(key);
     try {
+      const skip = [];
       for (let done; site.isHere(key);) {
-        const reply = await ask(key, { ask: "held-take", ...(done && { done }) });
-        if (!reply.ok || !isId(reply.wait) || reply.wait === done || !(await openOne(reply.bytes))) return;
-        done = reply.wait;
+        const reply = await ask(key, { ask: "held-take", ...(done && { done }), ...(skip.length && { skip }) });
+        if (!reply.ok || !isId(reply.wait) || reply.wait === done || skip.includes(reply.wait)) return;
+        if (await openOne(reply.bytes)) done = reply.wait; else { done = undefined; skip.push(reply.wait); }
       }
     } catch {} finally { collecting.delete(key); }
   }
@@ -187,16 +190,18 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     let value;
     try { value = await openFrom({ mine: data.me, theirPub: one.key, secret: one.mine[single], bytes }); } catch { return true; }
     if (!Object.hasOwn(one.mine, single)) return true;
-    const { call } = value;
-    if (isId(call?.id)) {
-      const reply = site.take(one.key, call);
-      if (reply?.full === true) return false;
-      if (reply?.ok) one.owes = [...new Set([...one.owes, call.id])].slice(-OWED);
-    }
-    learn(one, value);
+    try {
+      const { call } = value;
+      if (isId(call?.id)) {
+        const reply = site.take(one.key, call);
+        if (reply?.full === true) return false;
+        if (reply?.ok) one.owes = [...new Set([...one.owes, call.id])].slice(-OWED);
+      }
+      learn(one, value);
+      if (Array.isArray(value.got)) settle(one.key, value.got);
+    } catch (e) { site.trouble(e); }
     spend(one, single);
     saveOne(one);
-    if (Array.isArray(value.got)) settle(one.key, value.got);
     nudge(one.key);
     return true;
   }));
@@ -266,6 +271,11 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
 
   function tidy() {
     for (const key of [...people.keys()]) if (!site.isLinked(key)) forget(key);
+    for (const one of people.values()) {
+      const old = Object.values(one.changes).filter((change) => change.text !== undefined && now() - change.since > KEEP);
+      for (const change of old) delete change.text;
+      if (old.length) saveOne(one);
+    }
     for (const key of Object.keys(state.holds)) {
       if (!site.isLinked(key)) endHold(key);
       else if (state.holds[key].waits.some((wait) => now() - wait.at > KEEP)) { dropWaits(key, (wait) => now() - wait.at > KEEP); save(); }
@@ -288,6 +298,7 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     const at = now(), spent = Math.min(at - ticked, LONGEST);
     ticked = at;
     tidy();
+    quietly(tellTickets());
     for (const key of people.keys()) {
       if (site.isHere(key)) { people.get(key).seen = at; addOnline((state.days[key] ??= {}), spent, at); } else quietly(nudge(key));
     }
@@ -316,12 +327,13 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     async "held-waits"({ key }) { if (state.holders[key]) quietly(collect(key)); return { ok: true }; },
     async "held-unwanted"({ key }) { endHold(key); return { ok: true }; },
     async "held-ended"(one) { dropHolder(one.key); one.willing = false; saveOne(one); tellHolders(); quietly(choose()); return { ok: true }; },
-    async "held-take"({ key }, { done }) {
+    async "held-take"({ key }, { done, skip }) {
       const one = state.holds[key];
       if (!one) return { ok: false };
       if (isId(done)) { dropWaits(key, (wait) => wait.id === done); save(); }
-      const wait = one.waits[0];
-      return wait ? { ok: true, wait: wait.id, bytes: readFileSync(inFile(wait.id)) } : { ok: true };
+      dropWaits(key, (wait) => !existsSync(inFile(key, wait.id)));
+      const passed = new Set(Array.isArray(skip) ? skip.slice(0, ALL) : []), wait = one.waits.find(({ id }) => !passed.has(id));
+      return wait ? { ok: true, wait: wait.id, bytes: readFileSync(inFile(key, wait.id)) } : { ok: true };
     },
   };
 
@@ -350,16 +362,17 @@ export function startHeld({ folder, data, limits = {}, show, site }) {
     single: (id) => state.outs[id]?.single,
     sent(key, id) { if (state.outs[id]?.key === key) { dropOut(id); save(); } },
     spent(key, single) { const one = people.get(key); if (one && isKey(single) && Object.hasOwn(one.mine, single)) { spend(one, single); saveOne(one); } },
-    changed(key, id, at, change) {
+    changed(key, id, at, change, arrived) {
       const one = personOf(key), last = one.changes[id];
       if (last && last.at >= at) return false;
       delete one.changes[id];
-      one.changes[id] = { at, ...change };
+      one.changes[id] = { at, ...(arrived && !change.gone ? {} : change), since: now() };
       one.changes = Object.fromEntries(Object.entries(one.changes).slice(-CHANGES));
       saveOne(one);
       return true;
     },
     changeOf: (key, id) => people.get(key)?.changes[id],
+    applied(key, id) { const change = people.get(key)?.changes[id]; if (change?.text !== undefined) { delete change.text; saveOne(people.get(key)); } },
     forget,
     holding: willing,
     set(on) {
