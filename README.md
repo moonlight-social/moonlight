@@ -298,7 +298,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - A connection who holds a sealed message can see that something waits for the recipient, and when it came. They can also see its size to the nearest 8 KB and the internet address that left it. The address can show who the sender is, unless they use a VPN. They can also tell that several messages came from the same sender. They can't read the message or see the sender's name.
 - Sealed messages use HPKE, a published standard (RFC 9180), through the package `@hpke/core`. The package passes the standard's own tests. Nobody has formally audited it.
 - A connection holds a message for up to 30 days, and up to 100 from one sender. They hold up to 1,000 for one person, and up to 100 MB in all. What doesn't fit waits on the sender's computer.
-- Someone on a version before this one gets messages only while both computers are online, and holds none for others.
+- Someone on a version before 0.16.0 gets messages only while both computers are online, and holds none for others.
 - The first contact with the network is through three public computers that Holepunch runs.
 - Anyone who guesses a topic can read the names and descriptions under it.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.

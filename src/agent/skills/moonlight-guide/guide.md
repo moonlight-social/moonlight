@@ -675,6 +675,8 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 
 A person using a version before 0.7.0 can't get disappearing messages, view-once photos or stories. Those wait on your computer until the person updates. A person using a version before 0.8.0 sees no shared posts, tips or subscriptions.
 
+A person using version 0.15.1 or earlier gets your messages only while you are both online.
+
 A person using version 0.11.0 or earlier who buys a post with several photos or videos gets only the first. The rest arrive once they update and you are both online.
 
 ## Fix a problem
