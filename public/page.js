@@ -1064,7 +1064,8 @@ function visibility() {
   return h("div", { class: "main side" },
     h("div", { style: "position:relative;flex:none" }, scene("hero", m), h("span", { class: "over r narrow" }, round("gear", "Settings", () => go("settings"), "dark"))),
     h("div", { class: "pad", style: "padding-top:14px;gap:8px" },
-      h("div", {}, h("h1", { text: "Privacy" }), stateLine() ? h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() }) : null),
+      h("div", {}, h("h1", { text: "Privacy" }), stateLine() ? h("p", { class: "small soft", style: "margin:6px 0 4px", role: "status", text: stateLine() }) : null,
+        s.vpn === false ? h("p", { class: "sort small soft no-vpn", role: "note" }, ico("alert", 16), "No VPN found") : null),
       note(),
       opt("open", "Open to new people", `Anyone ${s.username.on && !s.topics.some((t) => t.on) ? "with your username" : "searching your topics"} can find you`, async () => {
         await show();

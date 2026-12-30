@@ -257,6 +257,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - Someone on a version without subscriptions sees no Subscribe button and gets no subscriber post.
 - Someone blocked keeps what they have already seen. If they know the topics, they can still read a new profile under them and recognise whose it is. They can tell from it that its owner is online. A block covers one identity, so they could also come back with a new one.
 - People who are connected can see each other's internet address, unless they use a VPN. So can a follower and the person they follow.
+- Privacy shows "No VPN found" when Moonlight's traffic leaves the computer by an ordinary network. Moonlight asks the computer which network it would use, and contacts nobody. It can't see a VPN that runs on the router. It takes a work network's VPN for any other. A VPN that leaves some apps out may count as found even when Moonlight is one of them.
 - Followers who fetch from a supporter can see that supporter's internet address, and the supporter can see theirs. They may be strangers to each other. Anyone who has a feed's key can find the addresses of the computers passing it on. The page says so under "Help share".
 - The computers that hold a profile can see the address it came from. They can't read it without the words, but someone who guessed the words could join the network near that topic to collect addresses. A VPN hides them.
 - A registered username is public. Anyone can open its page, with or without Moonlight.

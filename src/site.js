@@ -30,6 +30,7 @@ import { isMeantAsHandle } from "../public/handle.js";
 import { dayOf, onTopic, startStamps, toPerson } from "./stamp.js";
 import { sharedFile, startShares } from "./share.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
+import { behindVpn } from "./vpn.js";
 
 const EVERY = 5_000;
 const GONE = 90_000, ABOUT = 280, TOPICS_MAX = 10, TOPIC_TEXT = 80, OUTLINE_MAX = 900, NOTE = 1000;
@@ -443,7 +444,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   let pairing = null, opening = null;
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing, stopped = false;
 
-  let shop = null, flock = null, mailbox = null, share = null, names = null, ai = null;
+  let vpn = null, shop = null, flock = null, mailbox = null, share = null, names = null, ai = null;
   const lookings = () => [...data.topics, ...names.lookings()];
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? flock?.book.get(who)?.name ?? "");
   const mayRead = (key) => data.people[key]?.mayPhoto ?? Boolean(flock.book.has(key) && !flock.book.get(key).withheld);
@@ -480,7 +481,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   const everything = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, web: web.view(), shop: shop.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, shared: share.view(), allowShare: share.last(), openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), joined: newFollowers(), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), holdsMessages: mailbox.holding(), sharing: data.sharing, keeping: keepingNow(), passed: flock.passedToday(), withheld: flock.book.withheld(),
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, web: web.view(), shop: shop.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, shared: share.view(), allowShare: share.last(), openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), joined: newFollowers(), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), holdsMessages: mailbox.holding(), vpn, sharing: data.sharing, keeping: keepingNow(), passed: flock.passedToday(), withheld: flock.book.withheld(),
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => typeof o.word === "string" && !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).sort(([, a], [, b]) => Number(b.stamped) - Number(a.stamped)).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]), following: Boolean(data.follows[pub]) })),
     met: Object.entries(seen).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, ...bondOf(pub, o) })).filter((o) => typeof o.word === "string" && o.bond),
@@ -1091,7 +1092,12 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     save();
     deliver(key);
   }
+  async function lookForVpn() {
+    const now = await (limits.vpn ?? behindVpn)();
+    if (now !== vpn) { vpn = now; show(); }
+  }
   function sweep() {
+    lookForVpn().catch(() => {});
     const now = Date.now(), ended = (story) => story.at + storyLasts <= now;
     let any = false;
     for (const [key, person] of [...Object.entries(data.people), ...Object.entries(data.blocked)]) {

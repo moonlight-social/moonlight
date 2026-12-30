@@ -412,7 +412,9 @@ If you have a username, "Requests by username" lets anyone who finds it ask to c
 
 "Stay visible when the browser is closed" keeps you online while Moonlight is running, even with no page open. Choosing Hidden turns it off.
 
-People you are connected to can see your internet address, unless you use a VPN. Your messages, posts and keys are not encrypted on your own disk. They rely on your computer's own disk encryption, so turn that on.
+People you are connected to can see your internet address, unless you use a VPN. The Privacy screen shows "No VPN found" when Moonlight isn't going through one on your computer. It can't see a VPN that runs on your router. Some VPNs stop Moonlight connecting to people, so if that happens, try another VPN or turn it off.
+
+Your messages, posts and keys are not encrypted on your own disk. They rely on your computer's own disk encryption, so turn that on.
 
 Your computer also holds sealed messages for your connections while they are offline, up to 100 MB in all. To stop, open Settings and untick "Hold messages for connections". This deletes the ones it holds. Your own messages are still held by others.
 
