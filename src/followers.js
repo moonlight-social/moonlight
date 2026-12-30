@@ -6,7 +6,7 @@ const addTo = (days, ms, at) => {
   days[dayOf(at)] = Math.round((days[dayOf(at)] ?? 0) + ms / 1000);
   for (const day of Object.keys(days)) if (Number(day) <= dayOf(at) - DAYS) delete days[day];
 };
-const total = (days, at) => Object.entries(days).reduce((sum, [day, seconds]) => sum + (Number(day) > dayOf(at) - DAYS ? seconds : 0), 0);
+export const total = (days, at) => Object.entries(days).reduce((sum, [day, seconds]) => sum + (Number(day) > dayOf(at) - DAYS ? seconds : 0), 0);
 
 export function followerBook(file) {
   const all = new Map(existsSync(file) ? Object.entries(JSON.parse(readFileSync(file))) : []), helpers = new Set(), barred = new Set();

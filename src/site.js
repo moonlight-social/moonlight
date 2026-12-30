@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { appendFileSync, closeSync, createReadStream, createWriteStream, readdirSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, truncateSync, writeFileSync, writeSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { endianness } from "node:os";
+import { startHeld } from "./held.js";
 import { joinHolepunch, pairOfKeys, sealingPub, sealingSecret } from "./holepunch.js";
 import qrcode from "qrcode-generator";
 import { startTor } from "./tor.js";
@@ -442,7 +443,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   let pairing = null, opening = null;
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing, stopped = false;
 
-  let shop = null, flock = null, share = null, names = null, ai = null;
+  let shop = null, flock = null, mailbox = null, share = null, names = null, ai = null;
   const lookings = () => [...data.topics, ...names.lookings()];
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? flock?.book.get(who)?.name ?? "");
   const mayRead = (key) => data.people[key]?.mayPhoto ?? Boolean(flock.book.has(key) && !flock.book.get(key).withheld);
@@ -479,13 +480,13 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   const everything = () => ({
     getting: Object.fromEntries(shares),
     call: calling && { key: calling.key, id: calling.id, state: calling.state, since: calling.since },
-    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, web: web.view(), shop: shop.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, shared: share.view(), allowShare: share.last(), openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), joined: newFollowers(), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), sharing: data.sharing, keeping: keepingNow(), passed: flock.passedToday(), withheld: flock.book.withheld(),
+    state, trouble, platform: process.platform, update: updater?.view() ?? null, broadcast: data.broadcast, hasPhoto: Boolean(data.photoType), hasCover: Boolean(data.coverType), name: data.name, page: data.page, pay: data.pay && { least: CURRENCIES[data.pay.currency], most: PRICE_MAX, currency: data.pay.currency, test: data.pay.test, trouble: data.pay.trouble ?? null }, keyNeeds: data.pay?.needs ?? [], monthly: joined.view(), subscribers: joined.taken(), subscriptions: joined.running(), canPostToSubscribers: joined.canPost(), tips: data.pay?.tips === true, web: web.view(), shop: shop.view(), hidden: data.hidden, posts: data.posts.map((post) => shown(post, "me")), stories: data.stories, shared: share.view(), allowShare: share.last(), openFollow: data.openFollow, followers: flock.book.size(), newest: flock.book.newest().map(asFollower), joined: newFollowers(), supporters: flock.supporters().map((one) => ({ ...one, here: isHere(one.key) || flock.lately(one.key) })), holdsMessages: mailbox.holding(), sharing: data.sharing, keeping: keepingNow(), passed: flock.passedToday(), withheld: flock.book.withheld(),
     topics: data.topics.map(({ word, on }) => ({ word, on: on === true })),
     seen: Object.entries(seen).filter(([p, o]) => typeof o.word === "string" && !o.hidden && !data.met[p] && !data.asking[p] && !data.accepted[p] && !data.declined[p]).sort(([, a], [, b]) => Number(b.stamped) - Number(a.stamped)).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, open: o.open, asked: Boolean(data.asked[pub]), following: Boolean(data.follows[pub]) })),
     met: Object.entries(seen).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, ...bondOf(pub, o) })).filter((o) => typeof o.word === "string" && o.bond),
     asking: [...Object.entries(data.people).filter(([, p]) => p.asks).map(([key, p]) => ({ key, name: p.name ?? "", text: p.text })), ...Object.entries(data.asking).sort(([, a], [, b]) => Number(a.plain === true) - Number(b.plain === true)).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text, ...(data.via[pub] === names.mine.keys.pub && { username: true }) }))],
     ...names.view(),
-    people: Object.entries(data.people).filter(([key, p]) => (p.left ? flock.book.has(key) || !isBare(p) : !p.follower || flock.matters(key, p))).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, named, rev, whole: _, heard, relayed, ...p }]) => ({ key, ...p, ...(p.following && flock.book.has(key) && (p.left ? { following: undefined, left: undefined, follower: true } : { followsYou: true })), ...names.aboutOf({ signs, named }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
+    people: Object.entries(data.people).filter(([key, p]) => (p.left ? flock.book.has(key) || !isBare(p) : !p.follower || flock.matters(key, p))).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, named, rev, whole: _, heard, relayed, ...p }]) => ({ key, ...p, ...(p.following && flock.book.has(key) && (p.left ? { following: undefined, left: undefined, follower: true } : { followsYou: true })), ...names.aboutOf({ signs, named }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), held: m.held === true, old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
     sites: reader.view(),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
@@ -555,6 +556,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     await Promise.all([...session.links.values()].map((link) => link.then((l) => l.stop())));
     await followDoor.settle(null);
     await flock.disconnect().catch(() => {});
+    await mailbox.disconnect().catch(() => {});
     await Promise.race([(async () => { await session.busy; await takeDown(session); })().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
     await session.net?.stop().catch(() => {});
   }
@@ -573,6 +575,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         session.flock ??= flock.connect(session).catch((e) => { trouble = e.message; });
         await session.flock;
         if (online !== session) return;
+        session.mailbox ??= mailbox.connect(session);
         for (const [key, person] of Object.entries(data.people)) if (person.agreed || (!person.follower && !person.left && !byVisits(person))) linkTo(session, key);
         state = session.net.ready() ? "online" : "connecting"; trouble = null; show();
         followDoor.settle(session);
@@ -917,6 +920,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     }
     data.blocked[key] = { text, name, ...about, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(following && flock.book.has(key) && { both: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }), ...(subscription && { subscription }) };
     share.hide(key);
+    mailbox.forget(key);
     dropLink(key);
     reader.forget(key);
     if (following) flock.unfollow(key).catch(() => {});
@@ -988,12 +992,14 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         session.lines.delete(key);
         const person = data.people[key];
         if (person) { person.lastSeen = Date.now(); if (!person.follower || flock.matters(key, person)) save(); }
+        mailbox.gone(key);
         flock.letGo(key);
         show();
       }
     });
     show();
     hello(key);
+    mailbox.arrived(key);
     joined.arrived(key);
     tellWish(key);
     tellBack(key);
@@ -1047,11 +1053,11 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     } catch {} finally { drawing.delete(at); }
   }
 
-  const changeOf = (m) => (m.gone ? { gone: true } : { text: m.text });
+  const changeOf = (m) => ({ ...(m.gone ? { gone: true } : { text: m.text }), ...(m.changedAt && { at: m.changedAt }) });
   async function sendChange(m, send) {
     const now = m.changed, { ok } = await send();
     if (!ok) m.refused = true;
-    else { delete m.refused; if (m.changed === now) delete m.changed; }
+    else { delete m.refused; if (m.changed === now) { delete m.changed; delete m.held; } }
     save(); show();
   }
   function change(m, text) {
@@ -1065,6 +1071,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     change(m, text);
     if (fresh) return void delete m.edited;
     m.changed = randomUUID();
+    m.changedAt = Math.max(Date.now(), (m.changedAt ?? 0) + 1);
+    delete m.held;
     if (m.gone) delete m.waiting;
   }
   const partFile = (key, media) => join(saidOf(key), `${media.id}.part`);
@@ -1106,24 +1114,48 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     flock.leaveFeed(key, "subscribers").catch(() => {});
   }
   const dropStory = (story) => { for (const m of story.media) rmSync(join(mediaDir, m.id), { force: true }); };
+  function messageAsk(m) {
+    const passing = m.fade || m.once, about = { media: m.media, story: m.story, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) };
+    if (passing || (m.media && !comesAlone(m.media))) return { ask: passing ? "passing" : "file", text: m.text, fade: m.fade, once: m.once, ...about };
+    return { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), bare: !m.text, ...about };
+  }
+  const spentOn = (id) => { const single = mailbox.single(id); return single ? { spent: single } : {}; };
+  function pendingFor(key) {
+    const { messages, receipts = [] } = data.people[key], mine = messages.filter((m) => m.mine && !m.once && !m.tip);
+    return [
+      ...mine.filter((m) => m.waiting).map((m) => ({ id: m.id, value: messageAsk(m) })),
+      ...mine.filter((m) => m.changed && !m.refused).map((m) => ({ id: m.changed, value: { ask: "revise", message: m.id, ...changeOf(m) } })),
+      ...(receipts.length ? [{ id: hashOf(receipts.slice(0, RECEIPTS).join()), value: { ask: "seen", messages: receipts.slice(0, RECEIPTS) } }] : []),
+    ];
+  }
+  const heldAs = (key, id) => data.people[key]?.messages.find((m) => m.mine && ((m.waiting && m.id === id) || m.changed === id));
+  function gotBy(key, id) {
+    const person = data.people[key], m = heldAs(key, id);
+    if (m?.changed === id) { delete m.changed; delete m.held; }
+    else if (m) for (const mark of ["waiting", "tried", "refused", "held"]) delete m[mark];
+    const seen = person?.receipts?.length && pendingFor(key).find((one) => one.id === id && one.value.ask === "seen");
+    if (seen) person.receipts = person.receipts.filter((one) => !seen.value.messages.includes(one));
+    if (m || seen) { save(); show(); }
+  }
   const delivering = new Set(), redeliver = new Set();
   async function deliver(key) {
-    if (!isHere(key)) return void flock.visit(key);
+    if (!isHere(key)) { mailbox.nudge(key); return void flock.visit(key); }
     if (delivering.has(key)) return void redeliver.add(key);
     delivering.add(key);
     const passed = new Set(), fading = data.people[key]?.fading, linked = () => isLinked(data.people[key]);
     try {
       if (linked() && fading?.owed && isHere(key) && (await callSite(key, { ask: "fade", after: fading.after, at: fading.at })).ok) { delete fading.owed; save(); }
       for (let m; isHere(key) && linked() && (m = data.people[key]?.messages.find((x) => x.waiting && !passed.has(x.id))); ) {
-        const large = m.media && !comesAlone(m.media), passing = m.fade || m.once, newer = large || passing;
+        const newer = messageAsk(m).ask !== "message";
         if (!m.tried) { m.tried = true; save(); }
-        const sent = await callSite(key, newer ? { ask: passing ? "passing" : "file", text: m.text, media: m.media, fade: m.fade, once: m.once, story: m.story, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) } : { ask: "message", text: m.text || (m.media.type.startsWith("video/") ? "Video" : "Photo"), media: m.media, bare: !m.text, story: m.story, ...(m.re && { re: { id: m.re.id, mine: m.re.mine } }) }, m.id);
+        const sent = await callSite(key, { ...messageAsk(m), ...spentOn(m.id) }, m.id);
         if (!sent.ok && newer && sent.full !== true) { passed.add(m.id); m.refused = true; save(); show(); continue; }
         if (!sent.ok) break;
-        delete m.waiting; delete m.tried; delete m.refused;
+        for (const mark of ["waiting", "tried", "refused", "held"]) delete m[mark];
+        mailbox.sent(key, m.id);
         save(); show();
       }
-      for (const m of data.people[key]?.messages.filter((x) => x.mine && x.changed && !x.waiting) ?? []) if (isHere(key) && (m.gone || linked())) await sendChange(m, () => callSite(key, { ask: "revise", message: m.id, ...changeOf(m) }));
+      for (const m of data.people[key]?.messages.filter((x) => x.mine && x.changed && !x.waiting) ?? []) if (isHere(key) && (m.gone || linked())) await sendChange(m, () => callSite(key, { ask: "revise", message: m.id, ...changeOf(m), ...spentOn(m.changed) }));
       for (let ids; isHere(key) && (ids = data.people[key]?.receipts?.slice(0, RECEIPTS))?.length; ) {
         await callSite(key, { ask: "seen", messages: ids });
         if (data.people[key]) data.people[key].receipts = data.people[key].receipts.filter((id) => !ids.includes(id));
@@ -1177,20 +1209,16 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       await new Promise((wait) => setTimeout(wait, 500));
     }
   }
-  function answer(key, socket, call) {
-    if (!isMessageId(call.id)) return;
+  const HEARD = ["message", "file", "passing", "fade", "seen", "revise"];
+  function hearTalk(key, call) {
     const person = data.people[key];
-    let reply = { ok: false }, bytes;
-    const held = heldFor(socket);
-    if (held > HELD_MAX) return socket.destroy();
-    if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
-    if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
-    else if (TALK.includes(call.ask) && !isLinked(person)) reply = { ok: false };
-    else if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media)) || (call.ask === "passing" && (call.once === true ? tidyMedia(call.media) : clip(call.text, 2000) || tidyMedia(call.media) || tidyFile(call.media)))) {
-      const media = call.ask === "message" ? tidyMedia(call.media) : tidyFile(call.media) ?? tidyMedia(call.media), once = call.ask === "passing" && call.once === true, fade = call.ask === "passing" && FADES.includes(call.fade) && call.fade, had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id);
-      if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
+    let reply = { ok: false };
+    if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media)) || (call.ask === "passing" && (call.once === true ? tidyMedia(call.media) : clip(call.text, 2000) || tidyMedia(call.media) || tidyFile(call.media)))) {
+      const media = call.ask === "message" ? tidyMedia(call.media) : tidyFile(call.media) ?? tidyMedia(call.media), once = call.ask === "passing" && call.once === true, fade = call.ask === "passing" && FADES.includes(call.fade) && call.fade, had = person.dropped?.includes(call.id) || person.messages.some((m) => !m.mine && m.id === call.id), newest = had ? undefined : mailbox.changeOf(key, call.id);
+      if (newest?.gone) reply = { ok: true };
+      else if (!had && fresh(person.messages, person.readAt) >= UNREAD_MAX) reply = { ok: false, full: true };
       else if (!had && !(media && person.messages.some((m) => !m.mine && m.media?.id === media.id))) {
-        person.messages.push({ mine: false, id: call.id, text: media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(media && { media }), ...(fade && { fade }), ...(once && { once, kind: kindOf({ media: [media] }) }), ...(call.story === true && { story: true }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
+        person.messages.push({ mine: false, id: call.id, text: newest ? newest.text : media && call.bare === true ? "" : clip(call.text, 2000), at: Date.now(), ...(newest && { edited: true }), ...(media && { media }), ...(fade && { fade }), ...(once && { once, kind: kindOf({ media: [media] }) }), ...(call.story === true && { story: true }), ...(isMessageId(call.re?.id) && { re: { id: call.re.id, mine: call.re.mine !== true } }) });
         save(); show();
         if (media) fetchSaid(key);
         reply = { ok: true };
@@ -1211,12 +1239,28 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       reply = { ok: true };
     } else if (call.ask === "revise" && isMessageId(call.message)) {
       const m = person.messages.find((x) => !x.mine && x.id === call.message), text = clip(call.text, 2000);
+      if (Number.isSafeInteger(call.at) && !mailbox.changed(key, call.message, call.at, call.gone === true ? { gone: true } : { text })) return { ok: true };
       if (m && !m.gone && !m.tip && (call.gone === true || (isLinked(person) && !m.once && (text || m.media)))) {
         if (call.gone === true) dropFile(key, m);
         change(m, call.gone === true ? null : text);
         save(); show();
       }
       reply = { ok: true };
+    }
+    return reply;
+  }
+  function answer(key, socket, call) {
+    if (!isMessageId(call.id)) return;
+    const person = data.people[key];
+    let reply = { ok: false }, bytes;
+    const held = heldFor(socket);
+    if (held > HELD_MAX) return socket.destroy();
+    if (call.ask === "said" && held > REPLIES_HELD) return park(key, socket, call);
+    if (LARGE_REPLIES.includes(call.ask) && held > (call.ask === "group-photo" ? PICTURES_HELD : REPLIES_HELD)) reply = { ok: false, busy: true };
+    else if (TALK.includes(call.ask) && !isLinked(person)) reply = { ok: false };
+    else if (HEARD.includes(call.ask)) {
+      mailbox.spent(key, call.spent);
+      reply = hearTalk(key, call);
     } else if (call.ask === "said" && isId(call.media) && Number.isInteger(call.from) && call.from >= 0) {
       const item = person.messages.find((m) => m.mine && m.media?.id === call.media)?.media;
       if (item && call.from < item.size) { reply = { ok: true }; bytes = partOf(item, call.from); }
@@ -1327,6 +1371,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       given.look(key).catch(() => {});
       share.check(key);
       reply = { ok: true };
+    } else if (mailbox.asks(call.ask)) {
+      return later(socket, call, mailbox.answer(key, call));
     } else if (call.ask === "tip" && person.mayPhoto && isId(call.tip)) {
       return void taken.ask(key, { ...call, note: isLinked(person) ? flat(call.note, TIP_NOTE) : "" }).catch(() => ({ ok: false })).then((sale) => { if (!socket.destroying) socket.write(pack({ ...sale, type: "answer", id: call.id })); }).catch(() => {});
     } else if (call.ask === "tip-paid" && isId(call.tip)) {
@@ -2223,6 +2269,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         flock.openEntrance();
         followDoor.settle(online);
         hurry();
+      } else if (action === "hold-messages") {
+        mailbox.set(ask.on === true);
       } else if (action === "followers-read") {
         data.followersRead = Math.max(Date.now(), data.followersRead);
       } else if (action === "followers") {
@@ -2586,6 +2634,12 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     save, show, hurry, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached: (key) => flock.reached(key), onlineNow: () => online, isLinked, reading,
     refuse: (status, text) => { throw new Refusal(status, text); },
   } });
+  mailbox = startHeld({ folder, data, limits: limits.held, show, site: {
+    isHere, callSite, isLinked: (key) => isLinked(data.people[key]), pending: pendingFor, got: gotBy, trouble: (e) => console.error(e),
+    take: (key, call) => (HEARD.includes(call.ask) ? hearTalk(key, call) : { ok: false }),
+    sealed(key, id) { const m = heldAs(key, id); if (m?.waiting && m.id === id) { m.tried = true; save(); } },
+    left(key, id) { const m = heldAs(key, id); if (m && !(m.changed && m.changed !== id)) { m.held = true; save(); show(); } },
+  } });
   flock = await startFlock({ folder, data, limits, save, show, site: {
     feeds, whole, shown, aboutMe, isHere, onLine, callSite, linkTo, dropLink, fetchPosts: (key) => fetchPosts(key), mediaFile: (id) => join(mediaDir, id), trouble: (e) => { trouble = e.message; show(); },
     paying: (key) => given.waits(key) || holding.waits(key) || shop.waits(key),
@@ -2639,6 +2693,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     for (const timer of retries.values()) clearTimeout(timer);
     for (const { stop } of pressing.values()) stop.abort();
     share.stop();
+    mailbox.stop();
     await flock.stop();
     await stamps.stop();
   }

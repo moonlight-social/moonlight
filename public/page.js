@@ -250,7 +250,12 @@ function writingIn(at, messages) {
   if (!m) ui.writing = null;
   return m ? { ...ui.writing, m } : null;
 }
-function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll, closed }) {
+const MARKS = { waiting: ["clock", "Waiting"], sent: ["tick", "Sent"], delivered: ["ticks", "Delivered"] };
+function markOf(m) {
+  const [icon, label] = MARKS[!m.waiting ? "delivered" : m.held ? "sent" : "waiting"];
+  return h("span", { class: "sent-mark", role: "img", title: label, "aria-label": label }, ico(icon, 14));
+}
+function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll, closed, marked }) {
   const quoted = m.re && messages.find((x) => x.id === m.re.id && (m.re.mine === undefined || x.mine === m.re.mine)), open = picking(m);
   const act = (icon, label, run) => round(icon, label, run, "bare");
   return h("div", { class: `turn ${m.mine ? "mine" : ""}` },
@@ -261,7 +266,7 @@ function bubble(m, { at, messages, nameFor, shown, asFile, remove, forAll, close
       m.tip ? h("div", { class: "file tipped" }, ico("tip", 24), h("strong", { text: lineOf(m) })) : null,
       shown, m.gone ? h("span", { text: "Deleted" }) : m.text && !m.once ? h("span", { text: m.text }) : null),
     m.gone ? null : h("button", { type: "button", class: "round bare acts-key", "data-keep": `acts ${m.mine} ${m.id}`, "aria-label": "Message options", title: "Options", "aria-expanded": String(Boolean(open)), onclick: () => { ui.acting = open ? null : { id: m.id, mine: m.mine }; render(); } }, ico("more", 18)),
-    h("small", { class: "at" }, m.fade ? h("span", { class: "fades", title: "Disappears", "aria-label": "Disappears" }, ico("timer", 12)) : null, `${m.edited && !m.gone ? "Edited · " : ""}${clock(m.at)}`),
+    h("small", { class: "at" }, m.fade ? h("span", { class: "fades", title: "Disappears", "aria-label": "Disappears" }, ico("timer", 12)) : null, `${m.edited && !m.gone ? "Edited · " : ""}${clock(m.at)}`, marked && m.mine ? markOf(m) : null),
     open ? h("div", { class: "msg-acts" }, ui.acting.sure
       ? [btn(forAll(m) ? "Delete" : "Delete for me", () => { ui.acting = null; remove(m); }, "red"), kept(btn("Keep", () => { ui.acting = null; render(); document.querySelector(`[data-keep="acts ${m.mine} ${m.id}"]`)?.focus(); }), `sure ${m.mine} ${m.id}`)]
       : [closed ? null : act("reply", "Reply", () => write("reply", at, m)), !closed && m.mine && !m.once ? act("edit", "Edit", () => write("edit", at, m)) : null, kept(act("trash", "Delete", () => { ui.acting.sure = true; render(); }), `sure ${m.mine} ${m.id}`)]) : null);
@@ -341,7 +346,7 @@ function chat() {
     if (!i || !sameDay(m.at, p.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
     const held = m.media && isFile(m.media) && !(m.once && (m.mine || m.media.have)), asFile = held || m.once, shown = m.once && !held && !m.gone ? onceOf(p, m) : held ? fileOf(p, m) : m.media ? mediaOf(p.key, m.media, true) : null;
     if (shown && !asFile) shown.onload = shown.onloadedmetadata = () => { const t = shown.closest(".thread"); if (t && t.scrollHeight - t.scrollTop - t.clientHeight < shown.clientHeight + 80) t.scrollTop = t.scrollHeight; };
-    kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, asFile, closed: !isLinked(p), forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), isLinked(p) ? heldLine(m, p.online, them) : null);
+    kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, asFile, closed: !isLinked(p), marked: isLinked(p), forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), isLinked(p) && m.old && p.online ? heldLine(m, p.online, them) : null);
   });
   if (!kids.length) kids.push(h("span", { class: "day", text: `Their profile: ${p.text}` }));
   if (p.fade) kids.push(h("span", { class: "day fades" }, ico("timer", 14), `Disappear ${FADES.find(([after]) => after === p.fade)[1]} after being seen`));
@@ -1155,6 +1160,7 @@ function settings() {
     sec("Your posts", h("label", {}, two("Let anyone follow you"), h("input", { type: "checkbox", checked: s.openFollow, onchange: (e) => act("open-follow", { on: e.target.checked }) })),
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(followerCount(), "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
+    sec("Messages", h("label", {}, two("Hold messages for connections"), h("input", { type: "checkbox", checked: s.holdsMessages, onchange: (e) => act("hold-messages", { on: e.target.checked }) }))),
     sec("Storage", [amount("kept", "Other people's posts, GB", `${sizeOf(s.keeping)} used`, 0.1, 1000, "any")]),
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),

@@ -294,7 +294,15 @@ You can message only the people you are connected to.
 1. Open Messages and choose a person. You can also press the Message button beside someone in Contacts.
 2. Type your message, up to 2,000 characters, and press Send.
 
-Both computers must be online for a message to arrive. Until then it waits on your computer and shows "Sends when" the person "is online". It still waits if you stop Moonlight and start it again.
+You can write to someone who is offline. After about half a minute, your computer seals the message and leaves copies with up to five of that person's connections. They get it when they are next online, even if your computer is off by then. A connection who holds it can't read it or see your name.
+
+A mark beside the time shows where your message is:
+
+- **A clock** means it waits on your computer. It still waits if you stop Moonlight and start it again.
+- **One tick** means it is held for them.
+- **Two ticks** mean their computer has it.
+
+A photo, video or file arrives once you are both online. So does a view-once photo.
 
 Press the options button beside a message to do one of these:
 
@@ -303,7 +311,7 @@ Press the options button beside a message to do one of these:
 - **Delete** removes a message you sent from both computers. It then shows "Deleted".
 - **Delete for me** removes a message someone sent you, from your computer only.
 
-Your edits and deletions reach the other person the next time both computers are online. Someone running changed software could keep the original.
+Your edits and deletions reach the other person the same way. Someone running changed software could keep the original.
 
 ## Send a file
 
@@ -405,6 +413,10 @@ If you have a username, "Requests by username" lets anyone who finds it ask to c
 "Stay visible when the browser is closed" keeps you online while Moonlight is running, even with no page open. Choosing Hidden turns it off.
 
 People you are connected to can see your internet address, unless you use a VPN. Your messages, posts and keys are not encrypted on your own disk. They rely on your computer's own disk encryption, so turn that on.
+
+Your computer also holds sealed messages for your connections while they are offline, up to 100 MB in all. To stop, open Settings and untick "Hold messages for connections". This deletes the ones it holds. Your own messages are still held by others.
+
+Someone who holds a message can see that one waits, its rough size and the internet address that left it. They can't read it.
 
 ## Get message alerts
 
@@ -681,7 +693,7 @@ A person using version 0.11.0 or earlier who buys a post with several photos or 
 
 **No one appears in Search.** Check that both of you are online and searching exactly the same topic. On the Privacy screen, choose "Open to new people". Wait up to half a minute.
 
-**A message does not arrive.** Look for the line under it. "Sends when" someone "is online" means their computer is off, or Moonlight is not running there. "Sends when" someone "updates Moonlight" means they need a newer version.
+**A message does not arrive.** Look at the mark beside its time. A clock means it is still on your computer, so keep Moonlight running until it shows a tick. One tick means it is held until they are next online. "Sends when" someone "updates Moonlight" means they need a newer version.
 
 **Two people are online but never connect.** Their networks may not allow a direct connection. Try another network on one side, such as home Wi-Fi, or turn off a VPN.
 
