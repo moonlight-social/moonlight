@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch } from "../src/holepunch.js";
@@ -183,16 +183,16 @@ test("a computer can't answer, accept or meet for an introduction it has no part
   assert.deepEqual(heard.filter((value) => value.ask === "referral"), []);
 
   const meetings = () => JSON.parse(readFileSync(join(Ana.folder, "data.json"))).referrals.meetings.length, mine = async () => { await ok(Ana.at, "referral-ask", { text: "A joiner", to: [Tom.key] }); return refs(Ana).asked[0].id; };
-  const meet = (to, letter) => say({ kind: "meet", ref: randomUUID(), code: letter.repeat(43), at: Date.now(), request: to, reason: "x" });
+  const meet = (to) => say({ kind: "meet", ref: randomUUID(), code: randomBytes(32).toString("base64url"), at: Date.now(), request: to, reason: "x" });
   const open = await mine();
-  await meet(open, "B");
+  await meet(open);
   await until(() => meetings() === 1, "a code for an open request is used");
   await ok(Ana.at, "referral-close", { id: open });
   await until(() => meetings() === 0, "closing the request drops it");
   const shut = await mine();
   await ok(Ana.at, "referral-close", { id: shut });
-  await meet(shut, "C");
-  await meet(await mine(), "D");
+  await meet(shut);
+  await meet(await mine());
   await until(() => meetings() > 0, "a later code for another request is used");
   assert.equal(meetings(), 1);
 

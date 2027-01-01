@@ -380,6 +380,43 @@ Contacts lists everyone you are connected to. A green dot on someone's picture m
 
 Press Note beside a person to write up to 1,000 characters about them. Only you see the note, and it stays on your computer.
 
+## Ask for a referral
+
+When you need someone, such as a bookkeeper, your connections may know the right person. They can introduce you.
+
+1. Open Referrals. On a phone or in a narrow window, open Messages and press the Referrals button at the top.
+2. Press Ask and write who you are looking for, in up to 300 characters.
+3. Choose "All connections", or press Choose and tick the people to ask.
+4. Press Send.
+
+A connection may show your name and request to the person they introduce. Someone marked "Can't receive requests" needs to update Moonlight first.
+
+Your request is listed under "Your requests". When someone accepts an introduction, they join your contacts and a conversation with them appears. It opens with your request and why they were introduced. You see nothing if nobody is found, or if someone declines.
+
+You can have 5 requests open. Each ends after 30 days, or when you press Close.
+
+## Introduce two people
+
+When a connection asks for someone, their request shows in Referrals. Moonlight suggests up to 5 of your connections who may fit, from their profiles and your own notes. It works this out on your computer.
+
+1. Press Introduce beside a suggested person. For anyone else, press "Someone else" and choose them.
+2. Write why you thought of them. "Use their profile" starts you off with what they say about themselves.
+3. Press the button with their name.
+
+Both people read what you write. Your note about them is never sent. To put a request away, press "Not now". The person who asked isn't told.
+
+"People you introduced" shows how each one went. Once an introduction is accepted, you can mark it Helpful or "Not helpful". Only you see the mark, and it changes who is suggested first. Past introductions also show under a person's note in Contacts.
+
+## Answer an introduction
+
+An introduction in Referrals shows who asked, what they are looking for and why your connection thought of you. Press Accept or Decline.
+
+If you accept, the two of you are connected once both are online. Until then the card says "Accepted, waiting to connect". If you decline, only the person who introduced you is told. An introduction you don't answer ends after 30 days.
+
+The name on an introduction is what that person calls themselves. Once you are connected, compare your security codes before you send anything private.
+
+**To stop them:** open Settings and untick "Receive requests" or "Receive introductions". To stop one person's, open your conversation with them, press the More button and untick "Requests from" or "Introductions from". They aren't told.
+
 ## Check a contact's security code
 
 A security code shows that nobody is standing between you and a contact. It is 24 digits long, and you both see the same one.
@@ -605,6 +642,8 @@ You are talking to the Moonlight agent. It helps with Cloudflare for your public
 
 **To have Claude set up Stripe and Cloudflare:** connect Claude to Chrome, then say "Set up Stripe for me", "Set up my shop" or "Get my Cloudflare token". You sign in, and Claude does the rest on Stripe's and Cloudflare's pages. When a key shows, copy it and paste it into Moonlight yourself.
 
+**To introduce people:** ask "Who do I know for Tom's request?" or "Ask my connections for a bookkeeper". The AI can read requests, your notes and past introductions. Sending a request or an introduction always waits for you, and you accept or decline on Moonlight's page.
+
 **To send without asking:** turn on "Messages and posts without asking". New messages, posts and stories in words alone then go straight out. Files, edits, deletions and everything else still wait for you.
 
 **To leave a conversation out:** open its menu and tick "Leave out of AI access". The AI can't read, find or act in it. In a group someone else made, the AI is kept from a person's words by their name only, so leave the group out as well.
@@ -678,6 +717,10 @@ A copy holds your private keys, so keep it safe. The note inside it says how to 
 A person using a version before 0.7.0 can't get disappearing messages, view-once photos or stories. Those wait on your computer until the person updates. A person using a version before 0.8.0 sees no shared posts, tips or subscriptions.
 
 A person using version 0.15.1 or earlier gets your messages only while you are both online.
+
+A person using version 0.16.1 or earlier can't receive requests or introductions.
+
+Two people who are introduced must be online at the same time to connect.
 
 A person using version 0.11.0 or earlier who buys a post with several photos or videos gets only the first. The rest arrive once they update and you are both online.
 

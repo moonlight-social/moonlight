@@ -80,6 +80,8 @@ The AI can look up a username, and message someone by theirs once you are connec
 
 The AI can read your shop's products, stock and orders. It gets a delivery address only when it opens one order. It can ask to add or change a product, change stock, put a product on sale and mark an order as sent. Each one waits for you.
 
+The AI can read your referrals: requests from your connections, who may fit, your own notes on those people, and how past introductions went. It can ask to send a request of yours or to introduce two people, and both always wait for you. You accept, decline and close on Moonlight's page yourself. A person left out of AI access is left out of all of this too.
+
 The AI can't approve its own requests, change AI access or delete Moonlight. It never gets your Stripe key, Cloudflare token, private link, device codes, passphrase or its own key. It can't open a view-once photo. To buy, tip or subscribe, it gives you a Stripe link and you pay on Stripe's page.
 
 If you move the Moonlight folder or install Node somewhere else, copy the line again.
@@ -125,6 +127,8 @@ If you move the Moonlight folder or install Node somewhere else, copy the line a
 37. The AI app starts a small script, `src/ai-mcp.mjs`, which passes each request to the running Moonlight. The script reads a key from the file `ai.json` in Moonlight's folder. Moonlight makes a new key each time it starts and each time AI access is turned on. That key opens the AI's requests and nothing else. It is refused at the `.onion` address and from any web page.
 38. A message to someone offline is held for them by other people. Each person's computer picks up to five of its own connections, those online most over the last 14 days, and looks again each day. It gives every other connection a list of them, with a random ticket for each. When the recipient has been out of reach for 30 seconds, the sender's computer seals the message and leaves copies with those holders. It tries again every 10 minutes until two of them have it. A holder refuses a message without a ticket still in force, and blocking someone ends theirs.
 39. Each held message is sealed to a key used once. Connected computers hand each other 100 such keys, and send new ones as they are used. The recipient's computer deletes a key once it has opened the message. A copy taken from a holder can't be opened later with the keys left there. The sealed message is padded to a multiple of 8 KB and carries no sender's name. The recipient's computer sends a receipt back the same way, and drops a second copy of a message it already has. Edits and deletions are held too. "Hold messages for connections" in Settings is ticked at first, and unticking it deletes what the computer holds for others.
+40. Ana's computer suggests whom to introduce by comparing the words of a request with each connection's profile and with Ana's own notes. It does this itself, and sends the notes nowhere. It reads a connection's profile about once an hour while they are connected, and only if they let Ana see their posts.
+41. When Priya accepts an introduction to Tom, Ana's computer makes a random code and sends it to both. Their computers use it to find each other, as two people do on a topic, and each proves its lasting key before they connect. The code isn't a topic, shows on no profile and is deleted once they are connected or the introduction ends.
 
 Settings has a light and a dark appearance. Auto follows the device.
 
@@ -148,6 +152,19 @@ From the result, someone can follow your public posts, or ask to connect. A requ
 Each copy of Moonlight remembers who held a username when it first looked it up or connected to them. If someone else holds it later, Search says that it has changed hands and who had it before. Conversations and follows stay with the person, whatever happens to the name.
 
 "Copy username" and "Copy link" are for your profiles elsewhere. You can also add your own website under Username. Put a link to your username's page on the site's home page. When someone presses Check, their computer opens that home page and says whether the two name each other. It reads only `https` sites on the public internet and follows no redirect to another site.
+
+## Referrals
+
+A person can ask their connections whether they know someone, and a connection can introduce two people who both want it. Here Tom asks, Ana introduces, and Priya is introduced.
+
+1. Tom opens Referrals, presses Ask and writes who he is looking for, in up to 300 characters. He sends it to all his connections or to the ones he ticks. He can have 5 requests open, and each ends after 30 days.
+2. Ana sees the request with up to 5 people it may fit, each with what they say about themselves and her own note about them. She presses Introduce and writes why. Tom and Priya will both read her reason, and Moonlight never puts her note in it.
+3. Priya sees Tom's name, his request and Ana's reason. Only Ana is told if she declines. If she accepts, the two are connected once both are online, and the introduction is at the start of their conversation.
+4. Ana can mark an accepted introduction Helpful or "Not helpful". That changes who is suggested first next time, and only Ana sees it.
+
+Requests, introductions and answers reach someone who is offline as messages do. Settings turns off all requests or all introductions, and a conversation's menu turns off one person's. The sender isn't told. Blocking someone ends the open requests and introductions between the two.
+
+Tom's page never shows that someone was considered, declined or didn't answer. The section "Limits" says what his computer can tell.
 
 ## Public page
 
@@ -300,6 +317,12 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - Sealed messages use HPKE, a published standard (RFC 9180), through the package `@hpke/core`. The package passes the standard's own tests. Nobody has formally audited it.
 - A connection holds a message for up to 30 days, and up to 100 from one sender. They hold up to 1,000 for one person, and up to 100 MB in all. What doesn't fit waits on the sender's computer.
 - Someone on a version before 0.16.0 gets messages only while both computers are online, and holds none for others.
+- Someone on version 0.16.1 or earlier can't receive requests or introductions. Referrals shows them as "Can't receive requests".
+- The person who introduces two others makes the code their computers meet with. Someone running changed software could answer in one of their places, under that name. Two people who were introduced should compare their security code.
+- When an introduction is accepted, the computer of the person who asked gets the code and the reason before the two are connected. The page shows nothing until then, but someone who reads their own data file could tell that a person accepted. It holds no name, unless the reason gives one.
+- Two people who were introduced must be online at the same time to connect. If that doesn't happen within 30 days, or one of them has blocked the other, they aren't connected and neither is told why.
+- Someone who holds a sealed request, introduction or answer can tell no more about it than about a message.
+- While two introduced people look for each other, the public network can see that two internet addresses look up the same scrambled value. It can't tell what it is for.
 - The first contact with the network is through three public computers that Holepunch runs.
 - Anyone who guesses a topic can read the names and descriptions under it.
 - Details in `~/.moonlight` aren't encrypted. They rely on the computer's own disk encryption.
