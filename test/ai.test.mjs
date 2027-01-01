@@ -17,14 +17,14 @@ const said = (text, more = {}) => ({ id: randomUUID(), mine: false, text, at: Da
 
 async function rowan(t, port, more = {}, limits = {}) {
   const folder = folderFor(), pictures = folderFor(), [me, mirren, ailsa] = await Promise.all([newKeys(), newKeys(), newKeys()]), group = randomUUID(), quiet = randomUUID(), far = randomUUID();
-  const known = (name, messages, rest = {}) => ({ name, text: `${name}'s words`, mayPhoto: true, shares: true, messages, posts: [], ...rest });
+  const known = (name, messages, rest = {}) => ({ name, text: `${name}'s words`, mayPhoto: true, shares: true, messages, posts: [], takesReferrals: more.refers && { introductions: true }, ...rest });
   writeFileSync(join(folder, "data.json"), JSON.stringify({
     ownerKey: randomUUID(), me, name: "Rowan", page: { title: "Boats", text: "Film and small boats" },
     people: { [mirren.pub]: known("Mirren", [said("Are you coming at six?")]), [ailsa.pub]: known("Ailsa", [said("A quiet word about six")]) },
     groups: { [group]: { name: "Rowing club", members: [mirren.pub, ...more.rowers?.(ailsa.pub) ?? []], messages: more.rowers ? [{ id: randomUUID(), by: ailsa.pub, text: "Ailsa rows at six", at: Date.now() - 6000 }, { id: randomUUID(), by: mirren.pub, text: "Mirren rows at six", at: Date.now() - 5500 }] : [] }, [quiet]: { name: "Quiet corner", members: [ailsa.pub], messages: [{ id: randomUUID(), by: ailsa.pub, text: "Six by the wall", at: Date.now() - 5000 }] } },
     joined: more.rowers ? { [`${ailsa.pub}:${far}`]: { host: ailsa.pub, id: far, name: "Harbour walk", names: ["Mirren", "Ailsa"], messages: [{ id: randomUUID(), host: true, text: "Ailsa hosts at six", at: Date.now() - 6000 }, { id: randomUUID(), name: "Ailsa", text: "Ailsa again at six", at: Date.now() - 5900 }, { id: randomUUID(), name: "Mirren", text: "Mirren walks at six", at: Date.now() - 5800 }] } } : {},
     posts: [{ id: randomUUID(), rev: 1, at: Date.now() - 9000, text: "Low water at six", media: [], comments: [{ id: randomUUID(), by: mirren.pub, text: "Lovely", at: Date.now() - 4000 }, { id: randomUUID(), by: ailsa.pub, text: "Six again", at: Date.now() - 3000 }] }],
-    pay: { key: SECRET, currency: "gbp", test: true, tips: false }, ...more,
+    pay: { key: SECRET, currency: "gbp", test: true, tips: false }, ...more, referrals: more.refers?.(mirren.pub, ailsa.pub),
   }));
   const site = await startSite({ folder, port, limits, pagesIn: pictures });
   t.after(async () => { await site.stop(); for (const one of [folder, pictures]) rmSync(one, { recursive: true }); });
@@ -87,10 +87,10 @@ test("the script speaks the protocol an AI app expects", { timeout: 60_000 }, as
   assert.equal((await ai.ask("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
   assert.equal((await ai.ask("server/discover", {})).error.code, -32601, "a newer client falls back");
   const { tools } = (await ai.ask("tools/list")).result;
-  assert.equal(tools.length, 24);
+  assert.equal(tools.length, 26);
   assert.ok(tools.every((one) => one.description && one.inputSchema.type === "object" && one.inputSchema.additionalProperties === false));
   assert.doesNotMatch(JSON.stringify(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties), inputSchema.properties.setting?.enum])), /key|token|passphrase|pairing|approve"|decline"/, "no tool takes a secret or gives approval");
-  assert.deepEqual(tools.filter((one) => one.annotations.readOnlyHint).map((one) => one.name), ["catch_up", "read_conversation", "search", "read_posts", "people", "my_moonlight", "read_shop", "guide", "setup_steps", "approvals"], "only a tool that changes nothing is marked read-only");
+  assert.deepEqual(tools.filter((one) => one.annotations.readOnlyHint).map((one) => one.name), ["catch_up", "read_conversation", "search", "read_posts", "people", "referrals", "my_moonlight", "read_shop", "guide", "setup_steps", "approvals"], "only a tool that changes nothing is marked read-only");
   await ok(site, "ai-switch", { on: true });
   for (const [tool, args, why] of [["send_message", {}, /Give `to`/], ["send_message", { to: "Mirren", text: 4 }, /should be string/], ["send_message", { to: "Mirren", text: "x", approve: true }, /no `approve`/], ["change_settings", { setting: "ai_access", on: true }, /should be one of/], ["change_settings", { setting: "__proto__", on: true }, /should be one of/], ["approve", { id: "a" }, /No such tool/], ["read_conversation", { with: "Mirren", limit: 5000 }, /from 1 to 50/], ["send_message", { to: "Mirren", text: "a".repeat(2001) }, /up to 2000/]]) assert.match(await ai.refused(tool, args), why);
   assert.equal(site.view().ai.requests.length, 0);
@@ -241,4 +241,43 @@ test("no tool gives or takes a secret, and no answer holds one", { timeout: 60_0
   const all = JSON.stringify(heard), { key } = JSON.parse(readFileSync(join(folder, "ai.json"), "utf8")), { me, ownerKey } = JSON.parse(readFileSync(join(folder, "data.json"), "utf8"));
   for (const [what, secret] of Object.entries({ "Stripe key": SECRET, "Cloudflare token": TOKEN, "owner key": ownerKey, "AI key": key, passphrase: "madeuphash", phone: "madeupphone", "Mirren's key": one.mirren, ...Object.fromEntries(Object.entries(me).filter(([, value]) => typeof value === "string").map(([name, value]) => [`own ${name}`, value])) })) assert.ok(!all.includes(secret), `${what} is in no answer`);
   assert.match(await ai.refused("change_settings", { setting: "public_page", on: true }), /already on/);
+});
+
+test("an AI app reads referrals, and asks or introduces only once the person approves", { timeout: 60_000 }, async (t) => {
+  const old = Date.now() - 3 * 86_400_000, wanted = randomUUID(), early = { at: old, changed: old };
+  const one = await rowan(t, PORT + 8, { refers: (mirren, ailsa) => ({
+    received: [{ id: wanted, from: mirren, text: "Somebody who rows on Sundays", at: Date.now(), changed: Date.now() }, { id: randomUUID(), from: ailsa, text: "A joiner for a small boat", ...early }],
+    requests: [{ id: "mine", text: "A sailmaker near the harbour", to: [mirren, ailsa], ...early }],
+    made: [{ id: randomUUID(), request: "older", asker: mirren, askerName: "Mirren", to: ailsa, toName: "Ailsa", text: "A cox", reason: "She has done it for years", state: "accepted", mark: "helpful", ...early }],
+    arrived: [{ id: randomUUID(), by: ailsa, byName: "Ailsa", asker: "Noor", text: "Film from the water", reason: "Rowan films boats", state: "declined", ...early }, { id: randomUUID(), by: mirren, byName: "Mirren", asker: "Kiran", text: "A film of a regatta", reason: "I liked the last one", state: "waiting", ...early }],
+  }) }), { site } = one, ai = await aiApp(t, one.folder);
+  await ok(site, "note", { key: one.ailsa, text: "Rows every Sunday" });
+  await ok(site, "ai-switch", { on: true });
+  const all = await ai.use("referrals"), [request] = all.requests, [{ person: ailsa }] = request.may_fit;
+  assert.deepEqual(all.requests.map((x) => [x.from.name, x.their_words, x.may_fit.map(({ person, ...rest }) => rest)]), [["Mirren", "Somebody who rows on Sundays", [{ name: "Ailsa", my_private_note: "Rows every Sunday", introduced_before: 1, accepted: 1 }]], ["Ailsa", "A joiner for a small boat", []]]);
+  assert.deepEqual(all.my_requests.map(({ my_words: words, state, asked }) => [words, state, asked]), [["A sailmaker near the harbour", "open", ["Mirren", "Ailsa"]]]);
+  assert.deepEqual(all.i_introduced.map((x) => [x.person.name, x.to.name, x.request, x.reason, x.state, x.went]), [["Ailsa", "Mirren", { their_words: "A cox" }, { my_words: "She has done it for years" }, "accepted", "helpful"]]);
+  assert.deepEqual(all.introductions_to_me.map((x) => [x.to.name, x.by.name, x.request, x.reason, x.state]), [["Noor", "Ailsa", { their_words: "Film from the water" }, { their_words: "Rowan films boats" }, "declined"], ["Kiran", "Mirren", { their_words: "A film of a regatta" }, { their_words: "I liked the last one" }, "waiting"]]);
+  const recent = await ai.use("referrals", { since: new Date(Date.now() - 86_400_000).toLocaleDateString("sv") });
+  assert.deepEqual([recent.requests.map((x) => x.id), recent.my_requests, recent.i_introduced, recent.introductions_to_me], [[request.id], [], [], []], "only what changed since then");
+  assert.match(await ai.refused("referrals", { since: "yesterday" }), /Give `since`/);
+
+  await ok(site, "ai-free", { on: true });
+  const asked = await ai.use("manage_referrals", { do: "ask", looking_for: "A boatbuilder" }), given = await ai.use("manage_referrals", { do: "introduce", request: request.id, person: ailsa, reason: "She rows every week" });
+  assert.deepEqual([asked.state, given.state], ["waiting", "waiting"], "both wait, even where messages go without asking");
+  assert.deepEqual(one.waiting().map((x) => x.card), [
+    { title: "Ask for a referral", text: "A boatbuilder", rows: [["To", "Mirren, Ailsa"], ["Shown to others", "A connection may show your name and request to the person they introduce"]] },
+    { title: "Introduce", to: { name: "Ailsa", key: one.ailsa }, quote: { from: "Mirren", text: "Somebody who rows on Sundays" }, text: "She rows every week", rows: [["To", "Mirren"], ["Both read this", "Mirren and Ailsa"]] },
+  ], "each card shows every word and everyone it goes to");
+  for (const [args, why] of [[{ do: "ask" }, /looking_for/], [{ do: "introduce", request: "q_x", person: "Ailsa", reason: "x" }, /No such request/], [{ do: "introduce", request: request.id, person: "Mirren", reason: "x" }, /They made the request/], [{ do: "introduce", request: request.id, person: "Ailsa" }, /Give the reason/], [{ do: "accept" }, /should be one of: ask, introduce/]]) assert.match(await ai.refused("manage_referrals", args), why);
+  assert.deepEqual([site.view().referrals.asked.length, site.view().referrals.made.length], [1, 1], "nothing has gone yet");
+  for (const { id } of [asked, given]) assert.equal((await one.approve(id)).status, 200);
+  const { asked: [sent], made: [made] } = site.view().referrals;
+  assert.deepEqual([sent.text, sent.to, made.to, made.reason, made.state], ["A boatbuilder", [one.mirren, one.ailsa], one.ailsa, "She rows every week", "waiting"]);
+  assert.match(await ai.refused("manage_referrals", { do: "introduce", request: request.id, person: ailsa, reason: "x" }), /already been introduced/);
+
+  await ok(site, "ai-leave-out", { key: one.ailsa, on: true });
+  const rest = await ai.use("referrals");
+  assert.doesNotMatch(JSON.stringify(rest), /Ailsa|Noor|joiner|cox|Rows every Sunday|She rows every week/);
+  assert.deepEqual([rest.requests.length, rest.requests[0].may_fit, rest.i_introduced, rest.introductions_to_me.map((x) => x.to.name)], [1, [], [], ["Kiran"]]);
 });

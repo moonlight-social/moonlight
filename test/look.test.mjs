@@ -282,3 +282,67 @@ test("searching posts keeps the ones that match, and marks the words", { timeout
     out: [[[tide, theirs], ["Tide", "tide", "Tide"]], [[odd], ["(made-up)"]], [[odd], ["<b>"]], [[], []], [[tide, odd, theirs], []]],
   });
 });
+
+const lookAtReferrals = async () => {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const find = async (pick, what) => { for (let i = 0; i < 150; i++) { const found = pick(); if (found) return found; await wait(100); } throw new Error(`never: ${what}`); };
+  const button = (text, within = document) => find(() => [...within.querySelectorAll("button")].find((b) => b.textContent === text || b.getAttribute("aria-label") === text), text);
+  const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll(".referral, .referral *")].every((e) => e.getBoundingClientRect().right <= document.documentElement.clientWidth);
+  const card = (label) => find(() => document.querySelector(`[aria-label="${label}"]`), label), typed = (area, text) => { area.value = text; };
+  const aside = [...document.querySelectorAll("nav button")].find((b) => b.textContent.startsWith("Referrals") && b.offsetParent);
+  if (!aside) (await find(() => [...document.querySelectorAll("nav button")].find((b) => b.textContent.startsWith("Messages")), "Messages")).click();
+  const way = aside ?? (await find(() => [...document.querySelectorAll(".list .acts button")].find((b) => b.getAttribute("aria-label") === "Referrals"), "Referrals"));
+  const seen = { news: way.querySelector(".badge")?.textContent };
+  way.click();
+  await card("Tom's request");
+  seen.parts = [...document.querySelectorAll(".main h2")].map((x) => x.textContent);
+  seen.suggested = [...document.querySelectorAll(".suggested strong")].map((x) => x.textContent);
+  seen.whole = document.querySelector(".main").innerText.includes("[object");
+  seen.fits = [fits()];
+  (await button("Introduce", await card("Tom's request"))).click();
+  await button("Use their profile");
+  seen.empty = document.querySelector("textarea").value;
+  (await button("Use their profile")).click();
+  seen.starter = document.querySelector("textarea").value;
+  seen.both = (await card("Tom's request")).innerText.includes("Tom and Priya will both read this");
+  seen.fits.push(fits());
+  typed(document.querySelector("textarea"), "She sorted our accounts");
+  (await button("Introduce Priya")).click();
+  await card("Priya to Tom");
+  await wait(300);
+  seen.left = [...document.querySelectorAll(".suggested strong")].map((x) => x.textContent);
+  (await button("Ask")).click();
+  (await button("Choose")).click();
+  seen.cannot = [...document.querySelectorAll(".picks label")].filter((x) => x.innerText.includes("Can't receive requests")).map((x) => [x.innerText.split("\n")[0], x.querySelector("input").disabled]);
+  seen.fits.push(fits());
+  (await button("All connections")).click();
+  typed(document.querySelector("textarea"), "A kiln repairer");
+  (await button("Send")).click();
+  await find(() => document.querySelectorAll('[aria-label="Your request"]').length === 1, "her own request");
+  (await button("Decline", await card("Introduction to Kiran"))).click();
+  await find(() => !document.querySelector('[aria-label="Introduction to Kiran"]'), "the card goes once declined");
+  seen.past = [...document.querySelectorAll(".main .plain")].map((x) => x.innerText.replace(/\s*·[^·]*$/, "").split("\n"));
+  return seen;
+};
+
+test("the Referrals screen fits a phone and a wide window, and carries a request through", { timeout: 270_000 }, async (t) => {
+  for (const [i, width] of [375, 1600].entries()) {
+    const folder = mkdtempSync(join(tmpdir(), "moonlight-test-")), [tom, priya, mei, ben] = (await Promise.all(Array.from({ length: 4 }, newKeys))).map(({ pub }) => pub), at = Date.now();
+    const person = (name, more) => ({ name, text: "", mayPhoto: true, shares: true, messages: [], takesReferrals: { introductions: true }, ...more });
+    writeFileSync(join(folder, "data.json"), JSON.stringify({
+      ownerKey: randomUUID(), me: await newKeys(), name: "Ana", hidden: true,
+      people: { [tom]: person("Tom"), [priya]: person("Priya", { note: "Did our Shopify accounts", profile: { title: "", text: "Bookkeeper for online shops", at } }), [mei]: person("Mei", { profile: { title: "Shopify themes", text: "", at } }), [ben]: person("Ben", { takesReferrals: undefined }) },
+      referrals: { received: [{ id: randomUUID(), from: tom, text: "A bookkeeper who knows Shopify", at, changed: at }], arrived: [{ id: randomUUID(), by: mei, byName: "Mei", asker: "Kiran", text: "Forty mugs for a café", reason: `Hers are the ones I drink from ${"every single day ".repeat(20)}`, at, state: "waiting", changed: at }] },
+    }));
+    const a = await startSite({ folder, port: Number(process.env.PORT ?? 8925) + 5 + i });
+    t.after(async () => { await a.stop(); rmSync(folder, { recursive: true }); });
+    const seen = await (await openBrowser(t, width, 900))(`${a.url}/#key=${a.key}`, lookAtReferrals);
+    step(`${width}: ${JSON.stringify(seen)}`);
+    assert.deepEqual(seen, {
+      news: "2", parts: ["Requests", "Introductions to you"], suggested: ["Priya", "Mei"], whole: false, empty: "", starter: "Bookkeeper for online shops", both: true, left: ["Mei"],
+      cannot: [["Ben", true]], fits: [true, true, true], past: [["Kiran", "Mei · Declined"]],
+    });
+    assert.deepEqual(a.view().referrals.made.map(({ to, reason }) => [to, reason]), [[priya, "She sorted our accounts"]]);
+    assert.deepEqual(a.view().referrals.asked.map(({ text, to }) => [text, [...to].sort()]), [["A kiln repairer", [tom, priya, mei].sort()]]);
+  }
+});

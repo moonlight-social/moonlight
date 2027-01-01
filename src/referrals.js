@@ -4,10 +4,10 @@ import { wordsKey } from "./seal.js";
 import { pairOfKeys } from "./holepunch.js";
 
 export const REQUEST = 300, REASON = 500;
-const LASTS = 30 * 24 * 60 * 60_000, REFRESH = 60 * 60_000, OPEN_MOST = 5, FROM_ONE = 5, UNANSWERED = 20, LOOKED_FOR = 20, MEETINGS_FROM_ONE = 20, ENDED_MOST = 200, QUEUED_MOST = 200, TITLE = 80, ABOUT = 5000;
+const LASTS = 30 * 24 * 60 * 60_000, REFRESH = 60 * 60_000, OPEN_MOST = 5, FROM_ONE = 5, UNANSWERED = 20, LOOKED_FOR = 20, MEETINGS_FROM_ONE = 20, ENDED_MOST = 200, QUEUED_MOST = 200, KEEPS = 100, INTRODUCED_MOST = 50, TITLE = 80, ABOUT = 5000;
 
 export function startReferrals({ data, limits = {}, site }) {
-  const { lasts = LASTS, refresh = REFRESH } = limits, { save, show, hurry, begin, dropVia, deliver, isHere, isLinked, isId, isKey, unb64, flat, clip, holds, leaveNote, befriend, askPage, refuse } = site;
+  const { lasts = LASTS, refresh = REFRESH, keeps = KEEPS } = limits, { save, show, hurry, begin, dropVia, deliver, isHere, isLinked, isId, isKey, unb64, flat, clip, holds, leaveNote, befriend, askPage, refuse } = site;
   const kept = (data.referrals = { takes: true, introductions: true, requests: [], received: [], made: [], arrived: [], given: [], meetings: [], ended: {}, ...data.referrals });
   const personOf = (key) => data.people[key], linkedTo = (key) => isLinked(personOf(key)) && !personOf(key).left, over = (at) => Date.now() - at >= lasts;
   const changed = (one, more) => Object.assign(one, more, { changed: Date.now() });
@@ -49,6 +49,7 @@ export function startReferrals({ data, limits = {}, site }) {
     if (key === meeting.by) return;
     if (linkedTo(key) && !meeting.key) meeting.key = key;
     if (!data.met[pub]) { data.met[pub] = key; hurry(); }
+    meeting.met = true;
     if (!meeting.key && note.type === "met") { befriend(pub, key, { name, text }, note.visits); meeting.key = key; }
     save(); show();
     await leaveNote(session, pub);
@@ -61,7 +62,7 @@ export function startReferrals({ data, limits = {}, site }) {
   function settle(meeting, key) {
     if (!kept.meetings.includes(meeting)) return;
     const { id, by, request, text, reason } = meeting, at = Date.now(), person = personOf(key), name = personOf(by)?.name ?? "";
-    person.introduced = [...(person.introduced ?? []), { id, name, text, reason, at }];
+    person.introduced = [...(person.introduced ?? []), { id, name, text, reason, at }].slice(-INTRODUCED_MOST);
     if (request) kept.given.unshift({ id, request, by, key, name: person.name, byName: name, reason, at, changed: at });
     else for (const one of kept.arrived) if (one.by === by && one.id === id) changed(one, { state: "accepted", key });
     send(by, { kind: "met", ref: id });
@@ -90,6 +91,8 @@ export function startReferrals({ data, limits = {}, site }) {
       if (!isId(id) || !words || !why) return false;
       if (!kept.introductions || personOf(key).stops?.introductions || isEnded(key, id) || over(timeOf(at)) || kept.arrived.some((one) => one.by === key && one.id === id) || kept.arrived.filter((one) => one.by === key && one.state === "waiting").length >= UNANSWERED) return true;
       kept.arrived.unshift({ id, by: key, byName: personOf(key).name, asker: flat(name, 40), text: words, reason: why, at: timeOf(at), state: "waiting", changed: Date.now() });
+      const old = kept.arrived.filter((one) => one.by === key).slice(keeps).filter((one) => !["waiting", "connecting"].includes(one.state));
+      kept.arrived = without(kept.arrived, (one) => old.includes(one));
       return true;
     },
     withdraw(key, { ref: id }) {
@@ -110,7 +113,7 @@ export function startReferrals({ data, limits = {}, site }) {
     },
     meet(key, call) {
       if (!isId(call.ref)) return false;
-      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && one.to.includes(key));
+      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && isOpen(one) && !over(one.at) && one.to.includes(key));
       if (mine) meet(key, call, { text: mine.text, reason: mine.reason });
       else if (request && !kept.given.some((one) => one.by === key && one.id === call.ref)) meet(key, call, { request: request.id, text: request.text, reason: clip(call.reason, REASON) });
       return true;
@@ -148,7 +151,10 @@ export function startReferrals({ data, limits = {}, site }) {
     delete kept.ended[key];
   }
 
-  function close(request) { changed(request, { closed: Date.now() }); }
+  function close(request) {
+    changed(request, { closed: Date.now() });
+    for (const meeting of kept.meetings.filter((one) => one.request === request.id && !one.met)) stopMeeting(meeting);
+  }
   function endOld() {
     let any = false;
     const mark = (one, more) => { changed(one, more); any = true; };

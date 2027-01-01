@@ -1,5 +1,5 @@
 const part = (at) => import(at).catch(() => new Promise(() => setTimeout(() => location.reload(), 1000)));
-const [{ stepsOn }, { subscribeOn }, { tipsOn }, { leaveOn }, { isWebAddress, sitesOn }, { sharesOn }, { isMeantAsHandle }, { tidyTyped, usernamesOn }, { aiOn }, { accountsOn, followed }, { shopOn }, { ico, moon, redraw }] = await Promise.all(["/steps.js", "/subscribe.js", "/tip.js", "/leave.js", "/sites.js", "/share.js", "/handle.js", "/username.js", "/ai.js", "/accounts.js", "/shop.js", "/icons.js"].map(part));
+const [{ stepsOn }, { subscribeOn }, { tipsOn }, { leaveOn }, { isWebAddress, sitesOn }, { sharesOn }, { isMeantAsHandle }, { tidyTyped, usernamesOn }, { aiOn }, { accountsOn, followed }, { shopOn }, { referralsOn }, { ico, moon, redraw }] = await Promise.all(["/steps.js", "/subscribe.js", "/tip.js", "/leave.js", "/sites.js", "/share.js", "/handle.js", "/username.js", "/ai.js", "/accounts.js", "/shop.js", "/referrals.js", "/icons.js"].map(part));
 
 const HERE = ["localhost", "127.0.0.1"].includes(location.hostname);
 const COMPUTER = HERE ? "this computer" : "your computer";
@@ -24,7 +24,7 @@ async function act(action, body = {}, type) {
 }
 function go(name, key) {
   route = { name, key };
-  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, crowd: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null });
+  Object.assign(ui, { note: "", menu: false, blocking: false, editPage: false, wantOpen: false, who: false, noting: null, crowd: null, deleting: null, query: "", emoji: false, pick: null, talk: null, picked: null, code: null, referring: null });
   history.pushState(route, "");
   render();
 }
@@ -135,18 +135,24 @@ const pagesNow = sitesOn({ h, btn, avatar, nameLine, call, go, ui, render });
 const person = () => s.people.find((p) => p.key === route.key);
 const group = () => s.groups.find((g) => g.id === route.key);
 const unread = () => [...s.people, ...s.groups].reduce((n, p) => n + p.unread, 0);
+const referrals = referralsOn({ h, ico, btn, round, avatar, act, go: (...at) => go(...at), dayOf, nameOf, personOf: (key) => s.people.find((p) => p.key === key), linked, alertNow: (...of) => alertNow(...of), ui, state: () => ({ ...s, route: route.name }), render: () => render() });
 const SPLIT = ["messages", "chat", "newgroup", "members"];
 
+function referralsKey() {
+  const key = round("handshake", "Referrals", () => go("referrals"), "has"), news = referrals.news();
+  if (news) key.append(h("span", { class: "badge", text: String(news), "aria-label": `${news} new` }));
+  return key;
+}
 function nav() {
   const on = { chat: "messages", theirs: "feed", pages: "feed", followers: "profile", following: "profile", order: "shop" }[route.name] ?? route.name;
   const item = (name, label, icon, count) => h("button", { type: "button", "aria-current": on === name ? "page" : undefined, onclick: () => go(name) }, icon, h("span", { text: label }), count ? h("span", { class: "badge", text: String(count), "aria-label": `${count} new` }) : null);
-  const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group")), profile = item("profile", "Profile", ico("person"), s.joined.count), elsewhere = accounts.mark();
+  const settings = item("settings", "Settings", ico("gear")), contacts = item("contacts", "Contacts", ico("group")), introducing = item("referrals", "Referrals", ico("handshake"), referrals.news()), profile = item("profile", "Profile", ico("person"), s.joined.count), elsewhere = accounts.mark();
   if (elsewhere) profile.append(elsewhere);
   const sells = shop.active() ? item("shop", "Shop", ico("basket"), shop.news()) : null;
   if (shop.news()) profile.append(h("span", { class: "badge narrow", text: String(shop.news()), "aria-label": `${shop.news()} in your shop` }));
   if (on === "shop") sells ? profile.classList.add("near") : profile.setAttribute("aria-current", "page");
-  for (const wide of [settings, contacts, sells].filter(Boolean)) wide.classList.add("wide");
-  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, sells ?? "", profile, item("visibility", "Privacy", moon(mode())), settings, accounts.opener("me"));
+  for (const wide of [settings, contacts, introducing, sells].filter(Boolean)) wide.classList.add("wide");
+  return h("nav", { "aria-label": "Main" }, h("span", { class: "brand" }, own("mark", MARK), wordmark()), item("feed", "Home", ico("feed")), item("messages", "Messages", ico("messages"), unread()), item("find", "Search", ico("find"), s.asking.length), contacts, introducing, sells ?? "", profile, item("visibility", "Privacy", moon(mode())), settings, accounts.opener("me"));
 }
 const alerted = new Map();
 function alertNow(about, mark, body, account = accounts.called()) {
@@ -220,7 +226,7 @@ function listPane() {
     .sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
   return h("div", { class: "list" },
     h("div", { class: "pad", style: "padding-bottom:14px;gap:14px" },
-      h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, round("group", "Contacts", () => go("contacts")), round("find", "Search for people", () => go("find"), "red"))),
+      h("div", { class: "head" }, h("h1", { text: "Messages" }), h("span", { class: "acts" }, referralsKey(), round("group", "Contacts", () => go("contacts")), round("find", "Search for people", () => go("find"), "red"))),
       h("button", { type: "button", class: "chip", onclick: () => go("visibility") }, moon(mode(), 20), h("span", { class: "grow", text: stateLine() || MODES[mode()] }), h("span", { class: "go", text: "Change" })),
       hunt({ "data-keep": "search", placeholder: "Search", "aria-label": "Search people and messages", value: ui.search, oninput: (e) => { ui.search = e.target.value; render(); } })),
     route.name === "messages" ? note() : null,
@@ -342,13 +348,16 @@ function chat() {
   const p = person();
   if (!p) return h("div", { class: "main" }, h("div", { class: "empty" }, h("p", { text: "This conversation no longer exists." }), btn("Back to messages", () => go("messages"))));
   const them = nameOf(p), kids = [];
+  const introduced = [...(p.introduced ?? [])], upTo = (at) => { while (introduced.length && introduced[0].at <= at) kids.push(referrals.inChat(introduced.shift())); };
   p.messages.forEach((m, i) => {
+    upTo(m.at);
     if (!i || !sameDay(m.at, p.messages[i - 1].at)) kids.push(h("span", { class: "day", text: dayOf(m.at) }));
     const held = m.media && isFile(m.media) && !(m.once && (m.mine || m.media.have)), asFile = held || m.once, shown = m.once && !held && !m.gone ? onceOf(p, m) : held ? fileOf(p, m) : m.media ? mediaOf(p.key, m.media, true) : null;
     if (shown && !asFile) shown.onload = shown.onloadedmetadata = () => { const t = shown.closest(".thread"); if (t && t.scrollHeight - t.scrollTop - t.clientHeight < shown.clientHeight + 80) t.scrollTop = t.scrollHeight; };
     kids.push(bubble(m, { at: p.key, messages: p.messages, nameFor: () => them, shown, asFile, closed: !isLinked(p), marked: isLinked(p), forAll: (x) => x.mine, remove: (x) => act("message-delete", { key: p.key, id: x.id, mine: x.mine }) }), isLinked(p) && m.old && p.online ? heldLine(m, p.online, them) : null);
   });
-  if (!kids.length) kids.push(h("span", { class: "day", text: `Their profile: ${p.text}` }));
+  upTo(Infinity);
+  if (!p.messages.length) kids.push(h("span", { class: "day", text: `Their profile: ${p.text}` }));
   if (p.fade) kids.push(h("span", { class: "day fades" }, ico("timer", 14), `Disappear ${FADES.find(([after]) => after === p.fade)[1]} after being seen`));
   const block = (forget) => { act("block", { key: p.key, forget }); go("messages"); };
   const showCode = async () => {
@@ -371,6 +380,7 @@ function chat() {
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.mayPhoto, onchange: (e) => act("share", { key: p.key, on: e.target.checked }) }), `${them} can see my posts`),
       p.canHelp ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: p.helps === true, onchange: (e) => act("help", { key: p.key, on: e.target.checked }) }), h("span", { class: "grow" }, "Help share", h("br"), h("span", { class: "small soft", text: `${them}'s followers can see your internet address` }))) : null,
       !isLinked(p) ? null : field("Disappearing messages", h("select", { onchange: (e) => act("fade", { key: p.key, after: Number(e.target.value) }) }, [[0, "Off"], ...FADES].map(([after, label]) => h("option", { value: String(after), text: label, selected: after === p.fade }))), "After being seen"),
+      isLinked(p) ? referrals.stops(p) : null,
       h("div", { class: "acts" }, p.shares || p.posts?.length ? btn(`See ${them}'s posts`, () => go("theirs", p.key)) : null, h("button", { type: "button", class: "btn", text: "Security code", "aria-expanded": String(ui.code?.key === p.key && ui.code.groups.length > 0), onclick: showCode }), leaving(p), ui.blocking ? null : btn("Block", () => { ui.blocking = true; render(); })),
       ui.code?.key === p.key && ui.code.groups.length ? h("div", { class: "code" },
         h("strong", { class: "digits", role: "group", "aria-label": "Security code" }, ui.code.groups.map((digits) => h("span", { text: digits }))),
@@ -982,7 +992,8 @@ function contactRow(p, here) {
     round("edit", "Note", () => { ui.noting = ui.noting === p.key ? null : p.key; render(); }), isLinked(p) ? round("messages", "Message", () => writeTo(p)) : round("more", "More", () => writeTo(p))),
     here ? ties(p, here) : null,
     ui.noting === p.key ? h("form", { class: "memo", onsubmit: async (e) => { e.preventDefault(); if (await act("note", { key: p.key, text: text.value })) { ui.noting = null; render(); } } }, text, h("div", { class: "acts" }, h("button", { class: "btn red", text: "Save" }), btn("Cancel", () => { ui.noting = null; render(); })))
-      : p.note ? h("p", { class: "small memo", text: p.note }) : null);
+      : p.note ? h("p", { class: "small memo", text: p.note }) : null,
+    here ? null : referrals.record(p.key));
 }
 function contacts() {
   const people = linked();
@@ -1162,6 +1173,7 @@ function settings() {
       s.openFollow || s.followers ? h("div", { class: "count" }, two(many(followerCount(), "follower"))) : null,
       s.openFollow || s.followers ? amount("places", "Direct sharing", "Followers your computer sends to", 10, 500, 1) : null),
     sec("Messages", h("label", {}, two("Hold messages for connections"), h("input", { type: "checkbox", checked: s.holdsMessages, onchange: (e) => act("hold-messages", { on: e.target.checked }) }))),
+    sec("Referrals", referrals.setting(two)),
     sec("Storage", [amount("kept", "Other people's posts, GB", `${sizeOf(s.keeping)} used`, 0.1, 1000, "any")]),
     sec("Public page", open),
     sec("Helping share", s.people.some((p) => p.helps) ? [amount("upload", "Upload a day, GB", `${sizeOf(s.passed)} today`, 0.1, 1000, "any"), amount("disk", "Storage, GB", null, 0.1, 1000, "any")] : null),
@@ -1189,7 +1201,7 @@ function signIn() {
       h("button", { class: "btn red big", text: "Open" }))));
 }
 
-const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, followers, following, find, profile, visibility, settings, shop: () => shop.screen(), order: () => shop.order() };
+const SCREENS = { feed, messages: () => h("div", { class: "main" }, h("div", { class: "empty" }, scene("round", mode()), h("p", { text: "Choose a conversation." }))), chat, newgroup: groupForm, members: groupForm, pages, theirs, contacts, followers, following, find, profile, visibility, settings, referrals: () => referrals.screen(), shop: () => shop.screen(), order: () => shop.order() };
 const kit = { ctx: null, module: null, mic: null, micWait: null, cam: null, camTurn: 0, shoot: null, shot: 0, video: null, source: null, micNode: null, ear: null, reader: null, decoding: false, id: null, was: null, busy: false, ended: false, seen: 0, level: "0", ring: 0, tick: 0, camTimer: 0, stage: h("div", { class: "callroot" }), drawn: "", theirs: h("canvas", { class: "theirs", width: 640, height: 480 }), mine: h("canvas", { class: "mine", width: 320, height: 240 }) };
 const outbox = { "call-audio": { busy: false, parts: [] }, "call-video": { busy: false, parts: [] } };
 const span = (since) => { const n = Math.max(0, Math.floor((Date.now() - since) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
@@ -1440,6 +1452,8 @@ function alertNew() {
     if (ui.alerts && document.hidden && "Notification" in window && Notification.permission === "granted") alertNow("followers", Date.now(), ui.note);
   }
   before = { ...counts, "": s.joined.count };
+  const met = referrals.hear(ui.alerts && "Notification" in window && Notification.permission === "granted");
+  if (met && route.name === "referrals" && !ui.referring) go("chat", met);
 }
 
 for (;;) {

@@ -161,6 +161,21 @@ const makers = {
     if (!p.online) stop(`${x.name} is offline`);
     return plain(x, "Call", step("call-start", { key }), [], { call: true });
   },
+  manage_referrals({ do: act, looking_for: wanted, people, request: id, person, reason }, lens) {
+    const names = (list) => list.map((x) => `${x.name}${x.username ? ` ${x.username}` : ""}`).join(", ");
+    if (act === "ask") {
+      const text = within(wanted, 300, "A request") || stop("Say who they're looking for in `looking_for`"), chosen = people?.map((one) => lens.find(one, ["contact"])), all = chosen ?? lens.pools().filter((x) => x.kind === "contact" && x.one.takesReferrals), to = [...new Map(all.map((x) => [x.key, x])).values()], not = to.find((x) => !x.one.takesReferrals);
+      if (not) stop(`${not.name} can't receive requests`);
+      if (!to.length) stop("None of their connections can receive requests yet");
+      return { card: { title: "Ask for a referral", text, rows: [["To", names(to)], ["Shown to others", "A connection may show your name and request to the person they introduce"]] }, steps: [step("referral-ask", { text, to: to.map((x) => x.key) })] };
+    }
+    if (act !== "introduce") stop("No such action");
+    const { one, asker } = lens.findRequest(id), x = lens.find(person, ["contact"]), why = within(reason, 500, "A reason") || stop("Give the reason");
+    if (x.key === one.from) stop("Choose someone else. They made the request");
+    if (!x.one.takesReferrals?.introductions) stop(`${x.name} isn't taking introductions`);
+    if (lens.v.referrals.made.some((made) => made.asker === one.from && made.request === one.id && made.to === x.key)) stop("They've already been introduced");
+    return { card: { title: "Introduce", to: face(x), quote: { from: asker, text: one.text }, text: why, rows: [["To", asker], ["Both read this", `${asker} and ${x.name}`]] }, steps: [step("referral-introduce", { from: one.from, id: one.id, to: x.key, reason: why })] };
+  },
   manage_group({ do: act, group, name, people }, lens, file) {
     const named = within(name, 40, "A group's name"), who = (people ?? []).map((one) => lens.find(one, ["contact"])), keys = [...new Set(who.map((x) => x.key))], said = who.map((x) => `${x.name}${x.username ? ` ${x.username}` : ""}`).join(", ");
     if (act === "create") {

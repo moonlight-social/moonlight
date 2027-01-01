@@ -147,21 +147,21 @@ test("an introduction and its answer reach people who are never online together"
   await Priya.start();
   await until(() => refs(Priya).arrived.length, "Priya reads it with Ana offline");
   await answers(Priya, refs(Priya).arrived[0], false);
-  await until(() => Hal.waits("Ana").length, "Hal holds her answer");
+  await until(() => Object.values(Priya.state().outs).some((out) => out.key === Ana.key && !out.bare && out.with.length), "Hal holds her answer");
   await Priya.stop();
   await Ana.start();
   await until(() => state(Ana)[0] === "declined", "Ana reads it with Priya offline");
 });
 
 test("a computer can't answer, accept or meet for an introduction it has no part in", { timeout: 300_000 }, async (t) => {
-  const { Ana, Tom, Priya } = await town(t, ["Ana", "Tom", "Priya"], [["Ana", "Tom"], ["Ana", "Priya"]], PORT + 40);
+  const { Ana, Tom, Priya } = await town(t, ["Ana", "Tom", "Priya"], [["Ana", "Tom"], ["Ana", "Priya"]], PORT + 40, undefined, { referrals: { keeps: 10 } });
   await greeted([Ana, Tom], [Ana, Priya]);
   await Tom.stop();
   await until(() => !Ana.with("Tom").online, "Tom's Moonlight has stopped");
   const net = await joinHolepunch(), heard = [], line = await lineTo(net, { pub: Tom.key, secret: Tom.secret }, Ana.key, (value) => { heard.push(value); return [{ ok: true }]; });
   t.after(async () => { await line.stop?.(); await net.stop(); });
   await until(() => Ana.with("Tom").online, "a bare computer stands in for him");
-  const say = (more) => line.ask({ ask: "referral", ...more });
+  const say = async (more) => { if (!line.open()) await until(line.open, "the bare computer is connected again"); return line.ask({ ask: "referral", ...more }); };
   const ids = Array.from({ length: 7 }, () => randomUUID());
   for (const ref of ids) assert.equal((await say({ kind: "request", ref, text: `Shopify ${"x".repeat(5000)}`, at: Date.now() + 1e9 })).ok, true);
   assert.equal(refs(Ana).received.length, 5);
@@ -181,4 +181,23 @@ test("a computer can't answer, accept or meet for an introduction it has no part
   await until(() => heard.some((value) => value.text === soon), "a later message reaches the bare computer");
   holdsNoneOf(JSON.stringify(heard), ["Priya", Priya.key, WHY]);
   assert.deepEqual(heard.filter((value) => value.ask === "referral"), []);
+
+  const meetings = () => JSON.parse(readFileSync(join(Ana.folder, "data.json"))).referrals.meetings.length, mine = async () => { await ok(Ana.at, "referral-ask", { text: "A joiner", to: [Tom.key] }); return refs(Ana).asked[0].id; };
+  const meet = (to, letter) => say({ kind: "meet", ref: randomUUID(), code: letter.repeat(43), at: Date.now(), request: to, reason: "x" });
+  const open = await mine();
+  await meet(open, "B");
+  await until(() => meetings() === 1, "a code for an open request is used");
+  await ok(Ana.at, "referral-close", { id: open });
+  await until(() => meetings() === 0, "closing the request drops it");
+  const shut = await mine();
+  await ok(Ana.at, "referral-close", { id: shut });
+  await meet(shut, "C");
+  await meet(await mine(), "D");
+  await until(() => meetings() > 0, "a later code for another request is used");
+  assert.equal(meetings(), 1);
+
+  const month = 30 * 24 * 60 * 60_000, late = async (names) => { for (const name of names) await say({ kind: "introduce", ref: randomUUID(), text: "x", name, reason: "y", at: Date.now() - month + 1500 }); await until(() => refs(Ana).arrived.length && refs(Ana).arrived.every((one) => one.state === "none"), "introductions sent almost a month late end at once", 90); };
+  await late(["1", "2", "3", "4", "5", "6", "7", "8"]);
+  await late(["9", "10", "11", "12", "13", "14", "15", "16"]);
+  assert.deepEqual(refs(Ana).arrived.map((one) => one.asker), ["16", "15", "14", "13", "12", "11", "10", "9", "8", "7"]);
 });
