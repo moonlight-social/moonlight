@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch } from "../src/holepunch.js";
-import { lineTo, ok, call, until } from "./help.mjs";
+import { lineTo, ok, openBrowser, call, until } from "./help.mjs";
 import { town } from "./town.mjs";
 
 const PORT = Number(process.env.PORT ?? 14800), WANTED = "A bookkeeper who knows Shopify", WHY = "She sorted our accounts in a week";
@@ -25,6 +25,17 @@ async function introduces(by, request, to, reason = WHY) {
 }
 const answers = (who, { by, id }, accepted) => ok(who.at, "referral-answer", { by, id, accepted });
 
+const acceptOnPage = async () => {
+  const find = async (pick, what) => { for (let i = 0; i < 2400; i++) { const found = pick(); if (found) return found; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`never: ${what}`); };
+  const button = (text) => find(() => [...document.querySelectorAll("button")].find((b) => b.textContent === text || b.getAttribute("aria-label") === text), text);
+  (await button("Messages")).click();
+  (await find(() => document.querySelector('.list [aria-label="Referrals"]'), "Referrals")).click();
+  (await button("Accept")).click();
+  const waiting = Boolean(await find(() => document.querySelector(".main").innerText.includes("Accepted, waiting to connect"), "the card waits"));
+  const card = await find(() => document.querySelector(".thread .referral.met"), "the conversation");
+  return { waiting, opened: card.innerText.split("\n").map((line) => line.replace(/ · .*/, "")).filter(Boolean) };
+};
+
 test("a request finds the right person, and accepting connects the two", { timeout: 400_000 }, async (t) => {
   const { Ana, Tom, Priya, Mei } = await town(t, ["Ana", "Tom", "Priya", "Mei"], [["Ana", "Tom"], ["Ana", "Priya"], ["Ana", "Mei"]], PORT, undefined, { referrals: { refresh: 500 } });
   await greeted([Ana, Tom], [Ana, Priya], [Ana, Mei]);
@@ -41,11 +52,13 @@ test("a request finds the right person, and accepting connects the two", { timeo
   const given = await introduces(Ana, request, Priya);
   assert.deepEqual([given.byName, given.asker, given.text, given.reason, given.state], ["Ana", "Tom", WANTED, WHY, "waiting"]);
   assert.equal((await call(Ana.at, "referral-introduce", { from: request.from, id: request.id, to: Priya.key, reason: WHY })).status, 409);
-  await answers(Priya, given, true);
-  assert.equal(refs(Priya).arrived[0].state, "connecting");
+  const page = (await openBrowser(t, 390, 844))(`${Priya.url}/#key=${Priya.at.key}`, acceptOnPage);
+  await until(() => refs(Priya).arrived[0].state === "connecting", "Priya accepts on her page");
   await until(() => Tom.with("Priya")?.introduced && Priya.with("Tom")?.introduced && state(Ana)[0] === "accepted", "Tom and Priya are connected, and Ana knows", 240);
   for (const [who, other] of [[Tom, "Priya"], [Priya, "Tom"]]) assert.deepEqual(who.with(other).introduced.map(({ name, text, reason }) => [name, text, reason]), [["Ana", WANTED, WHY]]);
   assert.deepEqual(refs(Tom).asked[0].given.map(({ name, byName, reason }) => [name, byName, reason]), [["Priya", "Ana", WHY]]);
+  const seen = await page;
+  assert.deepEqual([seen.waiting, seen.opened], [true, ["Introduced by Ana", "Request", WANTED, "Ana says", WHY]], "her page opens the conversation by itself");
   await Tom.say("Priya", "Hello Priya");
   await until(() => Priya.messages("Tom").length === 1, "Tom's message reaches Priya");
   await Priya.say("Tom", "Hello Tom");

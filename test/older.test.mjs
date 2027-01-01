@@ -10,7 +10,7 @@ import { newKeys } from "../src/seal.js";
 import { crowd } from "./crowd.mjs";
 import { fakeCloudflare, TOKEN } from "./fake-cloudflare.mjs";
 import { CHECKOUT_KEY, fakeStripe, KEY } from "./fake-stripe.mjs";
-import { ok, openPage, until } from "./help.mjs";
+import { call, ok, openPage, until } from "./help.mjs";
 
 const PORT = Number(process.env.PORT ?? 12300), HERE = fileURLToPath(new URL("..", import.meta.url)), RELEASE = "609ee09";
 
@@ -41,6 +41,10 @@ test("a copy of 0.7.0 keeps working beside one with a public page", { timeout: 6
   await rowan.do("post-delete", { id: own()[0].id });
   await until(() => posts().length === 1, "and a deletion reaches it");
   assert.deepEqual(rowan.site.view().sites, []);
+  assert.equal(person().takesReferrals, undefined, "0.7.0 can't receive requests");
+  for (const [to, why] of [[undefined, /None of your connections can receive requests yet/], [[theirs.pub], /Fergus can't receive requests/]]) { const answer = await call(rowan.site, "referral-ask", { text: "A bookkeeper", to }); assert.equal(answer.ok, false); assert.match((await answer.json()).error, why); }
+  await ok(rowan.site, "message", { key: theirs.pub, text: "Hello back" });
+  await until(() => fergus.view().people[0].messages.some((m) => m.text === "Hello back"), "messages still reach 0.7.0");
 });
 
 test("a copy of 0.13.5 keeps following a person who opens a shop", { timeout: 300_000, skip: !existsSync(join(HERE, ".git")) && "needs the git history, which holds 0.13.5" }, async (t) => {
