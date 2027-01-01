@@ -8,8 +8,8 @@ import { step, until } from "./help.mjs";
 export const keysOf = (seed) => { const pair = pairOfKeys(seed); return keysFrom(sealingPub(pair.publicKey), sealingSecret(pair.secretKey)); };
 export const topicOf = (word) => { const seed = randomBytes(32); return { word, on: true, seed: b64(seed), keys: keysOf(seed) }; };
 
-export async function meeting(t, net, { word, keys: { pub: host } }, cost) {
-  const [topic, outline] = [await wordsKey(word, "topic"), await wordsKey(word, "outline")], here = [], stamps = startStamps(cost);
+export async function meeting(t, net, { word, keys: { pub: host } }, cost, kind = "") {
+  const [topic, outline] = [await wordsKey(word, `${kind}topic`), await wordsKey(word, `${kind}outline`)], here = [], stamps = startStamps(cost);
   const again = setInterval(() => here.forEach((p) => p.say().catch(() => {})), 20_000);
   t.after(async () => { clearInterval(again); await stamps.stop(); });
   return async (name, seed = randomBytes(32), before) => {

@@ -134,6 +134,36 @@ export function lensOn({ v, data, shop, salt, out }) {
     return { orders: found.map(saleOf), ...(more && { before: `${from.at}/${from.id}` }) };
   }
   const productOf = (p, currency) => ({ id: p.id, name: p.name, on_sale: p.on, for: p.who, ...worded(true, p.text, POST_SHORT), delivery_time: p.delivery, options: p.options.map((o) => ({ id: o.id, ...(o.label && { label: o.label }), price: priceSaid(o.amount, currency), ...(o.room === null ? { made_to_order: true } : { stock: o.room }), ...(o.gone && { gone_from_stripe: true }) })), ...(p.media.length && { files: p.media.length }) });
+  const STATES = { waiting: "waiting", accepted: "accepted", declined: "declined", none: "no answer", connecting: "accepted, waiting to connect", apart: "accepted, never connected" };
+  const whoOf = (key, name = "") => { const p = persons.find((one) => one.key === key); return p ? { person: ref("p", key), name: nameOf(p) } : { name: name || "Someone" }; };
+  const requestRef = (one) => ref("q", one.from, one.id);
+  const received = () => v.referrals.received.filter((one) => seenBy(one.from));
+  function referrals({ since } = {}) {
+    const after = since === undefined ? 0 : /^\d{4}-\d\d-\d\d( \d\d:\d\d)?$/.test(since.trim()) ? Date.parse(since.trim().length === 10 ? `${since.trim()}T00:00` : since.trim().replace(" ", "T")) : NaN;
+    if (Number.isNaN(after)) stop("Give `since` as 2030-05-01 09:30");
+    const r = v.referrals, unknown = (name) => !leftNames.has(low(name ?? ""));
+    const given = (one) => one.given.filter((x) => seenBy(x.by) && seenBy(x.key));
+    const lists = {
+      requests: [received(), (one) => ({ id: requestRef(one), from: whoOf(one.from, one.name), at: clock(one.at), ...worded(false, one.text), ...(one.away && { put_away: true }), may_fit: one.suggested.filter((x) => seenBy(x.key)).map((x) => ({ ...whoOf(x.key), ...(x.says && { they_say: worded(false, x.says) }), ...(x.note && { my_private_note: x.note }), ...(x.made && { introduced_before: x.made, accepted: x.accepted }) })) })],
+      my_requests: [r.asked.filter((one) => one.to.some(seenBy) || given(one).length).map((one) => ({ ...one, changed: Math.max(one.changed, ...given(one).map((x) => x.at)) })), (one) => ({ at: clock(one.at), ...worded(true, one.text), state: one.closed ? "closed" : "open", asked: one.to.filter(seenBy).map((key) => whoOf(key).name), introduced_to_me: given(one).map((x) => ({ ...whoOf(x.key, x.name), by: whoOf(x.by, x.byName).name, at: clock(x.at), ...worded(false, x.reason) })) })],
+      i_introduced: [r.made.filter((one) => seenBy(one.to) && seenBy(one.asker)), (one) => ({ person: whoOf(one.to, one.toName), to: whoOf(one.asker, one.askerName), at: clock(one.at), request: worded(false, one.text), reason: worded(true, one.reason), state: STATES[one.state], ...(one.mark && { went: one.mark === "helpful" ? "helpful" : "not helpful" }) })],
+      introductions_to_me: [r.arrived.filter((one) => seenBy(one.by) && seenBy(one.key) && unknown(one.asker)), (one) => ({ to: one.key ? whoOf(one.key, one.asker) : { name: one.asker || "Someone" }, by: whoOf(one.by, one.byName), at: clock(one.at), request: worded(false, one.text), reason: worded(false, one.reason), state: STATES[one.state] })],
+    };
+    const answer = { now: clock(Date.now()) };
+    let used = 0;
+    for (const [name, [list, shape]] of Object.entries(lists)) {
+      const all = list.filter((one) => one.changed >= after).sort((a, b) => b.changed - a.changed), items = [];
+      for (const one of all) { const item = shape(one); used += JSON.stringify(item).length; if (used > ROOM) break; items.push(item); }
+      answer[name] = items;
+      if (items.length < all.length) answer[`more_${name}`] = all.length - items.length;
+    }
+    return answer;
+  }
+  function findRequest(id) {
+    const one = received().find((x) => requestRef(x) === id) ?? stop("No such request. Use referrals for its id");
+    return { one, asker: whoOf(one.from, one.name).name };
+  }
+
   const steady = (list) => list.map((x, i) => [x, i]).sort(([a, i], [b, j]) => b.at - a.at || j - i).map(([x]) => x);
 
   const requestOf = (x) => ({ id: x.id, name: x.name, ...(x.one.username && { by_username: true }), ...worded(false, x.one.text, SHORT) });
@@ -148,7 +178,7 @@ export function lensOn({ v, data, shop, salt, out }) {
   };
 
   return {
-    v, data, order, find, formerOf, findMessage, findPost, commentsOf, commentRef, ref, seenBy, pools, audience,
+    v, data, order, find, findRequest, referrals, formerOf, findMessage, findPost, commentsOf, commentRef, ref, seenBy, pools, audience,
     catchUp({ hours = 24 }, waiting) {
       const since = Date.now() - hours * HOUR, unread = talks().filter((t) => t.one.unread), newer = posts().filter((x) => !x.mine && x.at >= since), comments = v.posts.flatMap((p) => { const x = { p, mine: true, id: ref("s", "me", p.id) }; return commentsOf(x).filter((c) => !c.mine && c.at >= since).map((c) => ({ x, c })); }).sort((a, b) => b.c.at - a.c.at), asking = pools().filter((x) => x.kind === "request");
       let used = 0;
