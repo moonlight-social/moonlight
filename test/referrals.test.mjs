@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { joinHolepunch } from "../src/holepunch.js";
 import { lineTo, ok, openBrowser, call, until } from "./help.mjs";
+import { meeting, untilTold } from "./strangers.mjs";
 import { town } from "./town.mjs";
 
 const PORT = Number(process.env.PORT ?? 14800), WANTED = "A bookkeeper who knows Shopify", WHY = "She sorted our accounts in a week";
@@ -213,4 +214,47 @@ test("a computer can't answer, accept or meet for an introduction it has no part
   await late(["1", "2", "3", "4", "5", "6", "7", "8"]);
   await late(["9", "10", "11", "12", "13", "14", "15", "16"]);
   assert.deepEqual(refs(Ana).arrived.map((one) => one.asker), ["16", "15", "14", "13", "12", "11", "10", "9", "8", "7"]);
+});
+
+test("an introduction accepted after the request has ended by itself still connects the two", { timeout: 500_000 }, async (t) => {
+  const lasts = 160_000, { Ana, Tom, Priya } = await town(t, ["Ana", "Tom", "Priya"], [["Ana", "Tom"], ["Ana", "Priya"]], PORT + 50, undefined, { referrals: { lasts } });
+  await greeted([Ana, Tom], [Ana, Priya]);
+  const request = await asks(Tom, Ana), { at } = refs(Tom).asked[0];
+  await new Promise((done) => setTimeout(done, at + lasts - 25_000 - Date.now()));
+  const given = await introduces(Ana, request, Priya);
+  await until(() => !refs(Tom).asked.length, "Tom's request ends by itself");
+  await answers(Priya, given, true);
+  await until(() => Tom.with("Priya")?.introduced && Priya.with("Tom")?.introduced && state(Ana)[0] === "accepted", "Tom and Priya are connected, and Ana knows", lasts / 1000);
+  assert.deepEqual(refs(Tom).asked.map((one) => [Boolean(one.closed), one.given.map(({ name }) => name)]), [[true, ["Priya"]]]);
+  await ok(Priya.at, "block", { key: Tom.key });
+  await ok(Priya.at, "unblock", { key: Tom.key });
+  assert.equal(Priya.with("Tom").introduced?.[0].reason, WHY, "the introduction is still in the conversation after a block is undone");
+});
+
+test("a changed introducer can't fill a computer with meetings, contacts or names", { timeout: 400_000 }, async (t) => {
+  const { Ana, Tom, Priya } = await town(t, ["Ana", "Tom", "Priya"], [["Ana", "Tom"], ["Ana", "Priya"]], PORT + 60);
+  await greeted([Ana, Tom], [Ana, Priya]);
+  await Promise.all([Tom.stop(), Priya.stop()]);
+  await until(() => !Ana.with("Tom").online && !Ana.with("Priya").online, "both have stopped");
+  const net = await joinHolepunch(), lineAs = (who) => lineTo(net, { pub: who.key, secret: who.secret }, Ana.key), lines = { Tom: await lineAs(Tom), Priya: await lineAs(Priya) };
+  t.after(async () => { for (const line of Object.values(lines)) await line.stop?.(); await net.stop(); });
+  await until(() => Ana.with("Tom").online && Ana.with("Priya").online, "bare computers stand in for both");
+  const say = async (name, more) => { if (!lines[name].open()) await until(lines[name].open, `${name}'s bare computer is connected again`); return lines[name].ask({ ask: "referral", ...more }); };
+  const kept = () => JSON.parse(readFileSync(join(Ana.folder, "data.json"))), given = () => refs(Ana).asked[0].given.length;
+  await ok(Ana.at, "referral-ask", { text: "A joiner", to: [Tom.key] });
+  const request = refs(Ana).asked[0].id, meet = (code, at = Date.now()) => say("Tom", { kind: "meet", ref: randomUUID(), code, at, request, reason: "x".repeat(500) });
+  for (let i = 0; i < 30; i++) { const code = randomBytes(32).toString("base64url"); await meet(code); await say("Priya", { kind: "known", code }); }
+  assert.deepEqual([given(), kept().referrals.meetings.length], [20, 0], "one person's introductions for one request stop at 20");
+
+  await ok(Ana.at, "referral-ask", { text: "A plasterer", to: [Tom.key] });
+  const second = refs(Ana).asked[0].id, code = randomBytes(32).toString("base64url");
+  await say("Tom", { kind: "meet", ref: randomUUID(), code: randomBytes(32).toString("base64url"), at: Date.now() - 31 * 24 * 60 * 60_000, request: second, reason: "x" });
+  assert.equal(kept().referrals.meetings.length, 0, "a code for an introduction over 30 days old is refused");
+  await say("Tom", { kind: "meet", ref: randomUUID(), code, at: Date.now(), request: second, reason: "x" });
+  const mine = () => kept().referrals.meetings[0], names = async () => { await ok(Ana.at, "note", { key: Priya.key, text: "" }); return Object.values(kept().via ?? {}).filter((via) => via === mine().keys.pub).length; };
+  const arrive = await meeting(t, net, { word: code, keys: mine().keys }, 1, "referral ");
+  for (let i = 0; i < 25; i++) await arrive(`Name ${i}`);
+  await untilTold(async () => (await names()) >= 10, "names on the code are read", 120);
+  await new Promise((done) => setTimeout(done, 20_000));
+  assert.equal(await names(), 10, "no more than 10 names on one code are kept");
 });

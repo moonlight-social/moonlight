@@ -4,7 +4,7 @@ import { wordsKey } from "./seal.js";
 import { pairOfKeys } from "./holepunch.js";
 
 export const REQUEST = 300, REASON = 500;
-const LASTS = 30 * 24 * 60 * 60_000, REFRESH = 60 * 60_000, OPEN_MOST = 5, FROM_ONE = 5, UNANSWERED = 20, LOOKED_FOR = 20, MEETINGS_FROM_ONE = 20, ENDED_MOST = 200, QUEUED_MOST = 200, KEEPS = 100, INTRODUCED_MOST = 50, TITLE = 80, ABOUT = 5000;
+const LASTS = 30 * 24 * 60 * 60_000, REFRESH = 60 * 60_000, OPEN_MOST = 5, FROM_ONE = 5, UNANSWERED = 20, LOOKED_FOR = 20, MEETINGS_FROM_ONE = 20, GIVEN_FROM_ONE = 20, ENDED_MOST = 200, QUEUED_MOST = 200, KEEPS = 100, INTRODUCED_MOST = 50, TITLE = 80, ABOUT = 5000;
 
 export function startReferrals({ data, limits = {}, site }) {
   const { lasts = LASTS, refresh = REFRESH, keeps = KEEPS } = limits, { save, show, hurry, begin, dropVia, deliver, isHere, isLinked, isId, isKey, unb64, flat, clip, holds, leaveNote, befriend, askPage, refuse } = site;
@@ -34,7 +34,7 @@ export function startReferrals({ data, limits = {}, site }) {
     hurry();
   }
   function meet(by, call, more) {
-    if (!isKey(call.code) || isEnded(by, call.ref) || kept.meetings.some((one) => one.code === call.code) || kept.meetings.filter((one) => one.by === by).length >= MEETINGS_FROM_ONE) return;
+    if (!isKey(call.code) || over(timeOf(call.at)) || isEnded(by, call.ref) || kept.meetings.some((one) => one.code === call.code) || kept.meetings.filter((one) => one.by === by).length >= MEETINGS_FROM_ONE) return;
     kept.meetings.unshift(begin({ id: call.ref, code: call.code, by, at: timeOf(call.at), ...more }));
     hurry();
   }
@@ -113,9 +113,9 @@ export function startReferrals({ data, limits = {}, site }) {
     },
     meet(key, call) {
       if (!isId(call.ref)) return false;
-      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && isOpen(one) && !over(one.at) && one.to.includes(key));
+      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && (isOpen(one) || one.lapsed) && one.to.includes(key));
       if (mine) meet(key, call, { text: mine.text, reason: mine.reason });
-      else if (request && !kept.given.some((one) => one.by === key && one.id === call.ref)) meet(key, call, { request: request.id, text: request.text, reason: clip(call.reason, REASON) });
+      else if (request && !kept.given.some((one) => one.by === key && one.id === call.ref) && [...kept.given, ...kept.meetings].filter((one) => one.by === key && one.request === request.id).length < GIVEN_FROM_ONE) meet(key, call, { request: request.id, text: request.text, reason: clip(call.reason, REASON) });
       return true;
     },
     met(key, { ref: id }) {
@@ -158,7 +158,7 @@ export function startReferrals({ data, limits = {}, site }) {
   function endOld() {
     let any = false;
     const mark = (one, more) => { changed(one, more); any = true; };
-    for (const one of kept.requests) if (isOpen(one) && over(one.at)) { close(one); any = true; }
+    for (const one of kept.requests) if (isOpen(one) && over(one.at)) mark(one, { closed: Date.now(), lapsed: true });
     for (const one of kept.made) if (one.state === "waiting" && over(one.at)) mark(one, { state: "none" });
     for (const one of kept.arrived) if (over(one.at)) { if (one.state === "waiting") mark(one, { state: "none" }); else if (one.state === "connecting") mark(one, { state: "apart" }); }
     for (const meeting of kept.meetings.filter((one) => over(one.at))) { stopMeeting(meeting); any = true; }
@@ -189,7 +189,7 @@ export function startReferrals({ data, limits = {}, site }) {
   const mayMeet = ({ id, from }) => Object.keys(data.people).filter((key) => key !== from && takesIntroductions(key) && !kept.made.some((one) => one.asker === from && one.request === id && one.to === key));
   function suggestions(request) {
     const people = mayMeet(request).map((key) => { const { name, note, profile, text } = personOf(key); return { key, name, note, title: profile?.title, about: profile?.text, ...pastOf(key) }; });
-    return suggest({ text: request.text, people }).map((one) => { const { made, accepted } = pastOf(one.key); return { ...one, made, accepted }; });
+    return suggest({ text: request.text, people, request }).map((one) => { const { made, accepted } = pastOf(one.key); return { ...one, made, accepted }; });
   }
   const answerOf = (one) => ({ ...one, agreed: undefined, state: one.state });
 

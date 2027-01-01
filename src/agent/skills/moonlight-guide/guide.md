@@ -393,7 +393,7 @@ A connection may show your name and request to the person they introduce. Someon
 
 Your request is listed under "Your requests". When someone accepts an introduction, they join your contacts and a conversation with them appears. It opens with your request and why they were introduced. You see nothing if nobody is found, or if someone declines.
 
-You can have 5 requests open. Each ends after 30 days, or when you press Close.
+You can have 5 requests open. Each ends after 30 days, or when you press Close. If a request ends by itself, someone who was introduced before then can still accept.
 
 ## Introduce two people
 

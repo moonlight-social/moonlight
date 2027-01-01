@@ -157,7 +157,7 @@ Each copy of Moonlight remembers who held a username when it first looked it up 
 
 A person can ask their connections whether they know someone, and a connection can introduce two people who both want it. Here Tom asks, Ana introduces, and Priya is introduced.
 
-1. Tom opens Referrals, presses Ask and writes who he is looking for, in up to 300 characters. He sends it to all his connections or to the ones he ticks. He can have 5 requests open, and each ends after 30 days.
+1. Tom opens Referrals, presses Ask and writes who he is looking for, in up to 300 characters. He sends it to all his connections or to the ones he ticks. He can have 5 requests open, and each ends after 30 days. Priya can still accept an introduction Ana made before then.
 2. Ana sees the request with up to 5 people it may fit, each with what they say about themselves and her own note about them. She presses Introduce and writes why. Tom and Priya will both read her reason, and Moonlight never puts her note in it.
 3. Priya sees Tom's name, his request and Ana's reason. Only Ana is told if she declines. If she accepts, the two are connected once both are online, and the introduction is at the start of their conversation.
 4. Ana can mark an accepted introduction Helpful or "Not helpful". That changes who is suggested first next time, and only Ana sees it.
@@ -321,6 +321,7 @@ You can sell things you send, to anyone who has the link. Buyers on Moonlight an
 - The person who introduces two others makes the code their computers meet with. Someone running changed software could answer in one of their places, under that name. Two people who were introduced should compare their security code.
 - When an introduction is accepted, the computer of the person who asked gets the code and the reason before the two are connected. The page shows nothing until then, but someone who reads their own data file could tell that a person accepted. It holds no name, unless the reason gives one.
 - Two people who were introduced must be online at the same time to connect. If that doesn't happen within 30 days, or one of them has blocked the other, they aren't connected and neither is told why.
+- Tom can be connected to at most 20 people by Ana for one request. If more accept, Tom isn't connected to them, and Ana sees no answer.
 - Someone who holds a sealed request, introduction or answer can tell no more about it than about a message.
 - While two introduced people look for each other, the public network can see that two internet addresses look up the same scrambled value. It can't tell what it is for.
 - The first contact with the network is through three public computers that Holepunch runs.

@@ -34,7 +34,7 @@ import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal,
 import { behindVpn } from "./vpn.js";
 
 const EVERY = 5_000;
-const GONE = 90_000, ABOUT = 280, TOPICS_MAX = 10, TOPIC_TEXT = 80, OUTLINE_MAX = 900, NOTE = 1000;
+const GONE = 90_000, ON_ONE_CODE = 10, ABOUT = 280, TOPICS_MAX = 10, TOPIC_TEXT = 80, OUTLINE_MAX = 900, NOTE = 1000;
 const MAPS = ["asked", "asking", "accepted", "met", "declined", "follows"];
 const QUIET = 30_000;
 const RING = 45_000;
@@ -656,6 +656,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     return Boolean(plain);
   }
 
+  const roomOnCode = (pub, mine) => data.via[pub] === mine || Object.values(data.via).filter((via) => via === mine).length < ON_ONE_CODE;
+
   async function other(session, looking, noteKey) {
     const { net } = session, { seed, keys, found } = looking, current = () => online === session && looking.seed === seed;
     const pub = b64(sealingPub(noteKey));
@@ -664,7 +666,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     if (!current() || lookings().some((t) => t.keys?.pub === pub) || !(Math.abs(Date.now() - at) < GONE)) return;
     const said = { name: flat(name, 40), text: clip(text, ABOUT) };
     if (stamped) session.plain.delete(pub); else session.plain.add(pub);
-    if (!looking.meets && !roomToList(pub, looking.word, stamped)) return;
+    if (!(looking.meets ? roomOnCode(pub, keys.pub) : roomToList(pub, looking.word, stamped))) return;
     seen[pub] = { ...said, at, open: open === true, stamped, word: looking.word, hidden: seen[pub]?.hidden === true, key: seen[pub]?.key, joining: seen[pub]?.joining === true };
     if (!looking.holder && !looking.meets && !seen[pub].key && (seen[pub].key = knownBy(pub, mark))) seen[pub].hidden = true;
     const known = seen[pub].key;
@@ -912,7 +914,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   }
 
   function block(key, forget) {
-    const { text, name, messages, follower, following, checked, unlocks, fading, subscription, posts = [] } = data.people[key], about = names.kept(data.people[key]), bought = forget ? [] : posts.filter((post) => post.bought);
+    const { text, name, messages, follower, following, checked, unlocks, fading, subscription, introduced, stops, posts = [] } = data.people[key], about = names.kept(data.people[key]), bought = forget ? [] : posts.filter((post) => post.bought);
     data.people[key].posts = bought;
     data.people[key].stories = [];
     delete data.people[key].shop;
@@ -933,7 +935,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       post.comments = (post.comments ?? []).filter((c) => c.by !== key);
       for (const c of post.comments) delete c.likes?.[key];
     }
-    data.blocked[key] = { text, name, ...about, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(following && flock.book.has(key) && { both: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }), ...(subscription && { subscription }) };
+    data.blocked[key] = { text, name, ...about, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(following && flock.book.has(key) && { both: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }), ...(subscription && { subscription }), ...(!forget && introduced && { introduced }), ...(stops && { stops }) };
     share.hide(key);
     mailbox.forget(key);
     referrals.blocked(key);
@@ -943,9 +945,9 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     if (flock.book.has(key)) { const read = readBy(key); flock.drop(key); flock.renew(read); }
   }
   function unblock(key) {
-    const { text, name, messages, follower, following, both, checked, unlocks, fading, subscription, posts = [] } = data.blocked[key], about = names.kept(data.blocked[key]);
+    const { text, name, messages, follower, following, both, checked, unlocks, fading, subscription, introduced, stops, posts = [] } = data.blocked[key], about = names.kept(data.blocked[key]);
     delete data.blocked[key];
-    data.people[key] = { text, name, ...about, mayPhoto: false, withheld: true, messages, posts, ...(fading && { fading }), ...(unlocks && { unlocks }), ...(subscription && { subscription }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
+    data.people[key] = { text, name, ...about, mayPhoto: false, withheld: true, messages, posts, ...(fading && { fading }), ...(unlocks && { unlocks }), ...(subscription && { subscription }), ...(introduced && { introduced }), ...(stops && { stops }), ...(follower && { follower: true }), ...(following && { following: true }), ...(checked && { checked: true }) };
     share.unhide();
     if (follower || both) { flock.follow(key, name, true, data.followersRead); flock.withhold(key, true); flock.letGo(key); }
     if (!follower && online?.net) linkTo(online, key);

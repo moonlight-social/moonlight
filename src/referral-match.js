@@ -1,4 +1,4 @@
-const MOST = 5, SHOWN = 160, COUNTED = 4, WHOLE = 5, SHARED = 6, LEFT = 3, READ_MOST = 2000;
+const MOST = 5, SHOWN = 160, COUNTED = 4, WHOLE = 5, SHARED = 6, LEFT = 3, READ_MOST = 10_000;
 const IGNORED = new Set(`a about after again all also am an and any anybody anyone are as ask at away back be because been before being best better between both but by can cannot could
 did didn do doe doing don done each either else even ever every few find for from get getting give go going good got great ha had happy has hasn have haven having he hear help helped helpful helping her here him his how
 i if im in into is isn it its ive just keep kind know known last let like little ll local long look looking lot made make many may maybe me might mine more most much must my myself need needed needing never new next nice no not now
@@ -49,10 +49,17 @@ function matchIn(text, wanted) {
   return { found, line: shortened(best, wanted) };
 }
 
-export function suggest({ text, people }) {
-  const wanted = wordsIn(text);
+const matches = new WeakMap();
+function matchOf(wanted, { key, note, title, about }, had) {
+  const before = had?.get(key);
+  if (before && before.about === about && before.note === note && before.title === title) return before;
+  return { note, title, about, inNote: matchIn(note, wanted), inPage: matchIn(`${title ?? ""}\n${about ?? ""}`, wanted) };
+}
+export function suggest({ text, people, request }) {
+  const wanted = wordsIn(text), had = matches.get(request), now = new Map(people.map((person) => [person.key, matchOf(wanted, person, had)]));
+  if (request) matches.set(request, now);
   return people.map((person) => {
-    const note = matchIn(person.note, wanted), page = matchIn(`${person.title ?? ""}\n${person.about ?? ""}`, wanted);
+    const { inNote: note, inPage: page } = now.get(person.key);
     const words = new Set([...note.found, ...page.found]).size, past = (Math.min(person.helpful ?? 0, COUNTED) - Math.min(person.declined ?? 0, COUNTED)) / 2;
     return { key: person.key, name: person.name ?? "", says: page.line, note: note.line, words, score: words + past };
   }).filter((one) => one.words).sort((a, b) => Number(Boolean(b.note)) - Number(Boolean(a.note)) || b.score - a.score || a.name.localeCompare(b.name)).slice(0, MOST).map(({ key, says, note }) => ({ key, says, note }));
