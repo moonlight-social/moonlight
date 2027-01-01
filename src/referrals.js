@@ -113,7 +113,7 @@ export function startReferrals({ data, limits = {}, site }) {
     },
     meet(key, call) {
       if (!isId(call.ref)) return false;
-      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && (isOpen(one) || one.lapsed) && one.to.includes(key));
+      const mine = kept.arrived.find((one) => one.by === key && one.id === call.ref && one.state === "connecting"), request = kept.requests.find((one) => one.id === call.request && (isOpen(one) || (one.lapsed && !over(one.closed))) && one.to.includes(key));
       if (mine) meet(key, call, { text: mine.text, reason: mine.reason });
       else if (request && !kept.given.some((one) => one.by === key && one.id === call.ref) && [...kept.given, ...kept.meetings].filter((one) => one.by === key && one.request === request.id).length < GIVEN_FROM_ONE) meet(key, call, { request: request.id, text: request.text, reason: clip(call.reason, REASON) });
       return true;

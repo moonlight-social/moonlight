@@ -229,6 +229,18 @@ test("an introduction accepted after the request has ended by itself still conne
   await ok(Priya.at, "block", { key: Tom.key });
   await ok(Priya.at, "unblock", { key: Tom.key });
   assert.equal(Priya.with("Tom").introduced?.[0].reason, WHY, "the introduction is still in the conversation after a block is undone");
+  await Ana.stop();
+  await until(() => !Tom.with("Ana").online, "Ana's Moonlight has stopped");
+  const net = await joinHolepunch(), line = await lineTo(net, { pub: Ana.key, secret: Ana.secret }, Tom.key), { id, closed } = refs(Tom).asked[0];
+  t.after(async () => { await line.stop?.(); await net.stop(); });
+  await until(() => Tom.with("Ana").online, "a bare computer stands in for her");
+  const meet = async () => { if (!line.open()) await until(line.open, "the bare computer is connected again"); return line.ask({ ask: "referral", kind: "meet", ref: randomUUID(), code: randomBytes(32).toString("base64url"), at: Date.now(), request: id, reason: "x" }); };
+  const meetings = () => JSON.parse(readFileSync(join(Tom.folder, "data.json"))).referrals.meetings.length;
+  await meet();
+  assert.equal(meetings(), 1, "a code is taken for one more stretch after the request ends");
+  await new Promise((done) => setTimeout(done, closed + lasts + 1000 - Date.now()));
+  await meet();
+  assert.equal(meetings(), 1, "and refused after that, though the request is still listed");
 });
 
 test("a changed introducer can't fill a computer with meetings, contacts or names", { timeout: 400_000 }, async (t) => {
