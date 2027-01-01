@@ -29,6 +29,7 @@ import { onlyHere } from "./ai-ask.js";
 import { isMeantAsHandle } from "../public/handle.js";
 import { dayOf, onTopic, startStamps, toPerson } from "./stamp.js";
 import { sharedFile, startShares } from "./share.js";
+import { startReferrals } from "./referrals.js";
 import { b64, derive, keysFrom, newKeys, sameWords, seal, shared, unb64, unseal, wordsKey } from "./seal.js";
 import { behindVpn } from "./vpn.js";
 
@@ -254,7 +255,7 @@ const tidyStory = (story) => {
 const isMessageId = (value) => typeof value === "string" && value.length > 0 && value.length <= 64;
 const isKept = (m) => !m.gone;
 const isLinked = (person) => Boolean(person && !person.follower && !person.following);
-const TALK = ["message", "file", "passing", "fade", "groups", "group-say", "group-post", "group-revise", "group-fix", "group-photo"];
+const TALK = ["message", "file", "passing", "fade", "groups", "group-say", "group-post", "group-revise", "group-fix", "group-photo", "referral"];
 const mixed = (list) => list.map((one) => [Math.random(), one]).sort(([a], [b]) => a - b).map(([, one]) => one);
 const CODE_LASTS = 5 * 60_000, CODE_TRIES = 5;
 const PASSPHRASE_MIN = 12, WRONG_MAX = 10, WRONG_FOR = 60 * 60_000;
@@ -444,8 +445,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   let pairing = null, opening = null;
   let online = null, state = "offline", trouble = null, turn = Promise.resolve(), closing, stopped = false;
 
-  let vpn = null, shop = null, flock = null, mailbox = null, share = null, names = null, ai = null;
-  const lookings = () => [...data.topics, ...names.lookings()];
+  let vpn = null, shop = null, flock = null, mailbox = null, share = null, names = null, referrals = null, ai = null;
+  const lookings = () => [...data.topics, ...names.lookings(), ...referrals.lookings()];
   const nameIn = (who) => (who === "me" ? data.name : data.people[who]?.name ?? flock?.book.get(who)?.name ?? "");
   const mayRead = (key) => data.people[key]?.mayPhoto ?? Boolean(flock.book.has(key) && !flock.book.get(key).withheld);
   const byVisits = (person) => Boolean(person?.following && person.visits);
@@ -487,7 +488,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     met: Object.entries(seen).map(([pub, o]) => ({ pub, word: o.word, name: o.name, text: o.text, ...bondOf(pub, o) })).filter((o) => typeof o.word === "string" && o.bond),
     asking: [...Object.entries(data.people).filter(([, p]) => p.asks).map(([key, p]) => ({ key, name: p.name ?? "", text: p.text })), ...Object.entries(data.asking).sort(([, a], [, b]) => Number(a.plain === true) - Number(b.plain === true)).map(([pub, o]) => ({ pub, name: o.name ?? "", text: o.text, ...(data.via[pub] === names.mine.keys.pub && { username: true }) }))],
     ...names.view(),
-    people: Object.entries(data.people).filter(([key, p]) => (p.left ? flock.book.has(key) || !isBare(p) : !p.follower || flock.matters(key, p))).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, named, rev, whole: _, heard, relayed, ...p }]) => ({ key, ...p, ...(p.following && flock.book.has(key) && (p.left ? { following: undefined, left: undefined, follower: true } : { followsYou: true })), ...names.aboutOf({ signs, named }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), held: m.held === true, old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
+    referrals: referrals.view(), referralNews: referrals.news(),
+    people: Object.entries(data.people).filter(([key, p]) => (p.left ? flock.book.has(key) || !isBare(p) : !p.follower || flock.matters(key, p))).map(([key, { visits, feeds, keys, marks, every, owed, talk, told, refused, agreed, signs, named, rev, whole: _, heard, relayed, refers, profile, ...p }]) => ({ key, ...p, ...(p.following && flock.book.has(key) && (p.left ? { following: undefined, left: undefined, follower: true } : { followsYou: true })), ...names.aboutOf({ signs, named }), faceId: p.faceId ?? reader.faceId(key), posts: reader.postsOf(key).map(share.onPage), ...given.view(key), ...holding.view(key), ...(joined.reads(key) && { subscriber: true }), ...(p.follower && { supporter: flock.book.counts(key) }), ...(p.following && visits && { canHelp: true }), shares: p.shares === true, fade: p.fading?.after ?? 0, stories: p.stories ?? [], messages: p.messages.map((m) => ({ ...said(m, m.mine), waiting: m.waiting || Boolean(m.changed), held: m.held === true, old: m.refused, media: m.media && { ...m.media, have: m.mine || m.media.have === true } })), online: isHere(key) || (visits ? flock.reached(key) : p.follower === true && flock.lately(key)), unread: fresh(p.messages.filter(isKept), p.readAt) })),
     sites: reader.view(),
     groups: groupsOf(),
     phonesOn: data.phonesOn, link, hasPassphrase: Boolean(data.passphrase),
@@ -582,10 +584,11 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         followDoor.settle(session);
         reader.look(session);
         names.tend().catch(() => {});
+        referrals.tend();
         const active = lookings().filter((t) => t.on);
         for (const pub of [...session.left.keys()]) if (!active.some((t) => t.keys.pub === pub)) await takeDown(session, pub);
         session.here.clear();
-        await Promise.all(active.map((t) => (t.word === null ? names.look(session, t) : look(session, t))));
+        await Promise.all(active.map((t) => (t.meets ? referrals.ready(t).then(() => look(session, t)) : t.word === null ? names.look(session, t) : look(session, t))));
         const spent = Math.min(Date.now() - session.looked, 60_000);
         session.looked = Date.now();
         for (const [pub, o] of Object.entries(data.asking)) {
@@ -626,7 +629,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     if (looking.seed !== seed || online !== session) return;
     session.left.set(keys.pub, looking.found = found);
     const { topic, note, key } = found;
-    renewStamp(looking, topic);
+    if (!looking.meets) renewStamp(looking, topic);
     const says = outline(looking), mine = seal(key, says).then((bytes) => net.leave(note, bytes)).then(() => { if (says.stamp && !session.stamped.has(keys.pub)) { session.stamped.add(keys.pub); leaveNotes(session, keys.pub); } });
     const [others] = await Promise.all([net.lookup(topic), net.announce(topic, note), mine]);
     const queue = inOrder(session, others.filter((k) => !k.equals(note.publicKey))).reverse();
@@ -661,9 +664,9 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     if (!current() || lookings().some((t) => t.keys?.pub === pub) || !(Math.abs(Date.now() - at) < GONE)) return;
     const said = { name: flat(name, 40), text: clip(text, ABOUT) };
     if (stamped) session.plain.delete(pub); else session.plain.add(pub);
-    if (!roomToList(pub, looking.word, stamped)) return;
+    if (!looking.meets && !roomToList(pub, looking.word, stamped)) return;
     seen[pub] = { ...said, at, open: open === true, stamped, word: looking.word, hidden: seen[pub]?.hidden === true, key: seen[pub]?.key, joining: seen[pub]?.joining === true };
-    if (!looking.holder && !seen[pub].key && (seen[pub].key = knownBy(pub, mark))) seen[pub].hidden = true;
+    if (!looking.holder && !looking.meets && !seen[pub].key && (seen[pub].key = knownBy(pub, mark))) seen[pub].hidden = true;
     const known = seen[pub].key;
     if (!data.via[pub] || !MAPS.some((map) => data[map][pub])) data.via[pub] = keys.pub;
     session.here.add(pub);
@@ -673,6 +676,13 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   async function hearNote(session, looking, pub, said, stamped, before) {
     const { net } = session, { seed } = looking, current = () => online === session && looking.seed === seed;
     const { inbox } = await notes(looking, pub), bytes = await net.read(inbox.keys.publicKey);
+    if (looking.meets) {
+      if (!current()) return;
+      if (!data.met[pub] && !data.accepted[pub]) { data.accepted[pub] = true; hurry(); }
+      if (bytes?.length) await referrals.heard(session, looking, pub, said, await unseal(inbox.key, bytes));
+      if (current()) await leaveNote(session, pub);
+      return;
+    }
     let welcomed = false, known = knows(before), key = known ? before : undefined;
     if (bytes?.length) {
       const note = await unseal(inbox.key, bytes), proven = note.type === "ask" || note.type === "follow" || (await holds(looking, pub, note));
@@ -757,21 +767,25 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       }
       else return;
     } else if (type !== "ask" && (data.asked[pub] || data.accepted[pub])) {
-      delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
-      data.met[pub] = key;
-      if (data.blocked[key]) { names.met(pub, data.blocked[key]); return save(), show(); }
-      const following = Boolean(data.follows[pub]);
-      if (following && flock.book.has(key) && flock.isPub(visits)) followNow(key, visits);
-      else if (!following) flock.hold(key);
-      const person = (data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(following && { following: true }) });
-      if (person.left) followNow(key, visits, { name, text });
-      names.met(pub, person);
-      if (!following) connect(key, person);
-      else if (person.following && flock.isPub(visits)) person.visits = visits;
-      delete data.follows[pub];
-      if (byVisits(person)) flock.visit(key); else linkTo(online, key);
-      leaveNote(online, pub).catch(() => {});
+      return befriend(pub, key, { name, text }, visits);
     } else return;
+    save(); show();
+  }
+  function befriend(pub, key, { name, text }, visits) {
+    delete data.asked[pub]; delete data.accepted[pub]; delete data.asking[pub];
+    data.met[pub] = key;
+    if (data.blocked[key]) { names.met(pub, data.blocked[key]); return save(), show(); }
+    const following = Boolean(data.follows[pub]);
+    if (following && flock.book.has(key) && flock.isPub(visits)) followNow(key, visits);
+    else if (!following) flock.hold(key);
+    const person = (data.people[key] ??= { name, text, mayPhoto: !following, messages: [], ...(following && { following: true }) });
+    if (person.left) followNow(key, visits, { name, text });
+    names.met(pub, person);
+    if (!following) connect(key, person);
+    else if (person.following && flock.isPub(visits)) person.visits = visits;
+    delete data.follows[pub];
+    if (byVisits(person)) flock.visit(key); else linkTo(online, key);
+    leaveNote(online, pub).catch(() => {});
     save(); show();
   }
 
@@ -922,6 +936,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     data.blocked[key] = { text, name, ...about, at: Date.now(), messages: forget ? [] : messages.filter((m) => !m.waiting), ...(fading && { fading }), ...(follower && { follower: true }), ...(following && { following: true }), ...(following && flock.book.has(key) && { both: true }), ...(checked && { checked: true }), ...(!forget && unlocks && { unlocks, posts: bought }), ...(subscription && { subscription }) };
     share.hide(key);
     mailbox.forget(key);
+    referrals.blocked(key);
     dropLink(key);
     reader.forget(key);
     if (following) flock.unfollow(key).catch(() => {});
@@ -1001,6 +1016,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     show();
     hello(key);
     mailbox.arrived(key);
+    referrals.arrived(key);
     joined.arrived(key);
     tellWish(key);
     tellBack(key);
@@ -1012,7 +1028,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     sendGroups(key);
     return line;
   }
-  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, visits: flock.myVisits, signs: author.claim, ...names.tell(), page: pageNow(), shares: data.people[key].mayPhoto, ...(data.people[key].mayPhoto && data.photoType && { photo: data.photoId }), ...(taken.takesFrom(key) && { tips: data.pay.currency }), ...joined.hello(key) }).then(() => { const line = online?.lines.get(key); if (line) { line.greeted = true; setTimeout(toVisits, 500, key).unref(); } }).catch(() => {}); };
+  const hello = (key) => { if (isHere(key)) callSite(key, { ask: "hello", name: data.name, visits: flock.myVisits, signs: author.claim, ...names.tell(), page: pageNow(), shares: data.people[key].mayPhoto, ...(data.people[key].mayPhoto && data.photoType && { photo: data.photoId }), ...(taken.takesFrom(key) && { tips: data.pay.currency }), ...joined.hello(key), ...referrals.hello() }).then(() => { const line = online?.lines.get(key); if (line) { line.greeted = true; setTimeout(toVisits, 500, key).unref(); } }).catch(() => {}); };
   const helloAll = () => { for (const key of Object.keys(data.people)) hello(key); };
   const facing = new Map();
   function dropFace(key) {
@@ -1098,6 +1114,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   }
   function sweep() {
     lookForVpn().catch(() => {});
+    referrals.tend();
     const now = Date.now(), ended = (story) => story.at + storyLasts <= now;
     let any = false;
     for (const [key, person] of [...Object.entries(data.people), ...Object.entries(data.blocked)]) {
@@ -1132,6 +1149,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       ...mine.filter((m) => m.waiting).map((m) => ({ id: m.id, value: messageAsk(m) })),
       ...mine.filter((m) => m.changed && !m.refused).map((m) => ({ id: m.changed, value: { ask: "revise", message: m.id, ...changeOf(m) } })),
       ...(receipts.length ? [{ id: hashOf(receipts.slice(0, RECEIPTS).join()), value: { ask: "seen", messages: receipts.slice(0, RECEIPTS) } }] : []),
+      ...referrals.queued(key).map(({ id, value }) => ({ id, value })),
     ];
   }
   const heldAs = (key, id) => data.people[key]?.messages.find((m) => m.mine && ((m.waiting && m.id === id) || m.changed === id));
@@ -1141,7 +1159,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
     else if (m) for (const mark of ["waiting", "tried", "refused", "held"]) delete m[mark];
     const seen = person?.receipts?.length && pendingFor(key).find((one) => one.id === id && one.value.ask === "seen");
     if (seen) person.receipts = person.receipts.filter((one) => !seen.value.messages.includes(one));
-    if (m || seen) { save(); show(); }
+    if (referrals.got(key, id) || m || seen) { save(); show(); }
   }
   const delivering = new Set(), redeliver = new Set();
   async function deliver(key) {
@@ -1165,6 +1183,12 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       for (let ids; isHere(key) && (ids = data.people[key]?.receipts?.slice(0, RECEIPTS))?.length; ) {
         await callSite(key, { ask: "seen", messages: ids });
         if (data.people[key]) data.people[key].receipts = data.people[key].receipts.filter((id) => !ids.includes(id));
+        save();
+      }
+      for (let one; isHere(key) && linked() && (one = referrals.queued(key)[0]); ) {
+        if (!(await callSite(key, { ...one.value, ...spentOn(one.id) }, one.id)).ok) break;
+        referrals.got(key, one.id);
+        mailbox.sent(key, one.id);
         save();
       }
     } catch {
@@ -1215,8 +1239,9 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       await new Promise((wait) => setTimeout(wait, 500));
     }
   }
-  const HEARD = ["message", "file", "passing", "fade", "seen", "revise"];
+  const HEARD = ["message", "file", "passing", "fade", "seen", "revise", "referral"];
   function hearTalk(key, call) {
+    if (call.ask === "referral") return { ok: referrals.hear(key, call) };
     const person = data.people[key];
     let reply = { ok: false };
     if ((call.ask === "message" && (clip(call.text, 2000) || tidyMedia(call.media))) || (call.ask === "file" && tidyFile(call.media)) || (call.ask === "passing" && (call.once === true ? tidyMedia(call.media) : clip(call.text, 2000) || tidyMedia(call.media) || tidyFile(call.media)))) {
@@ -1373,6 +1398,7 @@ export async function startSite({ folder, home = folder, among = null, port, upd
       if (!person.follower || flock.matters(key, person)) save();
       show();
       names.heard(key, call);
+      referrals.greeted(key, call);
       setTimeout(shop.met, 0, key);
       fetchPosts(key);
       given.look(key).catch(() => {});
@@ -2276,6 +2302,8 @@ export async function startSite({ folder, home = folder, among = null, port, upd
         flock.openEntrance();
         followDoor.settle(online);
         hurry();
+      } else if (referrals.acts(action)) {
+        referrals.act(action, ask);
       } else if (action === "hold-messages") {
         mailbox.set(ask.on === true);
       } else if (action === "followers-read") {
@@ -2640,6 +2668,10 @@ export async function startSite({ folder, home = folder, among = null, port, upd
   names = await startNames({ data, seen, author, web, websites, from: pagesFrom, limits, tools: {
     save, show, hurry, begin, dropVia, renewStamp, outline, inOrder, other, hearNote, leaveNotes, isHere, reached: (key) => flock.reached(key), onlineNow: () => online, isLinked, reading,
     refuse: (status, text) => { throw new Refusal(status, text); },
+  } });
+  referrals = startReferrals({ data, limits: limits.referrals, site: {
+    save, show, hurry, begin, dropVia, deliver, isHere, isLinked, isId, isKey, unb64, flat, clip, holds, leaveNote, befriend, helloAll, ask: callSite, askPage: (key) => callSite(key, { ask: "page" }),
+    refuse: (status, message) => { throw new Refusal(status, message); },
   } });
   mailbox = startHeld({ folder, data, limits: limits.held, show, site: {
     isHere, callSite, isLinked: (key) => isLinked(data.people[key]), pending: pendingFor, got: gotBy, trouble: (e) => console.error(e),
